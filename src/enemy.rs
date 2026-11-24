@@ -1,0 +1,633 @@
+//! Düşmanlar: tanımlar, bölüme göre dalga sistemi, olaylar, elit ve boss, yapay zekâ, ayrışma.
+//! Rapor bölüm 8 ve 9.
+
+use crate::player::{Downed, Player, Stats, centroid, nearest};
+use crate::rng::Rng;
+use crate::sfx::PlayMusic;
+use crate::spatial::EnemyGrid;
+use crate::sprites::{Anim2, Art, Cell, Waddle};
+use crate::stages::{BOSS_MUSIC, Selection};
+use crate::{GameEntity, GameSet, GameState, RunClock};
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+use std::f32::consts::TAU;
+
+/// Ekrandaki düşman tavanı (performans güvencesi).
+pub const MAX_ENEMIES: usize = 400;
+/// Düşmanların doğduğu halka: ekran köşegeninin yarısından biraz fazla.
+const SPAWN_RING: f32 = 760.0;
+/// Bundan uzaklaşan takipçi düşman oyuncunun karşı tarafına taşınır.
+const REPOSITION_DIST: f32 = 1050.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum EnemyKind {
+    // Sıradan düşmanlar
+    Bat,
+    Zombie,
+    Skeleton,
+    Wolf,
+    Ghost,
+    Imp,
+    Spider,
+    Brute,
+    Wraith,
+    // Uzaktan saldıranlar
+    Archer,
+    Necromancer,
+    FireImp,
+    // Elitler
+    Werewolf,
+    Demon,
+    // Bosslar
+    VampireLord,
+    Lich,
+    Dragon,
+}
+
+const ALL_KINDS: [EnemyKind; 17] = [
+    EnemyKind::Archer,
+    EnemyKind::Necromancer,
+    EnemyKind::FireImp,
+    EnemyKind::Bat,
+    EnemyKind::Zombie,
+    EnemyKind::Skeleton,
+    EnemyKind::Wolf,
+    EnemyKind::Ghost,
+    EnemyKind::Imp,
+    EnemyKind::Spider,
+    EnemyKind::Brute,
+    EnemyKind::Wraith,
+    EnemyKind::Werewolf,
+    EnemyKind::Demon,
+    EnemyKind::VampireLord,
+    EnemyKind::Lich,
+    EnemyKind::Dragon,
+];
+
+struct EnemyDef {
+    hp: f32,
+    damage: f32,
+    speed: f32,
+    radius: f32,
+    xp: u32,
+    kb_resist: f32,
+    /// DawnLike'taki görseli
+    cell: Cell,
+    /// Ekrandaki boyutu (16'nın katı = en keskin)
+    size: f32,
+}
+
+fn def(kind: EnemyKind) -> EnemyDef {
+    use EnemyKind::*;
+    let d = |hp, damage, speed, radius, xp, kb_resist, cell, size| EnemyDef {
+        hp,
+        damage,
+        speed,
+        radius,
+        xp,
+        kb_resist,
+        cell,
+        size,
+    };
+    let c = Cell::anim;
+    match kind {
+        Bat => d(5.0, 5.0, 105.0, 9.0, 1, 0.0, c("Characters/Avian", 2, 11), 32.0),
+        Zombie => d(14.0, 8.0, 60.0, 13.0, 2, 0.2, c("Characters/Undead", 1, 0), 48.0),
+        Skeleton => d(25.0, 10.0, 80.0, 13.0, 3, 0.3, c("Characters/Undead", 0, 2), 48.0),
+        Wolf => d(18.0, 9.0, 115.0, 12.0, 2, 0.1, c("Characters/Dog", 0, 4), 48.0),
+        Ghost => d(16.0, 8.0, 90.0, 12.0, 2, 0.0, c("Characters/Undead", 0, 4), 48.0),
+        Imp => d(12.0, 8.0, 120.0, 10.0, 2, 0.0, c("Characters/Demon", 1, 4), 32.0),
+        Spider => d(22.0, 10.0, 95.0, 12.0, 3, 0.2, c("Characters/Pest", 1, 4), 48.0),
+        Brute => d(80.0, 16.0, 50.0, 20.0, 8, 0.7, c("Characters/Undead", 6, 0), 64.0),
+        Wraith => d(45.0, 14.0, 85.0, 14.0, 5, 0.4, c("Characters/Undead", 2, 5), 48.0),
+        Archer => d(22.0, 6.0, 75.0, 12.0, 5, 0.2, c("Characters/Humanoid", 1, 5), 48.0),
+        Necromancer => d(30.0, 6.0, 65.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 48.0),
+        FireImp => d(26.0, 6.0, 90.0, 11.0, 6, 0.1, c("Characters/Demon", 2, 3), 40.0),
+        Werewolf => d(600.0, 25.0, 85.0, 28.0, 60, 0.95, c("Characters/Dog", 1, 1), 80.0),
+        Demon => d(900.0, 30.0, 75.0, 30.0, 80, 0.95, c("Characters/Demon", 1, 1), 80.0),
+        VampireLord => d(4000.0, 35.0, 70.0, 40.0, 200, 1.0, c("Characters/Undead", 1, 7), 128.0),
+        Lich => d(6000.0, 40.0, 65.0, 40.0, 300, 1.0, c("Characters/Undead", 2, 6), 128.0),
+        Dragon => d(9000.0, 50.0, 60.0, 52.0, 500, 1.0, c("Characters/Reptile", 1, 3), 160.0),
+    }
+}
+
+impl EnemyKind {
+    /// DawnLike hücresi (menülerde göstermek için)
+    pub fn cell(self) -> Cell {
+        def(self).cell
+    }
+
+    pub fn name(self) -> &'static str {
+        use EnemyKind::*;
+        match self {
+            Bat => crate::lang::tx("Yarasa"),
+            Zombie => crate::lang::tx("Zombi"),
+            Skeleton => crate::lang::tx("İskelet"),
+            Wolf => crate::lang::tx("Kurt"),
+            Ghost => crate::lang::tx("Hayalet"),
+            Imp => crate::lang::tx("İmp"),
+            Spider => crate::lang::tx("Örümcek"),
+            Brute => crate::lang::tx("Ogre"),
+            Wraith => crate::lang::tx("Ruh Biçen"),
+            Archer => crate::lang::tx("Haydut Okçu"),
+            Necromancer => crate::lang::tx("Nekromant"),
+            FireImp => crate::lang::tx("Ateş İblisi"),
+            Werewolf => crate::lang::tx("Kurt Adam"),
+            Demon => crate::lang::tx("İblis"),
+            VampireLord => crate::lang::tx("Vampir Lordu"),
+            Lich => crate::lang::tx("Liç Kral"),
+            Dragon => crate::lang::tx("Kızıl Ejderha"),
+        }
+    }
+}
+
+/// Her düşman türünün yüklenmiş görseli.
+#[derive(Resource)]
+pub struct EnemyArt(HashMap<EnemyKind, Art>);
+
+fn load_art(mut commands: Commands, server: Res<AssetServer>) {
+    let map = ALL_KINDS.iter().map(|k| (*k, Art::load(def(*k).cell, &server))).collect();
+    commands.insert_resource(EnemyArt(map));
+}
+
+/// Vurulunca kısa süre bu renge boyanır.
+const FLASH_TINT: Color = Color::srgb(1.0, 0.35, 0.35);
+
+#[derive(Component)]
+pub struct Enemy {
+    pub hp: f32,
+    pub damage: f32,
+    pub speed: f32,
+    pub radius: f32,
+    pub xp: u32,
+    pub kb_resist: f32,
+    pub base_color: Color,
+}
+
+/// Zararsız doğmuş düşman (Dişsizleştir güçlendirmesi)
+#[derive(Component)]
+pub struct Defanged;
+
+/// Elit düşman: ölünce sandık düşürür.
+#[derive(Component)]
+pub struct Elite;
+
+/// Bölüm sonu canavarı: ölünce bölüm biter.
+#[derive(Component)]
+pub struct Boss {
+    pub name: &'static str,
+    pub max_hp: f32,
+}
+
+#[derive(Component)]
+pub enum EnemyAi {
+    /// Oyuncuyu kovalar.
+    Chase,
+    /// Sabit yönde düz geçer (sürü olayı).
+    Swarm(Vec2),
+    /// Oyuncudan kaçar, zikzak çizerek (gizli Platino).
+    Flee,
+    /// Mesafeli durur, etrafında dolaşır ve ateş eder (bekleme süresiyle).
+    Ranged { cooldown: f32 },
+}
+
+/// Uzaktan saldıranlar oyuncuyla bu mesafe aralığında durmaya çalışır
+const RANGED_MIN: f32 = 220.0;
+const RANGED_MAX: f32 = 320.0;
+/// Bu mesafeden yakınsa ateş eder
+const RANGED_FIRE: f32 = 460.0;
+const RANGED_COOLDOWN: f32 = 2.2;
+
+/// Düşman mermisi (oyuncuya değince hasar verir; bkz. player::contact_damage)
+#[derive(Component)]
+pub struct EnemyBolt {
+    pub vel: Vec2,
+    pub damage: f32,
+    pub life: f32,
+    /// Değerse oyuncuyu bu kadar saniye yavaşlatır (örümcek ağı)
+    pub slow: f32,
+    /// Ömrü bitince düştüğü yerde bırakacağı alan (ateş topu)
+    pub pool: Option<crate::abilities::HazardMsg>,
+}
+
+/// Bir uzaktan saldırganın mermi görünümü
+fn bolt_look(kind: EnemyKind) -> crate::fx::Fx {
+    match kind {
+        EnemyKind::Archer => crate::fx::Fx::Arrow,
+        EnemyKind::Necromancer => crate::fx::Fx::Skull,
+        _ => crate::fx::Fx::Fireball,
+    }
+}
+
+/// Uzaktan saldırganın türü (mermi görünümü için)
+#[derive(Component)]
+pub struct Shooter(pub EnemyKind);
+
+#[derive(Component, Default)]
+pub struct Knockback(pub Vec2);
+
+#[derive(Component)]
+pub struct HitFlash(pub f32);
+
+#[derive(Resource)]
+pub struct Spawner {
+    timer: f32,
+    /// Uzaktan saldıran düşmanların ayrı (seyrek) zamanlayıcısı
+    ranged_timer: f32,
+    last_minute: i32,
+    pub boss_spawned: bool,
+}
+
+pub struct EnemyPlugin;
+
+impl Plugin for EnemyPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(Spawner { timer: 0.0, ranged_timer: 30.0, last_minute: -1, boss_spawned: false })
+            .add_systems(Startup, load_art)
+            .add_systems(OnEnter(GameState::Starting), reset_spawner)
+            .add_systems(Update, (move_enemies, reposition_far, move_bolts).in_set(GameSet::Movement))
+            .add_systems(Update, ranged_fire.in_set(GameSet::Weapons))
+            .add_systems(
+                Update,
+                separation.after(crate::spatial::rebuild_grid).in_set(GameSet::Spatial),
+            )
+            .add_systems(Update, (spawner, hit_flash).in_set(GameSet::Pickup))
+            .add_observer(defang);
+    }
+}
+
+fn reset_spawner(mut s: ResMut<Spawner>) {
+    s.timer = 0.0;
+    // İlk uzaktan saldıran 30. saniyede gelir
+    s.ranged_timer = 30.0;
+    s.last_minute = -1;
+    s.boss_spawned = false;
+}
+
+/// Bir düşman oluşturur ve entity'sini döndürür (elit/boss işareti eklemek için).
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_enemy(
+    commands: &mut Commands,
+    art: &EnemyArt,
+    rng: &mut Rng,
+    kind: EnemyKind,
+    pos: Vec2,
+    ai: EnemyAi,
+    hp_scale: f32,
+    curse: f32,
+) -> Entity {
+    let d = def(kind);
+    let look = &art.0[&kind];
+    // Her düşmanın kendi yeteneği (ilk kullanımı rastgele gecikmeli: hepsi aynı anda yapmasın)
+    let first = 1.0 + rng.f32() * 2.5;
+    let id = commands
+        .spawn((
+            crate::abilities::Ability::new(kind, hp_scale, first),
+            Enemy {
+                hp: d.hp * hp_scale,
+                damage: d.damage,
+                speed: d.speed * (1.0 + curse * 0.5),
+                radius: d.radius,
+                xp: d.xp,
+                kb_resist: d.kb_resist,
+                base_color: Color::WHITE,
+            },
+            ai,
+            Knockback::default(),
+            GameEntity,
+            look.sprite(d.size),
+            Anim2::new(look, rng.f32()),
+            Waddle::new(rng.f32()),
+            Transform::from_translation(pos.extend(5.0)),
+        ))
+        .id();
+    if kind == EnemyKind::Zombie {
+        // Zombi ölünce bir kez yarı canla kalkabilir
+        commands.entity(id).insert(crate::abilities::Reanimate(d.hp * hp_scale * 0.5));
+    }
+    id
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawner(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: Res<RunClock>,
+    party: Query<(&Transform, &Stats), (With<Player>, Without<Downed>)>,
+    sel: Res<Selection>,
+    progress: Res<crate::pickups::Progress>,
+    art: Res<EnemyArt>,
+    mut s: ResMut<Spawner>,
+    mut rng: ResMut<Rng>,
+    mut music: MessageWriter<PlayMusic>,
+    enemies: Query<(), With<Enemy>>,
+    shooters: Query<(), With<Shooter>>,
+) {
+    // Düşmanlar yaşayan oyuncuların ortasına göre doğar; güçlendirme statları herkeste aynıdır
+    let Some(ppos) = centroid(party.iter().map(|(t, _)| t.translation.truncate())) else { return };
+    let Some((_, stats)) = party.iter().next() else { return };
+    let stage = sel.stage();
+    let minute = clock.minute();
+    let alive = enemies.iter().count();
+    let curse = stats.curse;
+    // Zorluk: dakika başına +%15 can, bölüm çarpanı, Curse
+    // Zorluk: dakika başına +%25, takım seviyesi başına +%2, ortak oyunda oyuncu başına +%40
+    let party_size = party.iter().count().max(1) as f32;
+    let hp_scale = (1.0 + minute as f32 * 0.25)
+        * (1.0 + progress.top_level() as f32 * 0.02)
+        * (1.0 + (party_size - 1.0) * 0.6)
+        * stage.hp_mult
+        * (1.0 + curse);
+
+    // Boss zamanı
+    if !s.boss_spawned && minute >= stage.boss_minute {
+        s.boss_spawned = true;
+        let kind = stage.boss;
+        let pos = ppos + rng.unit_vec() * 450.0;
+        // Boss canı oyuncu sayısı ve takımın seviyesiyle ölçeklenir (3 kişide ~2.8 kat)
+        let boss_scale = stage.hp_mult * (1.0 + (party_size - 1.0) * 0.9) * (1.0 + progress.top_level() as f32 * 0.01);
+        let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, boss_scale, curse);
+        let max_hp = def(kind).hp * boss_scale;
+        commands.entity(e).insert(Boss { name: kind.name(), max_hp });
+        music.write(PlayMusic(Some(BOSS_MUSIC)));
+    }
+
+    // Dakika başı olayları
+    if minute as i32 > s.last_minute {
+        s.last_minute = minute as i32;
+        if minute >= 1 && minute % 2 == 1 {
+            // Sürü: bir kenardan düz geçen kalabalık
+            let dir = rng.unit_vec();
+            let origin = ppos - dir * SPAWN_RING;
+            let side = Vec2::new(-dir.y, dir.x);
+            for i in 0..30 {
+                let off = side * (i as f32 - 15.0) * 22.0 + dir * rng.range(-40.0, 40.0);
+                spawn_enemy(&mut commands, &art, &mut rng, stage.swarm, origin + off, EnemyAi::Swarm(dir), hp_scale, curse);
+            }
+        }
+        if minute >= 4 && minute % 4 == 0 {
+            // Çember: oyuncunun etrafında kapanan halka
+            let n = 48;
+            for i in 0..n {
+                let a = i as f32 / n as f32 * TAU;
+                let pos = ppos + Vec2::from_angle(a) * 480.0;
+                spawn_enemy(&mut commands, &art, &mut rng, stage.ring, pos, EnemyAi::Chase, hp_scale, curse);
+            }
+        }
+        if minute >= 3 && minute % 3 == 0 {
+            let pos = ppos + rng.unit_vec() * SPAWN_RING;
+            // Ortak oyunda her oyuncu için bir elit
+            for i in 0..party_size as usize {
+                let pos = pos + Vec2::from_angle(i as f32 * 2.1) * 120.0;
+                let e = spawn_enemy(&mut commands, &art, &mut rng, stage.elite, pos, EnemyAi::Chase, hp_scale, curse);
+                commands.entity(e).insert(Elite);
+            }
+        }
+    }
+
+    // Uzaktan saldıranlar: ~7 sn'de bir, aynı anda en fazla 2 + dakika/2 tane
+    s.ranged_timer -= time.delta_secs();
+    if s.ranged_timer <= 0.0 {
+        s.ranged_timer = 7.0 / (1.0 + curse);
+        let max_ranged = (2 + minute as usize / 2) * party_size as usize;
+        if shooters.iter().count() < max_ranged {
+            let pos = ppos + rng.unit_vec() * SPAWN_RING;
+            let kind = stage.ranged;
+            let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Ranged { cooldown: 1.5 }, hp_scale, curse);
+            commands.entity(e).insert(Shooter(kind));
+        }
+    }
+
+    s.timer -= time.delta_secs();
+    if s.timer > 0.0 {
+        return;
+    }
+    let w = stage.wave(minute);
+    // Lanet: daha sık ve daha kalabalık; Cazibe: ek düşman
+    s.timer = w.interval / (1.0 + curse);
+    // Ortak oyunda her ek oyuncu için %50 daha kalabalık
+    let min_alive = (w.min_alive as f32 * (1.0 + curse) * (1.0 + (party_size - 1.0) * 0.5)) as usize + stats.charm as usize;
+    let want = if alive < min_alive { min_alive - alive } else { 2 };
+    let count = want.min(MAX_ENEMIES.saturating_sub(alive));
+    for _ in 0..count {
+        let kind = w.kinds[rng.index(w.kinds.len())];
+        let pos = ppos + rng.unit_vec() * rng.range(SPAWN_RING, SPAWN_RING + 120.0);
+        let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, hp_scale, curse);
+        // Dişsizleştir: bazı düşmanlar zararsız (ve soluk) doğar
+        if rng.f32() < stats.defang {
+            commands.entity(e).insert(Defanged);
+        }
+    }
+}
+
+fn move_enemies(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: Res<RunClock>,
+    player: Query<(Entity, &Transform), (With<Player>, Without<Enemy>, Without<Downed>)>,
+    mut enemies: Query<
+        (Entity, &mut Transform, &mut Sprite, &Enemy, &EnemyAi, &mut Knockback, Option<&mut crate::abilities::MoveOverride>),
+        Without<Player>,
+    >,
+) {
+    let players: Vec<(Entity, Vec2)> = player.iter().map(|(e, t)| (e, t.translation.truncate())).collect();
+    if players.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs();
+    let decay = (-10.0 * dt).exp();
+    for (entity, mut t, mut sprite, e, ai, mut kb, over) in &mut enemies {
+        if let Some(mut o) = over {
+            o.t -= dt;
+            let vel = o.vel + kb.0;
+            kb.0 *= decay;
+            t.translation += (vel * dt).extend(0.0);
+            if o.vel.x != 0.0 {
+                sprite.flip_x = o.vel.x < 0.0;
+            }
+            if o.t <= 0.0 {
+                commands.entity(entity).remove::<crate::abilities::MoveOverride>();
+            }
+            continue;
+        }
+        let pos = t.translation.truncate();
+        // Her düşman en yakın oyuncuyu kovalar (ya da ondan kaçar)
+        let ppos = nearest(&players, pos).map(|(_, p)| p).unwrap_or(pos);
+        let dir = match ai {
+            EnemyAi::Chase => (ppos - pos).normalize_or_zero(),
+            EnemyAi::Swarm(d) => {
+                if pos.distance_squared(ppos) > 1600.0 * 1600.0 {
+                    commands.entity(entity).despawn();
+                    continue;
+                }
+                *d
+            }
+            EnemyAi::Flee => {
+                let away = (pos - ppos).normalize_or(Vec2::X);
+                let side = Vec2::new(-away.y, away.x);
+                (away + side * (clock.elapsed * 3.0).sin() * 0.8).normalize_or_zero()
+            }
+            EnemyAi::Ranged { .. } => {
+                // Mesafeyi koru: uzaksa yaklaş, yakınsa uzaklaş, aradaysa etrafında dolaş
+                let to = ppos - pos;
+                let d = to.length();
+                let toward = to.normalize_or_zero();
+                let side = Vec2::new(-toward.y, toward.x);
+                if d > RANGED_MAX {
+                    toward
+                } else if d < RANGED_MIN {
+                    -toward
+                } else {
+                    side * 0.6
+                }
+            }
+        };
+        let vel = dir * e.speed + kb.0;
+        kb.0 *= decay;
+        t.translation += (vel * dt).extend(0.0);
+        if dir.x != 0.0 {
+            sprite.flip_x = dir.x < 0.0;
+        }
+    }
+}
+
+/// Düşmanların üst üste binmemesi için birbirini hafifçe itmesi.
+fn separation(grid: Res<EnemyGrid>, mut enemies: Query<(Entity, &mut Transform, &Enemy)>) {
+    let mut pushes: Vec<(Entity, Vec2)> = Vec::new();
+    for (entity, t, e) in &enemies {
+        let pos = t.translation.truncate();
+        let mut push = Vec2::ZERO;
+        grid.query(pos, e.radius, |o| {
+            if o.entity == entity {
+                return;
+            }
+            let delta = pos - o.pos;
+            let min = e.radius + o.radius;
+            let d2 = delta.length_squared();
+            if d2 < min * min && d2 > 0.0001 {
+                let d = d2.sqrt();
+                push += delta / d * (min - d) * 0.5;
+            }
+        });
+        if push != Vec2::ZERO {
+            pushes.push((entity, push.clamp_length_max(4.0)));
+        }
+    }
+    for (entity, push) in pushes {
+        if let Ok((_, mut t, _)) = enemies.get_mut(entity) {
+            t.translation += push.extend(0.0);
+        }
+    }
+}
+
+/// Çok uzaklaşan takipçiler silinmez, oyuncunun önüne taşınır (rapor 8.4).
+fn reposition_far(
+    player: Query<&Transform, (With<Player>, Without<Enemy>, Without<Downed>)>,
+    mut enemies: Query<(&mut Transform, &EnemyAi), (With<Enemy>, Without<Player>)>,
+) {
+    let Some(ppos) = centroid(player.iter().map(|t| t.translation.truncate())) else { return };
+    for (mut t, ai) in &mut enemies {
+        if !matches!(ai, EnemyAi::Chase) {
+            continue;
+        }
+        let pos = t.translation.truncate();
+        if pos.distance_squared(ppos) > REPOSITION_DIST * REPOSITION_DIST {
+            let new = ppos + (ppos - pos).normalize_or_zero() * SPAWN_RING;
+            t.translation.x = new.x;
+            t.translation.y = new.y;
+        }
+    }
+}
+
+fn hit_flash(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut q: Query<(Entity, &mut HitFlash, &mut Sprite, &Enemy)>,
+) {
+    for (entity, mut f, mut sprite, e) in &mut q {
+        f.0 -= time.delta_secs();
+        if f.0 > 0.0 {
+            sprite.color = FLASH_TINT;
+        } else {
+            sprite.color = e.base_color;
+            commands.entity(entity).remove::<HitFlash>();
+        }
+    }
+}
+
+/// Dişsizleştirilen düşmanın hasarını sıfırlar ve soluk gösterir.
+fn defang(trigger: On<Add<Defanged>>, mut q: Query<(&mut Enemy, &mut Sprite)>) {
+    if let Ok((mut e, mut sprite)) = q.get_mut(trigger.event().entity) {
+        e.damage = 0.0;
+        e.base_color = Color::srgba(0.7, 0.8, 1.0, 0.6);
+        sprite.color = e.base_color;
+    }
+}
+
+/// Uzaktan saldıranlar: en yakın oyuncu menzildeyse ona doğru mermi atar.
+fn ranged_fire(
+    mut commands: Commands,
+    time: Res<Time>,
+    players: Query<&Transform, (With<Player>, Without<Downed>, Without<Enemy>)>,
+    fx: Res<crate::fx::FxArt>,
+    mut shooters: Query<(&Transform, &Enemy, &mut EnemyAi, &Shooter)>,
+) {
+    let party: Vec<Vec2> = players.iter().map(|t| t.translation.truncate()).collect();
+    if party.is_empty() {
+        return;
+    }
+    for (t, e, mut ai, shooter) in &mut shooters {
+        let EnemyAi::Ranged { cooldown } = &mut *ai else { continue };
+        *cooldown -= time.delta_secs();
+        if *cooldown > 0.0 {
+            continue;
+        }
+        let pos = t.translation.truncate();
+        let Some(target) = party.iter().copied().min_by(|a, b| a.distance_squared(pos).total_cmp(&b.distance_squared(pos))) else {
+            continue;
+        };
+        if target.distance(pos) > RANGED_FIRE {
+            continue;
+        }
+        *cooldown = RANGED_COOLDOWN;
+        let dir = (target - pos).normalize_or(Vec2::X);
+        let look = bolt_look(shooter.0);
+        if shooter.0 == EnemyKind::FireImp {
+            let dist = target.distance(pos);
+            let pool = crate::abilities::HazardMsg {
+                pos: target,
+                radius: 55.0,
+                damage: e.damage * 0.8,
+                fuse: 0.0,
+                linger: 2.5,
+                slow: 0.0,
+                color: Color::srgb(1.0, 0.45, 0.1),
+            };
+            crate::abilities::bolt_ex(&mut commands, &fx, pos, dir, 230.0, e.damage * 1.2, look, 0.0, Some(pool), dist / 230.0);
+        } else {
+            crate::abilities::bolt(&mut commands, &fx, pos, dir, 230.0, e.damage * 1.5, look);
+        }
+    }
+}
+
+fn move_bolts(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut hazards: MessageWriter<crate::abilities::HazardMsg>,
+    mut q: Query<(Entity, &mut Transform, &mut EnemyBolt)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut t, mut b) in &mut q {
+        t.translation += (b.vel * dt).extend(0.0);
+        // Hafif nabız: mermi görünür olsun
+        t.scale = Vec3::splat(1.0 + (b.life * 12.0).sin() * 0.12);
+        b.life -= dt;
+        if b.life <= 0.0 {
+            if let Some(mut pool) = b.pool {
+                pool.pos = t.translation.truncate();
+                hazards.write(pool);
+            }
+            commands.entity(e).despawn();
+        }
+    }
+}

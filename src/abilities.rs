@@ -1,0 +1,533 @@
+//! Düşman yetenekleri: her düşman türünün kendine ait bir hareketi var, bosslar ise
+//! sırayla değişen saldırı kalıplarıyla dövüşür.
+//!
+//! - Yarasa: yana süzülür (zikzak)
+//! - Zombi: ölünce bir kez ayağa kalkabilir (bkz. combat.rs, `Reanimate`)
+//! - İskelet: kemik fırlatır
+//! - Kurt: hazırlanıp atılır
+//! - Hayalet: kaybolup oyuncunun yanında belirir
+//! - İmp: oyuncunun etrafında dolanıp aniden saldırır
+//! - Örümcek: yavaşlatan ağ atar
+//! - Ogre: yere vurur (kırmızı alan uyarısından sonra patlar)
+//! - Ruh Biçen: üçlü karanlık mermi
+//! - Okçu: arada üçlü ok yağmuru
+//! - Nekromant: ölüleri çağırır
+//! - Ateş İblisi: düştüğü yerde yanan ateş topu (bkz. enemy.rs)
+//! - Elitler ve bosslar: 2-3 saldırıyı sırayla yapar, canı yarının altına inince hızlanır.
+//!
+//! Tehlikeli alanlar önce soluk kırmızı bir uyarı olarak görünür, sonra patlar; oyuncunun
+//! kaçmak için zamanı olur. Hasar player::contact_damage içinde uygulanır.
+
+use crate::enemy::{Boss, Enemy, EnemyArt, EnemyBolt, EnemyKind, spawn_enemy, EnemyAi};
+use crate::fx::{BurstMsg, Fx, FxArt, Spin};
+use crate::player::{Downed, Player};
+use crate::rng::Rng;
+use crate::{GameEntity, GameSet};
+use bevy::prelude::*;
+use std::f32::consts::TAU;
+
+/// Düşmanın kendi hareketini geçici olarak ezen hız (atılma, durma, süzülme)
+#[derive(Component)]
+pub struct MoveOverride {
+    pub vel: Vec2,
+    pub t: f32,
+}
+
+/// Zombi ölünce bu kadar canla bir kez kalkar
+#[derive(Component)]
+pub struct Reanimate(pub f32);
+
+/// Tehlikeli alan: `fuse` boyunca uyarı, sonra `linger` boyunca etkin
+#[derive(Component)]
+pub struct EnemyHazard {
+    pub radius: f32,
+    pub damage: f32,
+    pub fuse: f32,
+    pub linger: f32,
+    /// Yavaşlatma süresi (sn), 0 = yok
+    pub slow: f32,
+    color: Color,
+    material: Handle<ColorMaterial>,
+}
+
+impl EnemyHazard {
+    pub fn active(&self) -> bool {
+        self.fuse <= 0.0 && self.linger > 0.0
+    }
+}
+
+/// Tehlikeli alan isteği (çizim kaynakları tek bir sistemde)
+#[derive(Message, Clone, Copy)]
+pub struct HazardMsg {
+    pub pos: Vec2,
+    pub radius: f32,
+    pub damage: f32,
+    pub fuse: f32,
+    pub linger: f32,
+    pub slow: f32,
+    pub color: Color,
+}
+
+/// Bir yeteneğin anlık aşaması
+#[derive(Clone, Copy)]
+enum Phase {
+    Idle,
+    /// Hazırlanıyor: süre dolunca `step` saldırısı yapılır
+    Windup { t: f32, target: Vec2 },
+    /// Kaybolma (hayalet / vampir ışınlanması)
+    Fading { t: f32, target: Vec2 },
+    /// Ateş nefesi gibi süren saldırı
+    Channel { t: f32, tick: f32, target: Vec2 },
+}
+
+#[derive(Component)]
+pub struct Ability {
+    kind: EnemyKind,
+    timer: f32,
+    phase: Phase,
+    /// Elit/boss saldırı sırası
+    step: u32,
+    /// Çağırılan yardımcıların can çarpanı (çağıranınki)
+    scale: f32,
+}
+
+impl Ability {
+    pub fn new(kind: EnemyKind, scale: f32, first: f32) -> Self {
+        Self { kind, timer: first, phase: Phase::Idle, step: 0, scale }
+    }
+}
+
+pub struct AbilitiesPlugin;
+
+impl Plugin for AbilitiesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<HazardMsg>()
+            .add_systems(Update, (use_abilities, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
+    }
+}
+
+/// Düz mermi
+pub fn bolt(commands: &mut Commands, fx: &FxArt, pos: Vec2, dir: Vec2, speed: f32, damage: f32, look: Fx) {
+    bolt_ex(commands, fx, pos, dir, speed, damage, look, 0.0, None, 4.0);
+}
+
+/// Mermi: `slow` yavaşlatma süresi, `pool` bittiği yerde bırakacağı alan, `life` ömür
+#[allow(clippy::too_many_arguments)]
+pub fn bolt_ex(
+    commands: &mut Commands,
+    fx: &FxArt,
+    pos: Vec2,
+    dir: Vec2,
+    speed: f32,
+    damage: f32,
+    look: Fx,
+    slow: f32,
+    pool: Option<HazardMsg>,
+    life: f32,
+) {
+    let (sprite, anim, rot, spin) = fx.sprite(look, 1.0);
+    let mut e = commands.spawn((
+        EnemyBolt { vel: dir * speed, damage, life, slow, pool },
+        GameEntity,
+        sprite,
+        anim,
+        Transform::from_translation((pos + dir * 16.0).extend(8.5)).with_rotation(Quat::from_rotation_z(dir.to_angle() + rot)),
+    ));
+    if spin != 0.0 {
+        e.insert(Spin(spin));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fan(commands: &mut Commands, fx: &FxArt, pos: Vec2, dir: Vec2, n: usize, spread: f32, speed: f32, damage: f32, look: Fx) {
+    let base = dir.to_angle();
+    for i in 0..n {
+        let a = if n == 1 { base } else { base - spread * 0.5 + spread * i as f32 / (n - 1) as f32 };
+        bolt(commands, fx, pos, Vec2::from_angle(a), speed, damage, look);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn nova(commands: &mut Commands, fx: &FxArt, pos: Vec2, n: usize, offset: f32, speed: f32, damage: f32, look: Fx) {
+    for i in 0..n {
+        let a = offset + i as f32 / n as f32 * TAU;
+        bolt(commands, fx, pos, Vec2::from_angle(a), speed, damage, look);
+    }
+}
+
+const BONE: Color = Color::srgb(0.92, 0.9, 0.8);
+const BLOOD: Color = Color::srgb(0.85, 0.1, 0.2);
+const SHADOW: Color = Color::srgb(0.55, 0.25, 0.9);
+const FIRE: Color = Color::srgb(1.0, 0.5, 0.15);
+const FROST: Color = Color::srgb(0.5, 0.8, 1.0);
+const WEB: Color = Color::srgb(0.85, 0.85, 0.9);
+const DANGER: Color = Color::srgb(1.0, 0.2, 0.15);
+
+/// Sıradan düşmanların yeteneği için ekrandaki mermi / alan sınırı
+const BOLT_BUDGET: usize = 90;
+const HAZARD_BUDGET: usize = 8;
+
+/// Hazırlanırken düşmanın aldığı renk (oyuncu ne geleceğini görsün)
+const WINDUP_TINT: Color = Color::srgb(1.0, 0.9, 0.3);
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn use_abilities(
+    mut commands: Commands,
+    time: Res<Time>,
+    art: Res<EnemyArt>,
+    fx: Res<FxArt>,
+    mut rng: ResMut<Rng>,
+    mut hazards: MessageWriter<HazardMsg>,
+    players: Query<&Transform, (With<Player>, Without<Downed>, Without<Enemy>)>,
+    mut q: Query<(Entity, &mut Transform, &mut Sprite, &Enemy, &mut Ability, Option<&Boss>), Without<Player>>,
+    all: Query<(), With<Enemy>>,
+    bolts: Query<(), With<EnemyBolt>>,
+    live_hazards: Query<(), With<EnemyHazard>>,
+) {
+    // Kalabalıkta ekran mermiyle dolmasın: sıradan düşmanlar bu sınırları aşınca bekler
+    let busy = bolts.iter().count() > BOLT_BUDGET || live_hazards.iter().count() > HAZARD_BUDGET;
+    let party: Vec<Vec2> = players.iter().map(|t| t.translation.truncate()).collect();
+    if party.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs();
+    let mut alive = all.iter().count();
+    for (entity, mut t, mut sprite, e, mut ab, boss) in &mut q {
+        let pos = t.translation.truncate();
+        let Some(target) = party.iter().copied().min_by(|a, b| a.distance_squared(pos).total_cmp(&b.distance_squared(pos))) else {
+            continue;
+        };
+        let dist = target.distance(pos);
+        let dir = (target - pos).normalize_or(Vec2::X);
+        // Boss canı yarının altındaysa öfkelenir: saldırılar sıklaşır
+        let enraged = boss.is_some_and(|b| e.hp < b.max_hp * 0.5);
+        let haste = if enraged { 0.6 } else { 1.0 };
+        let kind = ab.kind;
+
+        // ----- Süren aşamalar -----
+        match ab.phase {
+            Phase::Windup { t: left, target: aim } => {
+                let left = left - dt;
+                sprite.color = WINDUP_TINT;
+                if left > 0.0 {
+                    ab.phase = Phase::Windup { t: left, target: aim };
+                    continue;
+                }
+                sprite.color = e.base_color;
+                ab.phase = Phase::Idle;
+                release(&mut commands, &mut hazards, &mut ab, entity, pos, aim, e.damage, &mut t);
+                continue;
+            }
+            Phase::Fading { t: left, target: aim } => {
+                let left = left - dt;
+                if left > 0.0 {
+                    sprite.color = e.base_color.with_alpha((left / 0.6).clamp(0.1, 1.0));
+                    ab.phase = Phase::Fading { t: left, target: aim };
+                    continue;
+                }
+                // Hedefin yanında belir
+                let spot = aim + rng.unit_vec() * if kind == EnemyKind::Ghost { 110.0 } else { 160.0 };
+                t.translation.x = spot.x;
+                t.translation.y = spot.y;
+                sprite.color = e.base_color;
+                ab.phase = Phase::Idle;
+                if kind == EnemyKind::VampireLord {
+                    // Belirdiği yerde kan halkası
+                    nova(&mut commands, &fx, spot, 12, rng.f32() * TAU, 170.0, e.damage * 0.6, Fx::Blood);
+                }
+                continue;
+            }
+            Phase::Channel { t: left, tick, target: aim } => {
+                let left = left - dt;
+                let mut tick = tick - dt;
+                if tick <= 0.0 {
+                    tick = 0.07;
+                    // Ateş nefesi: hedefe doğru titreyen alevler
+                    let aim_dir = (aim - pos).normalize_or(dir);
+                    let a = aim_dir.to_angle() + rng.range(-0.35, 0.35);
+                    bolt(&mut commands, &fx, pos, Vec2::from_angle(a), rng.range(260.0, 340.0), e.damage * 0.5, Fx::Flame);
+                }
+                ab.phase = if left > 0.0 { Phase::Channel { t: left, tick, target: aim } } else { Phase::Idle };
+                continue;
+            }
+            Phase::Idle => {}
+        }
+
+        ab.timer -= dt;
+        if ab.timer > 0.0 {
+            continue;
+        }
+        // Bosslar her zaman saldırır; diğerleri ekran doluysa biraz bekler (yalnızca hareket yetenekleri hariç)
+        if busy && boss.is_none() && !matches!(kind, EnemyKind::Bat | EnemyKind::Imp | EnemyKind::Zombie) {
+            ab.timer = rng.range(0.5, 1.5);
+            continue;
+        }
+
+        // ----- Yeni hareket -----
+        use EnemyKind::*;
+        match kind {
+            Bat => {
+                // Yana süzülme: hangi yöne gideceği belli olmaz
+                let side = Vec2::new(-dir.y, dir.x) * if rng.f32() < 0.5 { 1.0 } else { -1.0 };
+                commands.entity(entity).insert(MoveOverride { vel: (side * 1.4 + dir * 0.6) * e.speed, t: 0.35 });
+                ab.timer = rng.range(1.0, 1.8);
+            }
+            Zombie => {
+                // Arada bir sendeleyerek hızlanır
+                if dist < 300.0 {
+                    commands.entity(entity).insert(MoveOverride { vel: dir * e.speed * 1.8, t: 0.6 });
+                }
+                ab.timer = rng.range(3.0, 5.0);
+            }
+            Skeleton => {
+                if dist < 360.0 {
+                    bolt(&mut commands, &fx, pos, dir, 260.0, e.damage, Fx::Bone);
+                }
+                ab.timer = rng.range(3.0, 4.0);
+            }
+            Wolf | Werewolf => {
+                if kind == Wolf || ab.step % 2 == 0 {
+                    // Atılma: dur, sarıya dön, sonra hedefin olduğu yere hızla atıl
+                    let range = if kind == Wolf { 260.0 } else { 340.0 };
+                    if dist < range {
+                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 0.45 });
+                        ab.phase = Phase::Windup { t: 0.45, target: target + dir * 60.0 };
+                        ab.timer = if kind == Wolf { 3.5 } else { 2.5 };
+                        if kind == Werewolf {
+                            ab.step += 1;
+                        }
+                    } else {
+                        ab.timer = 0.5;
+                    }
+                } else {
+                    // Kurt Adam'ın uluması: kurt sürüsü çağırır
+                    for i in 0..3 {
+                        if alive >= crate::enemy::MAX_ENEMIES {
+                            break;
+                        }
+                        let p = pos + Vec2::from_angle(i as f32 / 3.0 * TAU) * 50.0;
+                        spawn_enemy(&mut commands, &art, &mut rng, Wolf, p, EnemyAi::Chase, ab.scale, 0.0);
+                        alive += 1;
+                    }
+                    ab.step += 1;
+                    ab.timer = 3.0;
+                }
+            }
+            Ghost => {
+                if dist > 160.0 && dist < 520.0 {
+                    ab.phase = Phase::Fading { t: 0.6, target };
+                    ab.timer = rng.range(5.0, 7.0);
+                } else {
+                    ab.timer = 1.0;
+                }
+            }
+            Imp => {
+                // Etrafında dolan, sonra dal
+                let side = Vec2::new(-dir.y, dir.x) * if rng.f32() < 0.5 { 1.0 } else { -1.0 };
+                if dist < 220.0 {
+                    commands.entity(entity).insert(MoveOverride { vel: (side * 1.2 - dir * 0.3) * e.speed, t: 1.0 });
+                }
+                ab.timer = rng.range(2.0, 3.0);
+            }
+            Spider => {
+                if dist < 380.0 {
+                    bolt_ex(&mut commands, &fx, pos, dir, 220.0, e.damage * 0.5, Fx::Web, 2.0, None, 4.0);
+                }
+                ab.timer = rng.range(4.5, 6.0);
+            }
+            Brute => {
+                // Ogre'lerin hepsi aynı anda vurmasın: yarısı bu turu pas geçer
+                if dist < 170.0 && rng.f32() < 0.5 {
+                    commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 0.9 });
+                    hazards.write(HazardMsg { pos, radius: 105.0, damage: e.damage * 1.6, fuse: 0.9, linger: 0.2, slow: 0.0, color: DANGER });
+                    ab.timer = rng.range(4.0, 6.0);
+                } else {
+                    ab.timer = 0.5;
+                }
+            }
+            Wraith => {
+                if dist < 440.0 {
+                    fan(&mut commands, &fx, pos, dir, 3, 0.5, 210.0, e.damage * 0.8, Fx::Shadow);
+                }
+                ab.timer = rng.range(4.0, 5.0);
+            }
+            Archer => {
+                if dist < 480.0 {
+                    fan(&mut commands, &fx, pos, dir, 3, 0.35, 260.0, e.damage * 1.2, Fx::Arrow);
+                }
+                ab.timer = rng.range(5.5, 7.0);
+            }
+            Necromancer => {
+                for _ in 0..2 {
+                    if alive >= crate::enemy::MAX_ENEMIES {
+                        break;
+                    }
+                    let k = if rng.f32() < 0.5 { Skeleton } else { Zombie };
+                    let p = pos + rng.unit_vec() * 40.0;
+                    spawn_enemy(&mut commands, &art, &mut rng, k, p, EnemyAi::Chase, ab.scale, 0.0);
+                    alive += 1;
+                }
+                ab.timer = rng.range(8.0, 10.0);
+            }
+            FireImp => {
+                ab.timer = 99.0; // ateş topunu enemy::ranged_fire atar
+            }
+            Demon => {
+                if ab.step % 2 == 0 {
+                    nova(&mut commands, &fx, pos, 12, rng.f32() * TAU, 190.0, e.damage * 0.6, Fx::Fireball);
+                } else {
+                    commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.0 });
+                    hazards.write(HazardMsg { pos, radius: 170.0, damage: e.damage * 1.3, fuse: 1.0, linger: 0.2, slow: 0.0, color: DANGER });
+                }
+                ab.step += 1;
+                ab.timer = 3.5;
+            }
+            // ----- Bosslar -----
+            VampireLord => {
+                match ab.step % 3 {
+                    0 => {
+                        // Yarasa sürüsü
+                        for i in 0..6 {
+                            if alive >= crate::enemy::MAX_ENEMIES {
+                                break;
+                            }
+                            let p = pos + Vec2::from_angle(i as f32 / 6.0 * TAU) * 70.0;
+                            spawn_enemy(&mut commands, &art, &mut rng, Bat, p, EnemyAi::Chase, ab.scale, 0.0);
+                            alive += 1;
+                        }
+                    }
+                    1 => fan(&mut commands, &fx, pos, dir, 7, 0.9, 230.0, e.damage * 0.6, Fx::Blood),
+                    _ => {
+                        // Kaybolup bir oyuncunun yanında belirir, kan halkası saçar
+                        let who = party[rng.index(party.len())];
+                        ab.phase = Phase::Fading { t: 0.6, target: who };
+                    }
+                }
+                ab.step += 1;
+                ab.timer = 3.0 * haste;
+            }
+            Lich => {
+                match ab.step % 3 {
+                    0 => nova(&mut commands, &fx, pos, 16, rng.f32() * TAU, 180.0, e.damage * 0.5, Fx::Ice),
+                    1 => {
+                        for i in 0..5 {
+                            if alive >= crate::enemy::MAX_ENEMIES {
+                                break;
+                            }
+                            let p = pos + Vec2::from_angle(i as f32 / 5.0 * TAU) * 90.0;
+                            spawn_enemy(&mut commands, &art, &mut rng, Skeleton, p, EnemyAi::Chase, ab.scale, 0.0);
+                            alive += 1;
+                        }
+                    }
+                    _ => {
+                        // Her oyuncunun altında buz alanı: yavaşlatır
+                        for p in &party {
+                            hazards.write(HazardMsg { pos: *p, radius: 95.0, damage: e.damage * 0.8, fuse: 1.1, linger: 1.5, slow: 2.5, color: FROST });
+                        }
+                    }
+                }
+                ab.step += 1;
+                ab.timer = 3.2 * haste;
+            }
+            Dragon => {
+                match ab.step % 3 {
+                    0 => {
+                        // Ateş nefesi
+                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.3 });
+                        ab.phase = Phase::Channel { t: 1.2, tick: 0.0, target };
+                    }
+                    1 => {
+                        // Hücum
+                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 0.7 });
+                        ab.phase = Phase::Windup { t: 0.7, target: target + dir * 120.0 };
+                    }
+                    _ => {
+                        // Göktaşları: oyuncuların çevresine düşer
+                        for p in &party {
+                            for _ in 0..3 {
+                                let spot = *p + rng.unit_vec() * rng.range(0.0, 140.0);
+                                hazards.write(HazardMsg { pos: spot, radius: 75.0, damage: e.damage * 0.9, fuse: rng.range(1.0, 1.6), linger: 0.25, slow: 0.0, color: FIRE });
+                            }
+                        }
+                    }
+                }
+                ab.step += 1;
+                ab.timer = 3.4 * haste;
+            }
+        }
+    }
+}
+
+/// Hazırlığı biten hareketi yap (şimdilik: atılma)
+#[allow(clippy::too_many_arguments)]
+fn release(
+    commands: &mut Commands,
+    _hazards: &mut MessageWriter<HazardMsg>,
+    ab: &mut Ability,
+    entity: Entity,
+    pos: Vec2,
+    aim: Vec2,
+    _damage: f32,
+    _t: &mut Transform,
+) {
+    let dir = (aim - pos).normalize_or(Vec2::X);
+    let (speed, time) = match ab.kind {
+        EnemyKind::Wolf => (380.0, 0.4),
+        EnemyKind::Werewolf => (460.0, 0.45),
+        EnemyKind::Dragon => (520.0, 0.6),
+        _ => (300.0, 0.3),
+    };
+    commands.entity(entity).insert(MoveOverride { vel: dir * speed, t: time });
+}
+
+/// Tehlikeli alan isteklerini çizer.
+fn spawn_hazards(
+    mut commands: Commands,
+    mut reader: MessageReader<HazardMsg>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+) {
+    for h in reader.read() {
+        let material = materials.add(h.color.with_alpha(0.15));
+        commands.spawn((
+            EnemyHazard { radius: h.radius, damage: h.damage, fuse: h.fuse, linger: h.linger, slow: h.slow, color: h.color, material: material.clone() },
+            GameEntity,
+            Mesh2d(meshes.add(Circle::new(1.0))),
+            MeshMaterial2d(material),
+            Transform::from_translation(h.pos.extend(2.0)).with_scale(Vec3::splat(h.radius)),
+        ));
+    }
+}
+
+/// Uyarı yavaşça koyulaşır, patlayınca parlar, sonra söner.
+fn tick_hazards(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut bursts: MessageWriter<BurstMsg>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut q: Query<(Entity, &mut EnemyHazard, &Transform)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut h, t) in &mut q {
+        let alpha = if h.fuse > 0.0 {
+            h.fuse -= dt;
+            if h.fuse <= 0.0 {
+                // Patlama anı: alanın rengine göre efekt
+                let fx = if h.slow > 0.0 { Fx::BlastFrost } else if h.color == SHADOW { Fx::BlastDark } else { Fx::BlastFire };
+                bursts.write(BurstMsg { fx, pos: t.translation.truncate(), size: h.radius * 1.6 });
+            }
+            // Patlamaya yaklaştıkça yanıp söner
+            0.15 + 0.25 * (1.0 - (h.fuse * 6.0).sin().abs() * 0.5)
+        } else {
+            h.linger -= dt;
+            if h.linger <= -0.3 {
+                commands.entity(e).despawn();
+                continue;
+            }
+            if h.linger > 0.0 { 0.6 } else { 0.6 * (1.0 + h.linger / 0.3) }
+        };
+        if let Some(mut m) = materials.get_mut(&h.material) {
+            m.color = h.color.with_alpha(alpha.clamp(0.0, 1.0));
+        }
+    }
+}
