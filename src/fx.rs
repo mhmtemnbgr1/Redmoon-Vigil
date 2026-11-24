@@ -1,0 +1,191 @@
+//! Saldırı efektleri: mermi görselleri, isabet kıvılcımları ve patlamalar.
+//!
+//! Hepsi DawnLike'ın `Objects/Effect0/1.png` (iki karelik animasyon) ve `Items/Ammo.png`
+//! sayfalarından gelir; oyunun geri kalanıyla aynı çizim tarzındadır.
+
+use crate::sprites::{Anim2, Art, Cell};
+use crate::{GameEntity, GameState};
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+use std::f32::consts::PI;
+
+/// Mermi / efekt görünümleri
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Fx {
+    /// Oyuncunun Sihirli Ok'u: kuyruklu mavi küre
+    MagicBolt,
+    /// Okçu oku
+    Arrow,
+    /// İskelet kemiği / Liç kemik halkası: dönen hilal
+    Bone,
+    /// Nekromant: alevli kafatası
+    Skull,
+    /// Ateş iblisi, iblis, ejderha: ateş topu
+    Fireball,
+    /// Ejderha nefesi: alev
+    Flame,
+    /// Örümcek ağı
+    Web,
+    /// Vampir Lordu: kan küresi
+    Blood,
+    /// Liç: buz kristali
+    Ice,
+    /// Ruh Biçen: karanlık küre
+    Shadow,
+    /// İsabet kıvılcımı
+    Spark,
+    /// Patlamalar (48x48)
+    BlastFire,
+    BlastFrost,
+    BlastDark,
+}
+
+impl Fx {
+    /// (görsel, ekrandaki boyut, görselin sağa bakması için dönüş, kendi etrafında dönme hızı)
+    fn look(self) -> (Cell, f32, f32, f32) {
+        let e = |c, r| Cell::anim("Objects/Effect", c, r);
+        match self {
+            // Yatay kuyruklu küre: kafası sağda
+            Fx::MagicBolt => (e(5, 18), 32.0, 0.0, 0.0),
+            // Ok: ucu sol alta (225°) bakıyor
+            Fx::Arrow => (Cell::still("Items/Ammo", 0, 2), 32.0, -1.25 * PI, 0.0),
+            Fx::Bone => (e(0, 25), 28.0, 0.0, 12.0),
+            Fx::Skull => (e(0, 23), 28.0, 0.0, 0.0),
+            Fx::Fireball => (e(1, 24), 24.0, 0.0, 0.0),
+            Fx::Flame => (e(1, 21), 28.0, 0.0, 0.0),
+            Fx::Web => (e(0, 24), 22.0, 0.0, 4.0),
+            Fx::Blood => (e(5, 24), 22.0, 0.0, 0.0),
+            Fx::Ice => (e(2, 21), 26.0, 0.0, 6.0),
+            Fx::Shadow => (e(3, 24), 24.0, 0.0, 0.0),
+            Fx::Spark => (e(6, 21), 28.0, 0.0, 0.0),
+            // Patlamalar 3x3 hücrelik; hücre konumu sol üst köşe
+            Fx::BlastFire => (e(0, 0), 96.0, 0.0, 0.0),
+            Fx::BlastFrost => (e(3, 6), 96.0, 0.0, 0.0),
+            Fx::BlastDark => (e(0, 3), 96.0, 0.0, 0.0),
+        }
+    }
+
+    fn big(self) -> bool {
+        matches!(self, Fx::BlastFire | Fx::BlastFrost | Fx::BlastDark)
+    }
+}
+
+const ALL_FX: [Fx; 14] = [
+    Fx::MagicBolt,
+    Fx::Arrow,
+    Fx::Bone,
+    Fx::Skull,
+    Fx::Fireball,
+    Fx::Flame,
+    Fx::Web,
+    Fx::Blood,
+    Fx::Ice,
+    Fx::Shadow,
+    Fx::Spark,
+    Fx::BlastFire,
+    Fx::BlastFrost,
+    Fx::BlastDark,
+];
+
+#[derive(Resource)]
+pub struct FxArt(HashMap<Fx, Art>);
+
+impl FxArt {
+    /// Mermi gibi kullanılacak görsel: (sprite, animasyon, dönüş düzeltmesi, dönme hızı)
+    pub fn sprite(&self, fx: Fx, scale: f32) -> (Sprite, Anim2, f32, f32) {
+        let art = &self.0[&fx];
+        let (_, size, rot, spin) = fx.look();
+        (art.sprite(size * scale), Anim2::new(art, 0.0), rot, spin)
+    }
+}
+
+/// Kendi etrafında döner (kemik, ağ)
+#[derive(Component)]
+pub struct Spin(pub f32);
+
+/// Kısa ömürlü efekt: büyüyüp söner
+#[derive(Component)]
+struct Burst {
+    life: f32,
+    max: f32,
+    size: f32,
+}
+
+/// Efekt isteği
+#[derive(Message, Clone, Copy)]
+pub struct BurstMsg {
+    pub fx: Fx,
+    pub pos: Vec2,
+    /// Ekrandaki boyut (piksel)
+    pub size: f32,
+}
+
+/// Aynı anda ekranda en fazla bu kadar kıvılcım (kalabalıkta performans)
+const MAX_SPARKS: usize = 40;
+
+pub struct FxPlugin;
+
+impl Plugin for FxPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<BurstMsg>()
+            .add_systems(Startup, load)
+            .add_systems(Update, (spawn_bursts, tick_bursts, spin).run_if(in_state(GameState::Playing)));
+    }
+}
+
+fn load(mut commands: Commands, server: Res<AssetServer>) {
+    let map = ALL_FX
+        .iter()
+        .map(|fx| {
+            let (cell, ..) = fx.look();
+            let mut art = Art::load(cell, &server);
+            if fx.big() {
+                // 48x48'lik patlama
+                let x = cell.col as f32 * 16.0;
+                let y = cell.row as f32 * 16.0;
+                art.rect = Rect::new(x, y, x + 48.0, y + 48.0);
+            }
+            (*fx, art)
+        })
+        .collect();
+    commands.insert_resource(FxArt(map));
+}
+
+fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageReader<BurstMsg>, live: Query<(), With<Burst>>) {
+    let mut count = live.iter().count();
+    for msg in reader.read() {
+        if !msg.fx.big() && count >= MAX_SPARKS {
+            continue;
+        }
+        count += 1;
+        let a = &art.0[&msg.fx];
+        let life = if msg.fx.big() { 0.45 } else { 0.22 };
+        commands.spawn((
+            Burst { life, max: life, size: msg.size },
+            GameEntity,
+            a.sprite(msg.size),
+            Anim2::new(a, 0.0),
+            Transform::from_translation(msg.pos.extend(if msg.fx.big() { 9.5 } else { 9.0 })),
+        ));
+    }
+}
+
+fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Burst, &mut Sprite, &mut Transform)>) {
+    for (e, mut b, mut sprite, mut t) in &mut q {
+        b.life -= time.delta_secs();
+        if b.life <= 0.0 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let k = 1.0 - b.life / b.max;
+        t.scale = Vec3::splat(0.7 + k * 0.5);
+        sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0));
+        let _ = b.size;
+    }
+}
+
+fn spin(time: Res<Time>, mut q: Query<(&Spin, &mut Transform)>) {
+    for (s, mut t) in &mut q {
+        t.rotate_z(s.0 * time.delta_secs());
+    }
+}

@@ -1,0 +1,210 @@
+//! Otomatik test modu (geliştirici aracı).
+//!
+//! `VAMPIR_TEST=<klasör>` ortam değişkeniyle açılırsa: menüyü atlar, seçili kahramanla 1. bölüme
+//! girer, karakteri daireler çizerek yürütür, seviye atlamalarında 1. seçeneği alır, belirli
+//! anlarda ekran görüntüsünü o klasöre kaydeder ve sonunda oyunu kapatır.
+//! `VAMPIR_HERO=0..3` kahramanı, `VAMPIR_SPEED` zaman hızını seçer (varsayılan 2).
+//! Normal oyunda hiçbir etkisi yoktur.
+
+use crate::save::SaveData;
+use crate::input::Device;
+use crate::stages::{PartySlot, Selection};
+use crate::{GameState, RunClock};
+use bevy::app::AppExit;
+use bevy::prelude::*;
+use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
+
+#[derive(Resource)]
+pub struct TestMode {
+    dir: String,
+    /// Oyun saniyesi cinsinden ekran görüntüsü anları
+    shots: Vec<f32>,
+    next_shot: usize,
+    exit_after: f32,
+    paused_once: bool,
+}
+
+pub struct TestModePlugin;
+
+impl Plugin for TestModePlugin {
+    fn build(&self, app: &mut App) {
+        let Ok(dir) = std::env::var("VAMPIR_TEST") else { return };
+        let _ = std::fs::create_dir_all(&dir);
+        app.insert_resource(TestMode {
+            dir,
+            shots: vec![4.0, 15.0, 35.0, 65.0, 100.0],
+            next_shot: 0,
+            exit_after: 104.0,
+            paused_once: false,
+        })
+        .add_systems(Startup, start)
+        .add_systems(OnEnter(GameState::Playing), boss_jump)
+        .add_systems(Update, shots.run_if(in_state(GameState::Playing)))
+        .add_systems(Update, menu_shots.run_if(
+            in_state(GameState::MainMenu)
+                .or_else(in_state(GameState::Story))
+                .or_else(in_state(GameState::Settings))
+                .or_else(in_state(GameState::Controls))
+                .or_else(in_state(GameState::SkillTree))
+                .or_else(in_state(GameState::CharacterSelect))
+                .or_else(in_state(GameState::StageSelect)),
+        ))
+        .add_systems(Update, pause_shot.run_if(in_state(GameState::Paused)))
+        .add_systems(Update, game_over_shot.run_if(in_state(GameState::GameOver)));
+    }
+}
+
+fn start(
+    mut save: ResMut<SaveData>,
+    mut sel: ResMut<Selection>,
+    mut next: ResMut<NextState<GameState>>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    // VAMPIR_PLAYERS kadar bot (1-3), her biri farklı kahramanla
+    let hero: usize = std::env::var("VAMPIR_HERO").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let n: u8 = std::env::var("VAMPIR_PLAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 3);
+    sel.party = (0..n).map(|i| PartySlot { device: Device::Bot(i), hero: (hero + i as usize) % 4 }).collect();
+    sel.stage = std::env::var("VAMPIR_STAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let speed = std::env::var("VAMPIR_SPEED").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
+    time.set_relative_speed(speed);
+    // VAMPIR_LANG=en: İngilizce
+    if std::env::var("VAMPIR_LANG").is_ok_and(|v| v == "en") {
+        save.language = crate::lang::Lang::En;
+        crate::lang::set(save.language);
+    }
+    // Test için sadece bellekte: biraz altın ve birkaç yetenek (dosyaya yazılmaz)
+    save.gold = 2500;
+    for (id, r) in [("might", 2), ("maxhp", 3), ("magnet", 2), ("reroll", 1), ("revival", 0)] {
+        save.skills.insert(id.to_string(), r);
+    }
+    // Önce menüleri fotoğrafla (ana menü başlangıç ekranı), sonra oyuna gir
+    let _ = &mut next;
+}
+
+/// Kahraman ve bölüm seçim ekranlarının görüntüsünü alıp oyuna geçer.
+fn menu_shots(
+    mut commands: Commands,
+    test: Res<TestMode>,
+    state: Res<State<GameState>>,
+    mut frames: Local<u32>,
+    mut next: ResMut<NextState<GameState>>,
+) {
+    *frames += 1;
+    let name = match state.get() {
+        GameState::MainMenu => "menu_ana",
+        GameState::Story => "menu_hikaye",
+        GameState::Settings => "menu_ayarlar",
+        GameState::Controls => "menu_kontroller",
+        GameState::SkillTree => "menu_agac",
+        GameState::CharacterSelect => "menu_kahraman",
+        _ => "menu_bolum",
+    };
+    if *frames == 30 {
+        let path = format!("{}/{}.png", test.dir, name);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if *frames == 60 {
+        *frames = 0;
+        next.set(match state.get() {
+            GameState::MainMenu => GameState::Story,
+            GameState::Story => GameState::Settings,
+            GameState::Settings => GameState::Controls,
+            GameState::Controls => GameState::SkillTree,
+            GameState::SkillTree => GameState::CharacterSelect,
+            GameState::CharacterSelect => GameState::StageSelect,
+            _ => GameState::Starting,
+        });
+    }
+}
+
+/// Test modunda botun yürüyüş yönü: geniş daireler (her bot farklı fazda).
+pub fn auto_direction(clock: &RunClock, bot: u8) -> Vec2 {
+    Vec2::from_angle(clock.elapsed * 0.35 + bot as f32 * 2.1)
+}
+
+fn shots(
+    mut commands: Commands,
+    clock: Res<RunClock>,
+    mut next: ResMut<NextState<GameState>>,
+    mut test: ResMut<TestMode>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    // 25. saniyede duraklatma ekranını da fotoğrafla
+    if clock.elapsed >= 25.0 && !test.paused_once {
+        test.paused_once = true;
+        next.set(GameState::Paused);
+        return;
+    }
+    if let Some(&at) = test.shots.get(test.next_shot) {
+        if clock.elapsed >= at {
+            let path = format!("{}/shot_{:03}s.png", test.dir, at as u32);
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            test.next_shot += 1;
+        }
+    }
+    if clock.elapsed >= test.exit_after {
+        // Bitiş ekranını (sıralama tablosu) da fotoğraflamak için oyunu bitir
+        let _ = &mut exit;
+        next.set(GameState::GameOver);
+    }
+}
+
+/// Test sırasında ölünürse ölüm ekranını kaydedip kapanır.
+fn game_over_shot(
+    mut commands: Commands,
+    test: Res<TestMode>,
+    mut frames: Local<u32>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    *frames += 1;
+    if *frames == 10 {
+        let path = format!("{}/shot_oldu.png", test.dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if *frames == 40 {
+        exit.write(AppExit::Success);
+    }
+}
+
+/// Duraklatma ekranını fotoğraflayıp oyuna döner.
+fn pause_shot(
+    mut commands: Commands,
+    test: Res<TestMode>,
+    mut frames: Local<u32>,
+    mut next: ResMut<NextState<GameState>>,
+) {
+    *frames += 1;
+    if *frames == 20 {
+        let path = format!("{}/oyun_duraklat.png", test.dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if *frames == 40 {
+        *frames = 0;
+        next.set(GameState::Playing);
+    }
+}
+
+/// VAMPIR_BOSS=1: koşu başlayınca saati boss'tan 6 sn öncesine al, fotoğrafları boss dövüşüne kaydır.
+fn boss_jump(
+    mut clock: ResMut<RunClock>,
+    mut players: Query<&mut crate::player::PlayerState, With<crate::player::Player>>,
+    sel: Res<Selection>,
+    mut test: ResMut<TestMode>,
+    mut done: Local<bool>,
+) {
+    if *done || std::env::var_os("VAMPIR_BOSS").is_none() {
+        return;
+    }
+    *done = true;
+    let t0 = sel.stage().boss_minute as f32 * 60.0 - 6.0;
+    clock.elapsed = t0;
+    test.shots = vec![t0 + 4.0, t0 + 12.0, t0 + 20.0, t0 + 28.0, t0 + 36.0];
+    test.next_shot = 0;
+    test.exit_after = t0 + 40.0;
+    // Duraklatma fotoğrafını atla
+    test.paused_once = true;
+    // Botlar 1. seviyede: boss saldırıları görülebilsin diye ölümsüz olsunlar
+    for mut st in &mut players {
+        st.invuln = 1.0e6;
+    }
+}

@@ -1,0 +1,726 @@
+//! HUD, duraklatma, ölüm ve zafer ekranları (rapor bölüm 14).
+
+use crate::combat::KillCount;
+use crate::enemy::{Boss, Enemy};
+use crate::icons;
+use crate::input::{Action, Inputs};
+use crate::items::Inventory;
+use crate::player::{Downed, PLAYER_COLORS, Player, Stats};
+use bevy::ecs::hierarchy::ChildSpawnerCommands;
+use crate::settings::SettingsReturn;
+use crate::sprites::{Art, Cell};
+use crate::pickups::{Progress, RunGold};
+use crate::save::SaveData;
+use crate::stages::{STAGES, Selection};
+use crate::{GameState, RunClock};
+use bevy::prelude::*;
+
+const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
+const GREY: Color = Color::srgb(0.7, 0.7, 0.75);
+
+#[derive(Component)]
+struct HudRoot;
+#[derive(Component)]
+struct XpFill;
+#[derive(Component)]
+struct LevelText;
+#[derive(Component)]
+struct TimerText;
+#[derive(Component)]
+struct SubText;
+#[derive(Component)]
+struct GoldText;
+#[derive(Component)]
+struct KillText;
+/// Silah ve pasif ikonlarının durduğu kutu (envanter değişince yeniden çizilir)
+#[derive(Component)]
+struct SlotsBox;
+#[derive(Component)]
+struct BossBar;
+#[derive(Component)]
+struct BossFill;
+#[derive(Component)]
+struct BossName;
+
+/// Ekranın ortasında birkaç saniye görünen büyük mesaj (EVRİM!, DİRİLDİN! ...)
+#[derive(Message)]
+pub struct ShowBanner(pub String, pub Color);
+
+#[derive(Component)]
+struct Banner(f32);
+
+pub struct HudPlugin;
+
+impl Plugin for HudPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<ShowBanner>()
+            .add_systems(Startup, spawn_hud)
+            .add_systems(Update, (show_banner, fade_banner).run_if(in_state(GameState::Playing)))
+            .add_systems(Update, (update_hud, update_slots, update_boss_bar, hud_visibility))
+            .add_systems(Update, pause_key.run_if(in_state(GameState::Playing)))
+            .add_systems(OnEnter(GameState::Paused), show_pause)
+            .add_systems(Update, pause_menu_input.run_if(in_state(GameState::Paused)))
+            .add_systems(OnEnter(GameState::GameOver), (record_run, show_game_over).chain())
+            .add_systems(OnEnter(GameState::Victory), (record_victory, show_victory).chain())
+            .add_systems(
+                Update,
+                (end_screen_input).run_if(in_state(GameState::GameOver).or_else(in_state(GameState::Victory))),
+            );
+    }
+}
+
+fn fmt_time(secs: f32) -> String {
+    let s = secs.max(0.0) as u32;
+    format!("{:02}:{:02}", s / 60, s % 60)
+}
+
+// ---------- HUD ----------
+
+fn spawn_hud(mut commands: Commands, server: Res<AssetServer>) {
+    let gold_icon = Art::load(icons::GOLD, &server).ui();
+    commands
+        .spawn((
+            HudRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            },
+            Visibility::Hidden,
+        ))
+        .with_children(|root| {
+            // XP barı (en üstte tam genişlik) ve sağ ucunda seviye
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(0.0),
+                    left: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Px(18.0),
+                    border: UiRect::bottom(Val::Px(2.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.05, 0.05, 0.12)),
+                BorderColor::all(Color::srgb(0.25, 0.22, 0.35)),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    XpFill,
+                    Node { width: Val::Percent(0.0), height: Val::Percent(100.0), ..default() },
+                    BackgroundColor(Color::srgb(0.25, 0.5, 1.0)),
+                ));
+                p.spawn((
+                    LevelText,
+                    Text::default(),
+                    TextFont::from_font_size(14.0),
+                    TextColor(Color::WHITE),
+                    Node { position_type: PositionType::Absolute, right: Val::Px(10.0), top: Val::Px(0.0), ..default() },
+                ));
+            });
+
+            // Ortada büyük süre, altında bölüm adı ve boss sayacı
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(22.0),
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn((TimerText, Text::default(), TextFont::from_font_size(36.0), TextColor(Color::WHITE)));
+                c.spawn((SubText, Text::default(), TextFont::from_font_size(14.0), TextColor(GREY)));
+            });
+
+            // Sağ üst: altın ve öldürme
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(26.0),
+                right: Val::Px(16.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::End,
+                row_gap: Val::Px(4.0),
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() })
+                    .with_children(|r| {
+                        r.spawn((gold_icon, Node { width: Val::Px(24.0), height: Val::Px(24.0), ..default() }));
+                        r.spawn((GoldText, Text::default(), TextFont::from_font_size(20.0), TextColor(GOLD)));
+                    });
+                c.spawn((KillText, Text::default(), TextFont::from_font_size(16.0), TextColor(Color::WHITE)));
+            });
+
+            // Sol üst: silah ve pasif ikonları
+            root.spawn((
+                SlotsBox,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(26.0),
+                    left: Val::Px(12.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(4.0),
+                    ..default()
+                },
+            ));
+
+            // Boss can barı (boss yokken gizli)
+            root.spawn((
+                BossBar,
+                Visibility::Hidden,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(92.0),
+                    left: Val::Percent(25.0),
+                    width: Val::Percent(50.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(4.0),
+                    ..default()
+                },
+            ))
+            .with_children(|b| {
+                b.spawn((BossName, Text::default(), TextFont::from_font_size(18.0), TextColor(Color::srgb(1.0, 0.4, 0.4))));
+                b.spawn((
+                    Node { width: Val::Percent(100.0), height: Val::Px(12.0), ..default() },
+                    BackgroundColor(Color::srgb(0.2, 0.0, 0.0)),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        BossFill,
+                        Node { width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+                        BackgroundColor(Color::srgb(0.85, 0.1, 0.15)),
+                    ));
+                });
+            });
+        });
+}
+
+/// HUD sadece oyun sırasında (ve üstünde menü açılan durumlarda) görünür.
+fn hud_visibility(state: Res<State<GameState>>, mut q: Query<&mut Visibility, With<HudRoot>>) {
+    let show = matches!(
+        state.get(),
+        GameState::Playing | GameState::LevelUp | GameState::Paused | GameState::GameOver | GameState::Victory
+    );
+    for mut v in &mut q {
+        *v = if show { Visibility::Inherited } else { Visibility::Hidden };
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_hud(
+    progress: Res<Progress>,
+    clock: Res<RunClock>,
+    kills: Res<KillCount>,
+    sel: Res<Selection>,
+    gold: Res<RunGold>,
+    party: Query<&Player>,
+    mut fill: Query<&mut Node, With<XpFill>>,
+    mut texts: ParamSet<(
+        Query<&mut Text, With<LevelText>>,
+        Query<&mut Text, With<TimerText>>,
+        Query<&mut Text, With<SubText>>,
+        Query<&mut Text, With<GoldText>>,
+        Query<&mut Text, With<KillText>>,
+    )>,
+) {
+    // Tek oyuncuda üst çubuk o oyuncunun; ortak oyunda herkesin çubuğu kendi karakterinin altında
+    let multi = party.iter().count() > 1;
+    let me = progress.get(0);
+    if let Ok(mut n) = fill.single_mut() {
+        n.width = if multi { Val::Percent(0.0) } else { Val::Percent(me.xp as f32 / me.next.max(1) as f32 * 100.0) };
+    }
+    let stage = sel.stage();
+    let boss_in = stage.boss_minute as f32 * 60.0 - clock.elapsed;
+    let sub = if boss_in > 0.0 {
+        format!("{}   •   Boss: {}", crate::lang::tx(stage.name), fmt_time(boss_in))
+    } else {
+        format!("{}   •   {}", crate::lang::tx(stage.name), crate::lang::t("BOSS GELDİ!", "THE BOSS IS HERE!"))
+    };
+    if let Ok(mut t) = texts.p0().single_mut() {
+        let sv = crate::lang::t("SV", "LV");
+        t.0 = if multi {
+            let mut ids: Vec<u8> = party.iter().map(|p| p.id).collect();
+            ids.sort();
+            ids.iter().map(|id| format!("P{} {sv} {}", id + 1, progress.get(*id).level)).collect::<Vec<_>>().join("   ")
+        } else {
+            format!("{sv} {}", me.level)
+        };
+    }
+    if let Ok(mut t) = texts.p1().single_mut() {
+        t.0 = fmt_time(clock.elapsed);
+    }
+    if let Ok(mut t) = texts.p2().single_mut() {
+        t.0 = sub;
+    }
+    if let Ok(mut t) = texts.p3().single_mut() {
+        t.0 = gold.0.to_string();
+    }
+    if let Ok(mut t) = texts.p4().single_mut() {
+        t.0 = format!("{}: {}", crate::lang::t("Öldürme", "Kills"), kills.0);
+    }
+}
+
+/// Envanter değişince sol üstteki ikon yuvalarını yeniden çizer (oyuncu başına bir grup).
+fn update_slots(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    players: Query<(&Player, Ref<Inventory>, Has<Downed>)>,
+    slots: Query<(Entity, Option<&Children>), With<SlotsBox>>,
+    mut last_count: Local<usize>,
+) {
+    let count = players.iter().count();
+    let changed = players.iter().any(|(_, inv, _)| inv.is_changed()) || count != *last_count;
+    if !changed {
+        return;
+    }
+    *last_count = count;
+    let Ok((root, children)) = slots.single() else { return };
+    for c in children.into_iter().flatten() {
+        commands.entity(*c).despawn();
+    }
+    let mut list: Vec<_> = players.iter().collect();
+    list.sort_by_key(|(p, _, _)| p.id);
+    let multi = list.len() > 1;
+    commands.entity(root).with_children(|col| {
+        for (p, inv, down) in list {
+            let weapons: Vec<(Cell, String, bool)> = inv
+                .weapons
+                .iter()
+                .map(|w| (icons::weapon(w.kind), if w.evolved { "E".into() } else { w.level.to_string() }, w.evolved))
+                .collect();
+            let passives: Vec<(Cell, String, bool)> =
+                inv.passives.iter().map(|(k, l)| (icons::passive(*k), l.to_string(), false)).collect();
+            col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), margin: UiRect::bottom(Val::Px(4.0)), ..default() })
+                .with_children(|group| {
+                    if multi {
+                        group.spawn((
+                            Text(format!("P{}", p.id + 1)),
+                            TextFont::from_font_size(16.0),
+                            TextColor(if down { GREY } else { PLAYER_COLORS[p.id as usize % 3] }),
+                        ));
+                    }
+                    group.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(3.0), ..default() })
+                        .with_children(|rows| {
+                            for row in [weapons, passives] {
+                                rows.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(3.0), ..default() })
+                                    .with_children(|r| {
+                                        for (cell, level, evolved) in row {
+                                            slot(r, &server, cell, level, evolved, down);
+                                        }
+                                    });
+                            }
+                        });
+                });
+        }
+    });
+}
+
+fn slot(r: &mut ChildSpawnerCommands, server: &AssetServer, cell: Cell, level: String, evolved: bool, down: bool) {
+    let size = 30.0;
+    r.spawn((
+        Node { width: Val::Px(size + 4.0), height: Val::Px(size + 4.0), border: UiRect::all(Val::Px(2.0)), ..default() },
+        BackgroundColor(Color::srgba(0.08, 0.07, 0.12, 0.85)),
+        BorderColor::all(if evolved { GOLD } else { Color::srgb(0.3, 0.27, 0.4) }),
+    ))
+    .with_children(|s| {
+        let mut img = Art::load(cell, server).ui();
+        if down {
+            img.color = Color::srgba(0.4, 0.4, 0.4, 0.6);
+        }
+        s.spawn((img, Node { width: Val::Px(size), height: Val::Px(size), ..default() }));
+        s.spawn((
+            Text(level),
+            TextFont::from_font_size(10.0),
+            TextColor(GOLD),
+            Node { position_type: PositionType::Absolute, right: Val::Px(1.0), bottom: Val::Px(-2.0), ..default() },
+        ));
+    });
+}
+
+fn update_boss_bar(
+    boss: Query<(&Enemy, &Boss)>,
+    mut bar: Query<&mut Visibility, With<BossBar>>,
+    mut fill: Query<&mut Node, With<BossFill>>,
+    mut name: Query<&mut Text, With<BossName>>,
+) {
+    let Ok(mut vis) = bar.single_mut() else { return };
+    match boss.iter().next() {
+        Some((e, b)) => {
+            *vis = Visibility::Inherited;
+            if let Ok(mut n) = fill.single_mut() {
+                n.width = Val::Percent((e.hp / b.max_hp).clamp(0.0, 1.0) * 100.0);
+            }
+            if let Ok(mut t) = name.single_mut() {
+                t.0 = b.name.to_uppercase();
+            }
+        }
+        None => *vis = Visibility::Hidden,
+    }
+}
+
+// ---------- Ortak ekran ----------
+
+fn spawn_overlay(commands: &mut Commands, state: GameState, bg: Color, lines: Vec<(String, f32, Color)>) {
+    spawn_overlay_with(commands, state, bg, lines, false);
+}
+
+/// `table` ise son satırdan (tuş yardımı) önce oyuncu sıralama tablosunun yeri konur.
+fn spawn_overlay_with(commands: &mut Commands, state: GameState, bg: Color, lines: Vec<(String, f32, Color)>, table: bool) {
+    let n = lines.len();
+    commands
+        .spawn((
+            DespawnOnExit(state),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(14.0),
+                ..default()
+            },
+            BackgroundColor(bg),
+            GlobalZIndex(20),
+        ))
+        .with_children(|p| {
+            for (i, (text, size, color)) in lines.into_iter().enumerate() {
+                if table && i + 1 == n {
+                    p.spawn((crate::scoreboard::ScoreSlot, Node::default()));
+                }
+                p.spawn((Text(text), TextFont::from_font_size(size), TextColor(color), TextLayout::justify(Justify::Center)));
+            }
+        });
+}
+
+// ---------- Duraklatma ----------
+
+fn pause_key(inputs: Res<Inputs>, mut next: ResMut<NextState<GameState>>) {
+    // Herhangi bir aygıttan Duraklat (Esc / Start)
+    if inputs.just(Action::Pause) {
+        next.set(GameState::Paused);
+    }
+}
+
+fn pct(v: f32) -> String {
+    let p = (v * 100.0).round() as i32;
+    if crate::lang::en() { if p >= 0 { format!("+{p}%") } else { format!("-{}%", -p) } } else if p >= 0 { format!("+%{p}") } else { format!("-%{}", -p) }
+}
+
+fn stat_lines(s: &Stats) -> Vec<(&'static str, String)> {
+    vec![
+        ("Maks. can", format!("{:.0}", s.max_hp)),
+        ("İyileşme", format!("{:.1}/{}", s.recovery, crate::lang::t("sn", "s"))),
+        ("Zırh", format!("{:.0}", s.armor)),
+        ("Hareket hızı", pct(s.move_speed)),
+        ("Güç", pct(s.might)),
+        ("Alan", pct(s.area)),
+        ("Mermi hızı", pct(s.speed)),
+        ("Süre", pct(s.duration)),
+        ("Miktar", format!("+{}", s.amount)),
+        ("Bekleme", pct(-s.cooldown)),
+        ("Şans", pct(s.luck)),
+        ("Gelişim", pct(s.growth)),
+        ("Açgözlülük", pct(s.greed)),
+        ("Mıknatıs", pct(s.magnet)),
+        ("Lanet", pct(s.curse)),
+        ("Diriliş", format!("{}", s.revival)),
+    ]
+}
+
+fn show_pause(mut commands: Commands, players: Query<(&Player, &Stats, &Inventory)>) {
+    let mut list: Vec<_> = players.iter().collect();
+    list.sort_by_key(|(p, _, _)| p.id);
+    let multi = list.len() > 1;
+
+    commands
+        .spawn((
+            DespawnOnExit(GameState::Paused),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(16.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.75)),
+            GlobalZIndex(20),
+        ))
+        .with_children(|root| {
+            root.spawn((Text(crate::lang::t("DURAKLATILDI", "PAUSED").into()), TextFont::from_font_size(48.0), TextColor(GOLD)));
+            root.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(40.0), ..default() })
+                .with_children(|row| {
+                    // Sol: menü
+                    row.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(10.0), ..default() })
+                        .with_children(|m| {
+                            for (i, label) in [crate::lang::t("Devam et", "Resume"), crate::lang::t("Ayarlar", "Settings"), crate::lang::t("Ana menü", "Main menu")].iter().enumerate() {
+                                m.spawn((
+                                    PauseButton(i),
+                                    Interaction::default(),
+                                    Node {
+                                        width: Val::Px(240.0),
+                                        padding: UiRect::all(Val::Px(12.0)),
+                                        border: UiRect::all(Val::Px(2.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(0.16, 0.13, 0.22)),
+                                    BorderColor::all(Color::NONE),
+                                ))
+                                .with_children(|b| {
+                                    b.spawn((Text(format!("[{}]  {}", i + 1, label)), TextFont::from_font_size(22.0), TextColor(Color::WHITE)));
+                                });
+                            }
+                        });
+                    // Her oyuncu için: statlar + eşyalar
+                    for (p, stats, inv) in &list {
+                        let title = if multi { format!("P{} {}", p.id + 1, crate::lang::t("STATLAR", "STATS")) } else { crate::lang::t("STATLAR", "STATS").to_string() };
+                        let color = if multi { PLAYER_COLORS[p.id as usize % 3] } else { GOLD };
+                        let items = inv
+                            .weapons
+                            .iter()
+                            .map(|w| format!("{}  {}{}", w.display_name(), crate::lang::t("Sv.", "Lv."), w.level))
+                            .chain(inv.passives.iter().map(|(k, l)| format!("{}  {}{}", k.name(), crate::lang::t("Sv.", "Lv."), l)))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        row.spawn((
+                            Node { flex_direction: FlexDirection::Column, padding: UiRect::all(Val::Px(10.0)), row_gap: Val::Px(2.0), ..default() },
+                            BackgroundColor(Color::srgba(0.1, 0.09, 0.15, 0.9)),
+                        ))
+                        .with_children(|c| {
+                            c.spawn((Text(title), TextFont::from_font_size(16.0), TextColor(color)));
+                            for (name, value) in stat_lines(stats) {
+                                c.spawn(Node { width: Val::Px(200.0), justify_content: JustifyContent::SpaceBetween, ..default() })
+                                    .with_children(|r| {
+                                        r.spawn((Text(crate::lang::tx(name).into()), TextFont::from_font_size(13.0), TextColor(GREY)));
+                                        r.spawn((Text(value), TextFont::from_font_size(13.0), TextColor(Color::WHITE)));
+                                    });
+                            }
+                            c.spawn((Text(items), TextFont::from_font_size(12.0), TextColor(Color::srgb(0.85, 0.85, 0.9))));
+                            // Etkin uyum ve çatışmalar
+                            for (link, n) in crate::items::active_links(inv) {
+                                let (tag, color) = if link.synergy {
+                                    (crate::lang::t("UYUM", "SYNERGY"), Color::srgb(0.4, 1.0, 0.5))
+                                } else {
+                                    (crate::lang::t("ÇATIŞMA", "CONFLICT"), Color::srgb(1.0, 0.4, 0.4))
+                                };
+                                c.spawn((
+                                    Text(format!("{tag} {} x{n}: {}", crate::lang::tx(link.name), crate::lang::tx(link.desc))),
+                                    TextFont::from_font_size(12.0),
+                                    TextColor(color),
+                                ));
+                            }
+                        });
+                    }
+                });
+            root.spawn((Text(crate::lang::t("Yukarı/aşağı + Onay: seç   Duraklat / Geri: devam", "Up/down + Confirm: select   Pause / Back: resume").into()), TextFont::from_font_size(14.0), TextColor(GREY)));
+        });
+}
+
+#[derive(Component)]
+struct PauseButton(usize);
+
+fn pause_menu_input(
+    inputs: Res<Inputs>,
+    mut focus: Local<usize>,
+    mut entered: Local<bool>,
+    mut buttons: Query<(&Interaction, &PauseButton, &mut BackgroundColor, &mut BorderColor)>,
+    mut back: ResMut<SettingsReturn>,
+    mut next: ResMut<NextState<GameState>>,
+) {
+    // Duraklatmayı açan basış, aynı karede menüyü kapatmasın
+    if !*entered {
+        *entered = true;
+        *focus = 0;
+        return;
+    }
+    let mut choice = None;
+    if inputs.just(Action::Pause) || inputs.just(Action::Back) {
+        choice = Some(0);
+    }
+    if inputs.just(Action::Up) {
+        *focus = (*focus + 2) % 3;
+    }
+    if inputs.just(Action::Down) {
+        *focus = (*focus + 1) % 3;
+    }
+    if inputs.just(Action::Confirm) {
+        choice = Some(*focus);
+    }
+    if let Some(n) = inputs.any.number.filter(|n| *n < 3) {
+        choice = Some(n);
+    }
+    for (i, b, mut bg, mut border) in &mut buttons {
+        match i {
+            Interaction::Pressed => choice = Some(b.0),
+            Interaction::Hovered => *focus = b.0,
+            Interaction::None => {}
+        }
+        let focused = b.0 == *focus;
+        bg.0 = if focused { Color::srgb(0.32, 0.25, 0.46) } else { Color::srgb(0.16, 0.13, 0.22) };
+        *border = BorderColor::all(if focused { GOLD } else { Color::NONE });
+    }
+    if choice.is_some() {
+        *entered = false;
+    }
+    match choice {
+        Some(0) => next.set(GameState::Playing),
+        Some(1) => {
+            back.0 = GameState::Paused;
+            next.set(GameState::Settings);
+        }
+        Some(2) => next.set(GameState::MainMenu),
+        _ => {}
+    }
+}
+
+// ---------- Ölüm ve zafer ----------
+
+/// Bölüm bitirme ödülü (boss altını dahil)
+pub fn victory_bonus(stage: usize) -> u32 {
+    400 + 300 * stage as u32
+}
+
+/// Hayatta kalma ödülü: dakika başına 15 altın (erken ölünse de emek boşa gitmesin)
+pub fn survival_bonus(clock: &RunClock) -> u32 {
+    (clock.elapsed / 60.0 * 15.0) as u32
+}
+
+fn record_run(clock: Res<RunClock>, sel: Res<Selection>, mut gold: ResMut<RunGold>, mut save: ResMut<SaveData>) {
+    let i = sel.stage;
+    if i < save.best.len() && clock.elapsed > save.best[i] {
+        save.best[i] = clock.elapsed;
+    }
+    gold.0 += survival_bonus(&clock);
+    save.gold += gold.0;
+    save.store();
+}
+
+fn record_victory(clock: Res<RunClock>, sel: Res<Selection>, mut gold: ResMut<RunGold>, mut save: ResMut<SaveData>) {
+    let i = sel.stage;
+    if i < save.best.len() && clock.elapsed > save.best[i] {
+        save.best[i] = clock.elapsed;
+    }
+    gold.0 += victory_bonus(i) + survival_bonus(&clock);
+    save.gold += gold.0;
+    save.cleared = save.cleared.max(i + 1);
+    save.store();
+}
+
+fn summary(clock: &RunClock, progress: &Progress, kills: &KillCount, gold: &RunGold) -> String {
+    let level = progress.top_level();
+    format!(
+        "{} {}   •   {} {}   •   {} {}   •   {} {}",
+        crate::lang::t("Süre", "Time"),
+        fmt_time(clock.elapsed),
+        crate::lang::t("Seviye", "Level"),
+        level,
+        crate::lang::t("Öldürme", "Kills"),
+        kills.0,
+        crate::lang::t("Kazanılan altın", "Gold earned"),
+        gold.0
+    )
+}
+
+fn show_game_over(
+    mut commands: Commands,
+    progress: Res<Progress>,
+    clock: Res<RunClock>,
+    kills: Res<KillCount>,
+    gold: Res<RunGold>,
+) {
+    spawn_overlay_with(
+        &mut commands,
+        GameState::GameOver,
+        Color::srgba(0.1, 0.0, 0.0, 0.85),
+        vec![
+            (crate::lang::t("ÖLDÜN", "YOU DIED").into(), 56.0, Color::srgb(0.9, 0.15, 0.15)),
+            (summary(&clock, &progress, &kills, &gold), 22.0, Color::WHITE),
+            (if crate::lang::en() { format!("Survival bonus included: +{} gold", survival_bonus(&clock)) } else { format!("Hayatta kalma ödülü dahil: +{} altın", survival_bonus(&clock)) }, 16.0, GOLD),
+            (crate::lang::t("Altınını ana menüdeki Güçlendirmeler'de harcayabilirsin", "Spend your gold on Power-ups in the main menu").into(), 16.0, GREY),
+            (crate::lang::t("Onay (Enter / A): tekrar dene    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): retry    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY),
+        ],
+        true,
+    );
+}
+
+fn show_victory(
+    mut commands: Commands,
+    progress: Res<Progress>,
+    clock: Res<RunClock>,
+    kills: Res<KillCount>,
+    gold: Res<RunGold>,
+    sel: Res<Selection>,
+) {
+    let mut lines = vec![
+        (crate::lang::t("BÖLÜM TAMAMLANDI!", "STAGE CLEARED!").into(), 52.0, GOLD),
+        (if crate::lang::en() { format!("{} cleansed", crate::lang::tx(sel.stage().name)) } else { format!("{} temizlendi", sel.stage().name) }, 24.0, Color::WHITE),
+        (crate::story::stage_outro(sel.stage).into(), 18.0, Color::srgb(0.85, 0.8, 1.0)),
+        (summary(&clock, &progress, &kills, &gold), 20.0, Color::WHITE),
+        (if crate::lang::en() { format!("Stage reward included: +{} gold", victory_bonus(sel.stage)) } else { format!("Bölüm ödülü dahil: +{} altın", victory_bonus(sel.stage)) }, 18.0, GOLD),
+    ];
+    if let Some(next) = STAGES.get(sel.stage + 1) {
+        lines.push((format!("{}: {}", crate::lang::t("Yeni bölüm açıldı", "New stage unlocked"), crate::lang::tx(next.name)), 20.0, Color::srgb(0.6, 1.0, 0.6)));
+    } else {
+        lines.push((crate::lang::t("Tüm bölümleri bitirdin. Tebrikler!", "You cleared every stage. Congratulations!").into(), 20.0, Color::srgb(0.6, 1.0, 0.6)));
+    }
+    lines.push((crate::lang::t("Onay (Enter / A): tekrar oyna    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): play again    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY));
+    spawn_overlay_with(&mut commands, GameState::Victory, Color::srgba(0.0, 0.05, 0.1, 0.9), lines, true);
+}
+
+fn end_screen_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    inputs: Res<Inputs>,
+    credits: Query<(), With<crate::menu::CreditsOpen>>,
+    mut next: ResMut<NextState<GameState>>,
+) {
+    if !credits.is_empty() {
+        return;
+    }
+    // Onay / R: tekrar oyna, Geri / M: ana menü
+    if inputs.just(Action::Confirm) || keys.just_pressed(KeyCode::KeyR) {
+        next.set(GameState::Starting);
+    } else if inputs.just(Action::Back) || keys.just_pressed(KeyCode::KeyM) {
+        next.set(GameState::MainMenu);
+    }
+}
+
+// ---------- Ekran ortası mesajı ----------
+
+fn show_banner(mut commands: Commands, mut reader: MessageReader<ShowBanner>, old: Query<Entity, With<Banner>>) {
+    for ShowBanner(text, color) in reader.read() {
+        for e in &old {
+            commands.entity(e).despawn();
+        }
+        commands.spawn((
+            Banner(2.5),
+            crate::GameEntity,
+            Text(text.clone()),
+            TextFont::from_font_size(40.0),
+            TextColor(*color),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Percent(26.0),
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            TextLayout::justify(Justify::Center),
+            GlobalZIndex(5),
+        ));
+    }
+}
+
+fn fade_banner(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Banner, &mut TextColor)>) {
+    for (e, mut b, mut c) in &mut q {
+        b.0 -= time.delta_secs();
+        c.0.set_alpha(b.0.clamp(0.0, 1.0));
+        if b.0 <= 0.0 {
+            commands.entity(e).despawn();
+        }
+    }
+}

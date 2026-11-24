@@ -1,0 +1,349 @@
+//! XP taşları, mıknatıs, tecrübe eğrisi, altın, sandık ve iksir (rapor bölüm 10 ve 11).
+
+use crate::enemy::{Boss, Spawner};
+use crate::hud::ShowBanner;
+use crate::items::Inventory;
+use crate::player::{Downed, Health, Player, Stats};
+use crate::weapons::try_evolve;
+use crate::sfx::{PlaySfx, Sfx};
+use crate::sprites::{Art, Cell};
+use crate::{GameEntity, GameSet, GameState};
+use bevy::prelude::*;
+
+/// Yerden toplanan eşyalar (XP taşı dışında).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Loot {
+    /// Elitten düşer: bedava bir seviye atlama seçimi verir.
+    Chest,
+    /// Nadiren düşer: can yeniler.
+    Potion,
+    /// Altın (değeriyle); mıknatısla çekilir
+    Coin(u32),
+}
+
+/// Bu koşuda toplanan altın (koşu bitince kalıcı altına eklenir)
+#[derive(Resource, Default)]
+pub struct RunGold(pub u32);
+
+#[derive(Message)]
+pub struct LootMsg {
+    pub pos: Vec2,
+    pub kind: Loot,
+}
+
+#[derive(Component)]
+struct LootItem(Loot);
+
+#[derive(Resource)]
+struct LootArt {
+    chest: Art,
+    potion: Art,
+    coin: Art,
+    coin_pile: Art,
+}
+
+/// XP taşı görselleri: küçük (mavi), orta (yeşil), büyük (kırmızı)
+#[derive(Resource)]
+struct GemArt([Art; 3]);
+
+const POTION_HEAL: f32 = 30.0;
+const LOOT_PICKUP_RADIUS: f32 = 28.0;
+
+/// Haritada bundan fazla taş varsa yeni taşlar mevcut birine eklenir.
+const MAX_GEMS: usize = 400;
+const BASE_MAGNET: f32 = 110.0;
+
+#[derive(Message)]
+pub struct GemSpawnMsg {
+    pub pos: Vec2,
+    pub value: u32,
+}
+
+#[derive(Component)]
+pub struct XpGem {
+    pub value: u32,
+}
+
+#[derive(Component)]
+struct Magnetized(f32);
+
+/// Bir oyuncunun seviyesi ve tecrübesi
+#[derive(Clone, Copy)]
+pub struct Lv {
+    pub level: u32,
+    pub xp: u32,
+    pub next: u32,
+    /// Henüz seçim ekranı gösterilmemiş seviye atlamaları
+    pub pending: u32,
+}
+
+impl Default for Lv {
+    fn default() -> Self {
+        Self { level: 1, xp: 0, next: xp_for_level(1), pending: 0 }
+    }
+}
+
+/// Seviye herkesin kendisine aittir: tecrübe taşını toplayan oyuncu kazanır.
+#[derive(Resource, Default)]
+pub struct Progress {
+    pub p: [Lv; 3],
+}
+
+impl Progress {
+    pub fn get(&self, id: u8) -> &Lv {
+        &self.p[(id as usize).min(2)]
+    }
+
+    pub fn get_mut(&mut self, id: u8) -> &mut Lv {
+        &mut self.p[(id as usize).min(2)]
+    }
+
+    /// Takımdaki en yüksek seviye (düşman güçlenmesi için)
+    pub fn top_level(&self) -> u32 {
+        self.p.iter().map(|l| l.level).max().unwrap_or(1)
+    }
+}
+
+/// `level` → `level+1` için gereken XP.
+pub fn xp_for_level(level: u32) -> u32 {
+    // VS eğrisi × 1.6: boss gelmeden fazla güçlenilmesin
+    let base = match level {
+        0 | 1 => 5,
+        2..=19 => 5 + (level - 1) * 10,
+        20..=39 => 5 + 18 * 10 + (level - 19) * 13,
+        _ => 5 + 18 * 10 + 20 * 13 + (level - 39) * 16,
+    };
+    (base as f32 * 1.6).round() as u32
+}
+
+/// Taşın değerine göre (görsel sırası, ekrandaki boyut)
+fn gem_tier(value: u32) -> (usize, f32) {
+    match value {
+        0..=2 => (0, 20.0),
+        3..=15 => (1, 24.0),
+        _ => (2, 30.0),
+    }
+}
+
+pub struct PickupsPlugin;
+
+impl Plugin for PickupsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<GemSpawnMsg>()
+            .add_message::<LootMsg>()
+            .init_resource::<Progress>()
+            .init_resource::<RunGold>()
+            .add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
+                let money = |c, r| Art::load(Cell::still("Items/Money", c, r), &server);
+                commands.insert_resource(LootArt {
+                    chest: Art::load(Cell::still("Items/Chest0", 1, 0), &server),
+                    potion: Art::load(Cell::still("Items/Potion", 0, 0), &server),
+                    coin: money(1, 1),
+                    coin_pile: money(0, 1),
+                });
+                commands.insert_resource(GemArt([money(1, 2), money(5, 4), money(1, 4)]));
+            })
+            .add_systems(OnEnter(GameState::Starting), |mut p: ResMut<Progress>, mut g: ResMut<RunGold>| {
+                *p = Progress::default();
+                g.0 = 0;
+            })
+            .add_systems(
+                Update,
+                (spawn_gems, spawn_loot, magnet, collect_loot, check_level_up).chain().in_set(GameSet::Pickup),
+            );
+    }
+}
+
+fn spawn_gems(
+    mut commands: Commands,
+    art: Res<GemArt>,
+    mut reader: MessageReader<GemSpawnMsg>,
+    mut gems: Query<(&mut XpGem, &mut Sprite)>,
+) {
+    let mut count = gems.iter().count();
+    for msg in reader.read() {
+        if count >= MAX_GEMS {
+            // Birleştir: rastgele değil, ilk bulunan taşa ekle (genelde en eski)
+            if let Some((mut g, mut s)) = gems.iter_mut().next() {
+                g.value += msg.value;
+                let (tier, size) = gem_tier(g.value);
+                *s = art.0[tier].sprite(size);
+            }
+            continue;
+        }
+        count += 1;
+        let (tier, size) = gem_tier(msg.value);
+        commands.spawn((
+            XpGem { value: msg.value },
+            GameEntity,
+            art.0[tier].sprite(size),
+            Transform::from_translation(msg.pos.extend(3.0)),
+        ));
+    }
+}
+
+/// Taşlar mıknatıs yarıçapına giren en yakın oyuncuya uçar; tecrübe ortaktır
+/// (toplayanın Gelişim bonusu uygulanır).
+fn magnet(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut progress: ResMut<Progress>,
+    mut sfx: MessageWriter<PlaySfx>,
+    players: Query<(&Player, &Transform, &Stats), Without<Downed>>,
+    mut gems: Query<(Entity, &mut Transform, &XpGem, Option<&mut Magnetized>), Without<Player>>,
+    mut run: ResMut<crate::scoreboard::RunStats>,
+) {
+    let party: Vec<(u8, Vec2, f32, f32)> = players
+        .iter()
+        .map(|(p, t, s)| (p.id, t.translation.truncate(), BASE_MAGNET * (1.0 + s.magnet), s.growth))
+        .collect();
+    if party.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs();
+
+    for (e, mut t, gem, mag) in &mut gems {
+        let pos = t.translation.truncate();
+        // En yakın oyuncu
+        let Some(&(pid, ppos, radius, growth)) =
+            party.iter().min_by(|a, b| a.1.distance_squared(pos).total_cmp(&b.1.distance_squared(pos)))
+        else {
+            continue;
+        };
+        let d2 = pos.distance_squared(ppos);
+        match mag {
+            None => {
+                if d2 < radius * radius {
+                    commands.entity(e).insert(Magnetized(120.0));
+                }
+            }
+            Some(mut m) => {
+                m.0 += 1200.0 * dt;
+                let step = (ppos - pos).normalize_or_zero() * m.0 * dt;
+                t.translation += step.extend(0.0);
+                if d2 < 16.0 * 16.0 {
+                    let gained = (gem.value as f32 * (1.0 + growth)).round() as u32;
+                    progress.get_mut(pid).xp += gained;
+                    run.get(pid).xp += gained;
+                    commands.entity(e).despawn();
+                    sfx.write(PlaySfx(Sfx::Gem));
+                }
+            }
+        }
+    }
+}
+
+fn spawn_loot(mut commands: Commands, art: Res<LootArt>, mut reader: MessageReader<LootMsg>) {
+    for msg in reader.read() {
+        let look = match msg.kind {
+            Loot::Chest => art.chest.sprite(48.0),
+            Loot::Potion => art.potion.sprite(32.0),
+            Loot::Coin(v) if v >= 20 => art.coin_pile.sprite(32.0),
+            Loot::Coin(_) => art.coin.sprite(24.0),
+        };
+        commands.spawn((
+            LootItem(msg.kind),
+            GameEntity,
+            look,
+            Transform::from_translation(msg.pos.extend(4.0)),
+        ));
+    }
+}
+
+/// Sandık ve iksir mıknatısla gelmez, oyuncunun üstüne yürümesi gerekir; altın mıknatısla çekilir.
+#[allow(clippy::too_many_arguments)]
+fn collect_loot(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut progress: ResMut<Progress>,
+    mut gold: ResMut<RunGold>,
+    mut sfx: MessageWriter<PlaySfx>,
+    mut banner: MessageWriter<ShowBanner>,
+    mut run: ResMut<crate::scoreboard::RunStats>,
+    mut buzz: MessageWriter<crate::rumble::RumbleMsg>,
+    mut players: Query<(&Player, &Transform, &Stats, &mut Health, &mut Inventory), Without<Downed>>,
+    mut loot: Query<(Entity, &mut Transform, &LootItem), Without<Player>>,
+) {
+    let solo = players.iter().count() < 2;
+    for (e, mut t, item) in &mut loot {
+        let pos = t.translation.truncate();
+        // Eşyaya en yakın oyuncu toplar
+        let Some((p, pt, stats, mut hp, mut inv)) = players
+            .iter_mut()
+            .min_by(|a, b| a.1.translation.truncate().distance_squared(pos).total_cmp(&b.1.translation.truncate().distance_squared(pos)))
+        else {
+            return;
+        };
+        let ppos = pt.translation.truncate();
+        let magnet = BASE_MAGNET * (1.0 + stats.magnet);
+        let d2 = pos.distance_squared(ppos);
+        // Altın mıknatıs yarıçapına girince oyuncuya doğru uçar
+        if matches!(item.0, Loot::Coin(_)) && d2 < magnet * magnet {
+            let step = (ppos - pos).normalize_or_zero() * 600.0 * time.delta_secs();
+            t.translation += step.extend(0.0);
+        }
+        if d2 > LOOT_PICKUP_RADIUS * LOOT_PICKUP_RADIUS {
+            continue;
+        }
+        commands.entity(e).despawn();
+        match item.0 {
+            Loot::Chest => {
+                // Evrime hazır silah varsa sandık onu evirir; yoksa bedava seviye seçimi verir
+                match try_evolve(&mut inv) {
+                    Some(name) => {
+                        buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Evolve));
+                        let who = if solo { String::new() } else { format!("P{} ", p.id + 1) };
+                        banner.write(ShowBanner(format!("{who}{}: {name}!", crate::lang::t("EVRİM", "EVOLUTION")), Color::srgb(1.0, 0.8, 0.3)));
+                    }
+                    None => {
+                        buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Chest));
+                        progress.get_mut(p.id).pending += 1;
+                        let g = ((25.0) * (1.0 + stats.greed)).round() as u32;
+                        gold.0 += g;
+                        run.get(p.id).gold += g;
+                    }
+                }
+                sfx.write(PlaySfx(Sfx::Chest));
+            }
+            Loot::Coin(v) => {
+                let g = ((v as f32) * (1.0 + stats.greed)).round() as u32;
+                gold.0 += g;
+                run.get(p.id).gold += g;
+                sfx.write(PlaySfx(Sfx::Gem));
+            }
+            Loot::Potion => {
+                hp.cur = (hp.cur + POTION_HEAL).min(hp.max);
+                sfx.write(PlaySfx(Sfx::Heal));
+            }
+        }
+    }
+}
+
+fn check_level_up(
+    mut progress: ResMut<Progress>,
+    player: Query<(&Player, &Health), Without<Downed>>,
+    spawner: Res<Spawner>,
+    bosses: Query<(), With<Boss>>,
+    mut next: ResMut<NextState<GameState>>,
+) {
+    // Boss bu karede öldüyse zafer ekranı öncelikli
+    if spawner.boss_spawned && bosses.is_empty() {
+        return;
+    }
+    let mut any = false;
+    for (p, hp) in &player {
+        let lv = progress.get_mut(p.id);
+        while lv.xp >= lv.next {
+            lv.xp -= lv.next;
+            lv.level += 1;
+            lv.next = xp_for_level(lv.level);
+            lv.pending += 1;
+        }
+        if lv.pending > 0 && hp.cur > 0.0 {
+            any = true;
+        }
+    }
+    if any {
+        next.set(GameState::LevelUp);
+    }
+}

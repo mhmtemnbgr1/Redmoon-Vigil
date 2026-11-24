@@ -1,0 +1,9 @@
+# Derleme çıktısı
+/target
+
+# Oyuncunun kişisel kayıt dosyası (ilerleme, ayarlar, tuş atamaları)
+vampir_kayit.txt
+redmoon_vigil_kayit.txt
+
+# Günlükler
+*.log

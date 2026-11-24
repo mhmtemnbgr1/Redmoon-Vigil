@@ -1,0 +1,209 @@
+//! Dil desteği: Türkçe / English.
+//!
+//! Seçili dil kayıttan okunur ve genel bir bayrakta tutulur; böylece her yerde
+//! `t("Türkçe", "English")` ile doğru metin seçilebilir (kaynak gerekmez).
+//! Dil değişince ekranlar zaten yeniden çizildiği için yeni dil hemen görünür.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lang {
+    Tr,
+    En,
+}
+
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+impl Lang {
+    pub fn id(self) -> &'static str {
+        match self {
+            Lang::Tr => "tr",
+            Lang::En => "en",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Self {
+        if s == "en" { Lang::En } else { Lang::Tr }
+    }
+
+    /// Dilin kendi dilindeki adı (ayarlarda gösterilir)
+    pub fn name(self) -> &'static str {
+        match self {
+            Lang::Tr => "Türkçe",
+            Lang::En => "English",
+        }
+    }
+
+    pub fn toggle(self) -> Self {
+        match self {
+            Lang::Tr => Lang::En,
+            Lang::En => Lang::Tr,
+        }
+    }
+}
+
+pub fn set(lang: Lang) {
+    CURRENT.store(if lang == Lang::En { 1 } else { 0 }, Ordering::Relaxed);
+}
+
+pub fn current() -> Lang {
+    if CURRENT.load(Ordering::Relaxed) == 1 { Lang::En } else { Lang::Tr }
+}
+
+pub fn en() -> bool {
+    current() == Lang::En
+}
+
+/// Seçili dile göre metin: `t("Oyna", "Play")`
+pub fn t(tr: &'static str, en: &'static str) -> &'static str {
+    if self::en() { en } else { tr }
+}
+
+/// Oyun verilerindeki (bölüm, kahraman, eşya, düşman, güçlendirme...) Türkçe metnin
+/// İngilizcesi. Türkçe seçiliyse ya da karşılığı yoksa metnin kendisi döner.
+pub fn tx(s: &'static str) -> &'static str {
+    if !en() {
+        return s;
+    }
+    match s {
+        // Bölümler
+        "Lanetli Orman" => "Cursed Forest",
+        "Ay ışığında kımıldayan ağaçlar... Vampir Lordu bekliyor." => "Trees stir in the moonlight... the Vampire Lord awaits.",
+        "Sessiz Mezarlık" => "Silent Graveyard",
+        "Mezar taşlarının arasında ölüler uyanıyor. Liç Kral hükmediyor." => "The dead rise between the gravestones. The Lich King rules.",
+        "Kızıl Zindan" => "Crimson Dungeon",
+        "Yerin altında iblisler fısıldıyor. Ejderha uyanmak üzere." => "Demons whisper below the earth. The dragon is about to wake.",
+        // Kahramanlar
+        "Avcı" => "Hunter",
+        "Hızlı ve çevik. Fırlatma bıçaklarıyla başlar. +%10 hız" => "Fast and agile. Starts with Throwing Knives. +10% speed",
+        "Büyücü" => "Mage",
+        "Kırılgan ama güçlü. Sihirli okla başlar. -%10 bekleme, -20 can" => "Fragile but strong. Starts with Magic Bolt. -10% cooldown, -20 HP",
+        "Şövalye" => "Knight",
+        "Ağır zırhlı. Dönen baltalarla başlar. +2 zırh, +30 can, -%10 hız" => "Heavily armored. Starts with Spinning Axes. +2 armor, +30 HP, -10% speed",
+        "Rahip" => "Priest",
+        "Kutsal haleyle düşmanları yakar. +0.5 can/sn yenilenme" => "Burns foes with a holy aura. +0.5 HP/s regen",
+        // Pasif eşyalar
+        "Güç Yüzüğü" => "Ring of Might",
+        "Büyüteç Kristali" => "Lens Crystal",
+        "Kum Saati" => "Hourglass",
+        "Kanatlı Çizme" => "Winged Boots",
+        "Mıknatıs Taşı" => "Lodestone",
+        "Kalp Kristali" => "Heart Crystal",
+        "Kalkan Tılsımı" => "Shield Charm",
+        "Yaşam Otu" => "Lifeherb",
+        "İkiz Ayna" => "Twin Mirror",
+        "Bilgelik Kitabı" => "Tome of Wisdom",
+        "+%10 hasar" => "+10% damage",
+        "+%10 saldırı alanı" => "+10% attack area",
+        "-%8 bekleme süresi" => "-8% cooldown",
+        "+%10 hareket hızı" => "+10% move speed",
+        "+%30 toplama yarıçapı" => "+30% pickup radius",
+        "+20 maksimum can" => "+20 max HP",
+        "+1 zırh" => "+1 armor",
+        "+0.3 can/sn yenilenme" => "+0.3 HP/s regen",
+        "+1 mermi (tüm silahlar)" => "+1 projectile (all weapons)",
+        "+%8 tecrübe" => "+8% experience",
+        // Uyum / çatışma
+        "Savaş Ritmi" => "Battle Rhythm",
+        "+%4 hasar, -%2 bekleme" => "+4% damage, -2% cooldown",
+        "Genişleyen Yansıma" => "Spreading Reflection",
+        "+%6 alan" => "+6% area",
+        "Avcı İçgüdüsü" => "Hunter's Instinct",
+        "+%5 hız, +%15 mıknatıs" => "+5% speed, +15% magnet",
+        "Canlılık" => "Vitality",
+        "+10 can, +0.15 iyileşme" => "+10 HP, +0.15 recovery",
+        "Bilge Sabır" => "Wise Patience",
+        "+%4 tecrübe" => "+4% experience",
+        "Öfke ve Temkin" => "Rage and Caution",
+        "-%6 hasar" => "-6% damage",
+        "Ağır Gövde" => "Heavy Body",
+        "-%6 hız" => "-6% speed",
+        "Dağınık Odak" => "Scattered Focus",
+        "+%5 bekleme (yavaşlar)" => "+5% cooldown (slower)",
+        "Doyumsuzluk" => "Insatiable",
+        "-%4 tecrübe" => "-4% experience",
+        // Silahlar ve evrimler
+        "Sihirli Ok" => "Magic Bolt",
+        "Fırlatma Bıçağı" => "Throwing Knife",
+        "Kutsal Hale" => "Holy Aura",
+        "Dönen Baltalar" => "Spinning Axes",
+        "En yakın düşmana sihirli mermi atar" => "Fires a magic bolt at the nearest enemy",
+        "Baktığın yöne hızlı bıçaklar fırlatır" => "Throws fast knives where you face",
+        "Etrafındaki düşmanlara sürekli hasar verir" => "Constantly damages enemies around you",
+        "Etrafında dönen baltalar düşmanları biçer" => "Axes circle you and cut down enemies",
+        "Arkan Fırtına" => "Arcane Storm",
+        "Hançer Kasırgası" => "Dagger Tempest",
+        "Kutsal Ateş" => "Holy Fire",
+        "Ölüm Çarkı" => "Wheel of Death",
+        // Düşmanlar
+        "Yarasa" => "Bat",
+        "Zombi" => "Zombie",
+        "İskelet" => "Skeleton",
+        "Kurt" => "Wolf",
+        "Hayalet" => "Ghost",
+        "İmp" => "Imp",
+        "Örümcek" => "Spider",
+        "Ogre" => "Ogre",
+        "Ruh Biçen" => "Soul Reaper",
+        "Haydut Okçu" => "Bandit Archer",
+        "Nekromant" => "Necromancer",
+        "Ateş İblisi" => "Fire Imp",
+        "Kurt Adam" => "Werewolf",
+        "İblis" => "Demon",
+        "Vampir Lordu" => "Vampire Lord",
+        "Liç Kral" => "Lich King",
+        "Kızıl Ejderha" => "Crimson Dragon",
+        // Güçlendirmeler
+        "Güç" => "Might",
+        "+%5 hasar" => "+5% damage",
+        "Zırh" => "Armor",
+        "Gelen hasar -1" => "Incoming damage -1",
+        "Maks. Can" => "Max HP",
+        "+%10 maksimum can" => "+10% max HP",
+        "İyileşme" => "Recovery",
+        "+0.1 can/sn" => "+0.1 HP/s",
+        "Bekleme" => "Cooldown",
+        "Silahlar %2.5 daha hızlı" => "Weapons 2.5% faster",
+        "Alan" => "Area",
+        "+%5 saldırı alanı" => "+5% attack area",
+        "Mermi Hızı" => "Projectile Speed",
+        "Mermiler %10 daha hızlı" => "Projectiles 10% faster",
+        "Süre" => "Duration",
+        "Silah etkileri %15 daha uzun" => "Weapon effects last 15% longer",
+        "Miktar" => "Amount",
+        "Tüm silahlara +1 mermi" => "+1 projectile for all weapons",
+        "Hareket Hızı" => "Move Speed",
+        "+%5 hareket hızı" => "+5% move speed",
+        "Mıknatıs" => "Magnet",
+        "+%25 toplama yarıçapı" => "+25% pickup radius",
+        "Şans" => "Luck",
+        "+%10 şans (4. seçenek ihtimali)" => "+10% luck (chance of a 4th choice)",
+        "Gelişim" => "Growth",
+        "+%3 tecrübe" => "+3% experience",
+        "Açgözlülük" => "Greed",
+        "+%10 altın" => "+10% gold",
+        "Lanet" => "Curse",
+        "Düşmanlar %10 güçlü ve kalabalık, ama +%10 altın" => "Enemies 10% stronger and more numerous, but +10% gold",
+        "Diriliş" => "Revival",
+        "Ölünce bir kez %50 canla dirilirsin" => "Revive once at 50% HP when you die",
+        "Her Şey" => "Omni",
+        "+%2 hasar, alan, süre ve mermi hızı" => "+2% damage, area, duration and projectile speed",
+        "Cazibe" => "Charm",
+        "+20 düşman (daha çok tecrübe)" => "+20 enemies (more experience)",
+        "Dişsizleştir" => "Defang",
+        "Düşmanın %3 ihtimalle zararsız doğması" => "3% chance for enemies to spawn harmless",
+        "Yenile" => "Reroll",
+        "+2 seçenek yenileme hakkı (R)" => "+2 rerolls (R)",
+        "Atla" => "Skip",
+        "+2 seçim atlama hakkı (S, tecrübe verir)" => "+2 skips (gives experience)",
+        "Yasakla" => "Banish",
+        "+2 yasaklama hakkı (B + 1-4)" => "+2 banishes (B + 1-4)",
+        "Koru" => "Preserve",
+        "%10 ihtimalle yenile/atla/yasakla harcanmaz" => "10% chance a reroll/skip/banish isn't used up",
+        // Durum satırları (duraklatma ekranı)
+        "Maks. can" => "Max HP",
+        "Hareket hızı" => "Move speed",
+        "Mermi hızı" => "Proj. speed",
+        _ => s,
+    }
+}

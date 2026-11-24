@@ -1,0 +1,20 @@
+[package]
+name = "redmoon-vigil"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { version = "0.20.1", features = ["wav", "mp3"] }
+# Pencere simgesi için (Bevy zaten bu sürümü kullanıyor)
+winit = "0.30"
+
+[target.'cfg(windows)'.build-dependencies]
+# Exe dosyasına simge gömmek için
+winresource = "0.1"
+
+# Geliştirme derlemesinde oyunun kendisi hızlı derlensin, motor ise optimize çalışsın
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
