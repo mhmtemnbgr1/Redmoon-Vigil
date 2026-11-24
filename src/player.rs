@@ -22,7 +22,7 @@ pub const PLAYER_RADIUS: f32 = 14.0;
 pub const BASE_SPEED: f32 = 170.0;
 const PLAYER_SIZE: f32 = 48.0;
 /// Hasar aldıktan sonraki dokunulmazlık süresi.
-const IFRAMES: f32 = 0.25;
+const IFRAMES: f32 = 0.35;
 
 /// Oyuncu numarasına göre renk (can barı ve etiket)
 pub const PLAYER_COLORS: [Color; 3] =
@@ -221,6 +221,7 @@ fn spawn_players(mut commands: Commands, server: Res<AssetServer>, sel: Res<Sele
         let player = commands
             .spawn((
                 Player { id: i as u8, device: slot.device },
+                crate::holy::Hero(slot.hero.min(HEROES.len() - 1)),
                 GameEntity,
                 Health { cur: stats.max_hp, max: stats.max_hp },
                 PlayerState::default(),

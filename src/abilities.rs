@@ -178,8 +178,9 @@ fn use_abilities(
     fx: Res<FxArt>,
     mut rng: ResMut<Rng>,
     mut hazards: MessageWriter<HazardMsg>,
+    clock: Res<crate::RunClock>,
     players: Query<&Transform, (With<Player>, Without<Downed>, Without<Enemy>)>,
-    mut q: Query<(Entity, &mut Transform, &mut Sprite, &Enemy, &mut Ability, Option<&Boss>), Without<Player>>,
+    mut q: Query<(Entity, &mut Transform, &mut Sprite, &Enemy, &mut Ability, Option<&Boss>, Has<crate::enemy::Elite>), Without<Player>>,
     all: Query<(), With<Enemy>>,
     bolts: Query<(), With<EnemyBolt>>,
     live_hazards: Query<(), With<EnemyHazard>>,
@@ -192,7 +193,9 @@ fn use_abilities(
     }
     let dt = time.delta_secs();
     let mut alive = all.iter().count();
-    for (entity, mut t, mut sprite, e, mut ab, boss) in &mut q {
+    // Yetenekler oyun ilerledikçe sıklaşır: ilk dakikada 2.5 kat seyrek, 6. dakikada tam
+    let ramp = (0.4 + clock.elapsed / 60.0 * 0.1).min(1.0);
+    for (entity, mut t, mut sprite, e, mut ab, boss, elite) in &mut q {
         let pos = t.translation.truncate();
         let Some(target) = party.iter().copied().min_by(|a, b| a.distance_squared(pos).total_cmp(&b.distance_squared(pos))) else {
             continue;
@@ -233,7 +236,7 @@ fn use_abilities(
                 ab.phase = Phase::Idle;
                 if kind == EnemyKind::VampireLord {
                     // Belirdiği yerde kan halkası
-                    nova(&mut commands, &fx, spot, 12, rng.f32() * TAU, 170.0, e.damage * 0.6, Fx::Blood);
+                    nova(&mut commands, &fx, spot, 10, rng.f32() * TAU, 150.0, e.damage * 0.4, Fx::Blood);
                 }
                 continue;
             }
@@ -245,7 +248,7 @@ fn use_abilities(
                     // Ateş nefesi: hedefe doğru titreyen alevler
                     let aim_dir = (aim - pos).normalize_or(dir);
                     let a = aim_dir.to_angle() + rng.range(-0.35, 0.35);
-                    bolt(&mut commands, &fx, pos, Vec2::from_angle(a), rng.range(260.0, 340.0), e.damage * 0.5, Fx::Flame);
+                    bolt(&mut commands, &fx, pos, Vec2::from_angle(a), rng.range(230.0, 290.0), e.damage * 0.3, Fx::Flame);
                 }
                 ab.phase = if left > 0.0 { Phase::Channel { t: left, tick, target: aim } } else { Phase::Idle };
                 continue;
@@ -253,8 +256,13 @@ fn use_abilities(
             Phase::Idle => {}
         }
 
-        ab.timer -= dt;
+        ab.timer -= dt * if boss.is_some() || elite { 1.0 } else { ramp };
         if ab.timer > 0.0 {
+            continue;
+        }
+        // Dalgada gelen İblis / Kurt Adam elit değildir: elit yeteneklerini kullanmaz
+        if matches!(kind, EnemyKind::Demon | EnemyKind::Werewolf) && !elite {
+            ab.timer = 99.0;
             continue;
         }
         // Bosslar her zaman saldırır; diğerleri ekran doluysa biraz bekler (yalnızca hareket yetenekleri hariç)
@@ -281,7 +289,7 @@ fn use_abilities(
             }
             Skeleton => {
                 if dist < 360.0 {
-                    bolt(&mut commands, &fx, pos, dir, 260.0, e.damage, Fx::Bone);
+                    bolt(&mut commands, &fx, pos, dir, 200.0, e.damage * 0.6, Fx::Bone);
                 }
                 ab.timer = rng.range(3.0, 4.0);
             }
@@ -331,7 +339,7 @@ fn use_abilities(
             }
             Spider => {
                 if dist < 380.0 {
-                    bolt_ex(&mut commands, &fx, pos, dir, 220.0, e.damage * 0.5, Fx::Web, 2.0, None, 4.0);
+                    bolt_ex(&mut commands, &fx, pos, dir, 180.0, e.damage * 0.3, Fx::Web, 1.5, None, 4.0);
                 }
                 ab.timer = rng.range(4.5, 6.0);
             }
@@ -339,7 +347,7 @@ fn use_abilities(
                 // Ogre'lerin hepsi aynı anda vurmasın: yarısı bu turu pas geçer
                 if dist < 170.0 && rng.f32() < 0.5 {
                     commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 0.9 });
-                    hazards.write(HazardMsg { pos, radius: 105.0, damage: e.damage * 1.6, fuse: 0.9, linger: 0.2, slow: 0.0, color: DANGER });
+                    hazards.write(HazardMsg { pos, radius: 90.0, damage: e.damage * 1.1, fuse: 1.0, linger: 0.2, slow: 0.0, color: DANGER });
                     ab.timer = rng.range(4.0, 6.0);
                 } else {
                     ab.timer = 0.5;
@@ -347,13 +355,13 @@ fn use_abilities(
             }
             Wraith => {
                 if dist < 440.0 {
-                    fan(&mut commands, &fx, pos, dir, 3, 0.5, 210.0, e.damage * 0.8, Fx::Shadow);
+                    fan(&mut commands, &fx, pos, dir, 3, 0.6, 180.0, e.damage * 0.5, Fx::Shadow);
                 }
                 ab.timer = rng.range(4.0, 5.0);
             }
             Archer => {
                 if dist < 480.0 {
-                    fan(&mut commands, &fx, pos, dir, 3, 0.35, 260.0, e.damage * 1.2, Fx::Arrow);
+                    fan(&mut commands, &fx, pos, dir, 3, 0.4, 220.0, e.damage * 0.7, Fx::Arrow);
                 }
                 ab.timer = rng.range(5.5, 7.0);
             }
@@ -374,10 +382,10 @@ fn use_abilities(
             }
             Demon => {
                 if ab.step % 2 == 0 {
-                    nova(&mut commands, &fx, pos, 12, rng.f32() * TAU, 190.0, e.damage * 0.6, Fx::Fireball);
+                    nova(&mut commands, &fx, pos, 10, rng.f32() * TAU, 160.0, e.damage * 0.4, Fx::Fireball);
                 } else {
                     commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.0 });
-                    hazards.write(HazardMsg { pos, radius: 170.0, damage: e.damage * 1.3, fuse: 1.0, linger: 0.2, slow: 0.0, color: DANGER });
+                    hazards.write(HazardMsg { pos, radius: 150.0, damage: e.damage * 0.9, fuse: 1.1, linger: 0.2, slow: 0.0, color: DANGER });
                 }
                 ab.step += 1;
                 ab.timer = 3.5;
@@ -396,7 +404,7 @@ fn use_abilities(
                             alive += 1;
                         }
                     }
-                    1 => fan(&mut commands, &fx, pos, dir, 7, 0.9, 230.0, e.damage * 0.6, Fx::Blood),
+                    1 => fan(&mut commands, &fx, pos, dir, 7, 0.9, 200.0, e.damage * 0.4, Fx::Blood),
                     _ => {
                         // Kaybolup bir oyuncunun yanında belirir, kan halkası saçar
                         let who = party[rng.index(party.len())];
@@ -408,7 +416,7 @@ fn use_abilities(
             }
             Lich => {
                 match ab.step % 3 {
-                    0 => nova(&mut commands, &fx, pos, 16, rng.f32() * TAU, 180.0, e.damage * 0.5, Fx::Ice),
+                    0 => nova(&mut commands, &fx, pos, 14, rng.f32() * TAU, 160.0, e.damage * 0.35, Fx::Ice),
                     1 => {
                         for i in 0..5 {
                             if alive >= crate::enemy::MAX_ENEMIES {
@@ -422,7 +430,7 @@ fn use_abilities(
                     _ => {
                         // Her oyuncunun altında buz alanı: yavaşlatır
                         for p in &party {
-                            hazards.write(HazardMsg { pos: *p, radius: 95.0, damage: e.damage * 0.8, fuse: 1.1, linger: 1.5, slow: 2.5, color: FROST });
+                            hazards.write(HazardMsg { pos: *p, radius: 90.0, damage: e.damage * 0.5, fuse: 1.3, linger: 1.2, slow: 2.0, color: FROST });
                         }
                     }
                 }
@@ -446,7 +454,7 @@ fn use_abilities(
                         for p in &party {
                             for _ in 0..3 {
                                 let spot = *p + rng.unit_vec() * rng.range(0.0, 140.0);
-                                hazards.write(HazardMsg { pos: spot, radius: 75.0, damage: e.damage * 0.9, fuse: rng.range(1.0, 1.6), linger: 0.25, slow: 0.0, color: FIRE });
+                                hazards.write(HazardMsg { pos: spot, radius: 70.0, damage: e.damage * 0.6, fuse: rng.range(1.2, 1.8), linger: 0.25, slow: 0.0, color: FIRE });
                             }
                         }
                     }
