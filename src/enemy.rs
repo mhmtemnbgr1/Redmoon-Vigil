@@ -333,9 +333,9 @@ fn spawner(
     // Zorluk: dakika başına +%15 can, bölüm çarpanı, Curse
     // Zorluk: dakika başına +%25, takım seviyesi başına +%2, ortak oyunda oyuncu başına +%40
     let party_size = party.iter().count().max(1) as f32;
-    let hp_scale = (1.0 + minute as f32 * 0.25)
-        * (1.0 + progress.top_level() as f32 * 0.02)
-        * (1.0 + (party_size - 1.0) * 0.6)
+    let hp_scale = (1.0 + minute as f32 * 0.22)
+        * (1.0 + progress.top_level() as f32 * 0.01)
+        * (1.0 + (party_size - 1.0) * 0.4)
         * stage.hp_mult
         * (1.0 + curse);
 
@@ -345,7 +345,7 @@ fn spawner(
         let kind = stage.boss;
         let pos = ppos + rng.unit_vec() * 450.0;
         // Boss canı oyuncu sayısı ve takımın seviyesiyle ölçeklenir (3 kişide ~2.8 kat)
-        let boss_scale = stage.hp_mult * (1.0 + (party_size - 1.0) * 0.9) * (1.0 + progress.top_level() as f32 * 0.01);
+        let boss_scale = stage.hp_mult * (1.0 + (party_size - 1.0) * 0.7) * (1.0 + progress.top_level() as f32 * 0.01);
         let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, boss_scale, curse);
         let max_hp = def(kind).hp * boss_scale;
         commands.entity(e).insert(Boss { name: kind.name(), max_hp });
@@ -376,8 +376,8 @@ fn spawner(
         }
         if minute >= 3 && minute % 3 == 0 {
             let pos = ppos + rng.unit_vec() * SPAWN_RING;
-            // Ortak oyunda her oyuncu için bir elit
-            for i in 0..party_size as usize {
+            // Ortak oyunda 3 kişiyken iki elit
+            for i in 0..if party_size >= 3.0 { 2 } else { 1 } {
                 let pos = pos + Vec2::from_angle(i as f32 * 2.1) * 120.0;
                 let e = spawn_enemy(&mut commands, &art, &mut rng, stage.elite, pos, EnemyAi::Chase, hp_scale, curse);
                 commands.entity(e).insert(Elite);
@@ -389,7 +389,7 @@ fn spawner(
     s.ranged_timer -= time.delta_secs();
     if s.ranged_timer <= 0.0 {
         s.ranged_timer = 7.0 / (1.0 + curse);
-        let max_ranged = (2 + minute as usize / 2) * party_size as usize;
+        let max_ranged = ((2 + minute as usize / 2) as f32 * (1.0 + (party_size - 1.0) * 0.5)) as usize;
         if shooters.iter().count() < max_ranged {
             let pos = ppos + rng.unit_vec() * SPAWN_RING;
             let kind = stage.ranged;
@@ -406,7 +406,7 @@ fn spawner(
     // Lanet: daha sık ve daha kalabalık; Cazibe: ek düşman
     s.timer = w.interval / (1.0 + curse);
     // Ortak oyunda her ek oyuncu için %50 daha kalabalık
-    let min_alive = (w.min_alive as f32 * (1.0 + curse) * (1.0 + (party_size - 1.0) * 0.5)) as usize + stats.charm as usize;
+    let min_alive = (w.min_alive as f32 * (1.0 + curse) * (1.0 + (party_size - 1.0) * 0.3)) as usize + stats.charm as usize;
     let want = if alive < min_alive { min_alive - alive } else { 2 };
     let count = want.min(MAX_ENEMIES.saturating_sub(alive));
     for _ in 0..count {
@@ -597,15 +597,15 @@ fn ranged_fire(
             let pool = crate::abilities::HazardMsg {
                 pos: target,
                 radius: 55.0,
-                damage: e.damage * 0.8,
+                damage: e.damage * 0.35,
                 fuse: 0.0,
-                linger: 2.5,
+                linger: 2.0,
                 slow: 0.0,
                 color: Color::srgb(1.0, 0.45, 0.1),
             };
-            crate::abilities::bolt_ex(&mut commands, &fx, pos, dir, 230.0, e.damage * 1.2, look, 0.0, Some(pool), dist / 230.0);
+            crate::abilities::bolt_ex(&mut commands, &fx, pos, dir, 200.0, e.damage * 0.8, look, 0.0, Some(pool), dist / 200.0);
         } else {
-            crate::abilities::bolt(&mut commands, &fx, pos, dir, 230.0, e.damage * 1.5, look);
+            crate::abilities::bolt(&mut commands, &fx, pos, dir, 200.0, e.damage, look);
         }
     }
 }

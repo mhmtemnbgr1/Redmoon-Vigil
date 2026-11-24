@@ -106,14 +106,14 @@ impl Progress {
 
 /// `level` → `level+1` için gereken XP.
 pub fn xp_for_level(level: u32) -> u32 {
-    // VS eğrisi × 1.6: boss gelmeden fazla güçlenilmesin
+    // VS eğrisi × 1.25: seviyeler kişisel; 1.6 çok yavaş, 0.8 çok hızlıydı
     let base = match level {
         0 | 1 => 5,
         2..=19 => 5 + (level - 1) * 10,
         20..=39 => 5 + 18 * 10 + (level - 19) * 13,
         _ => 5 + 18 * 10 + 20 * 13 + (level - 39) * 16,
     };
-    (base as f32 * 1.6).round() as u32
+    (base as f32 * 1.25).round() as u32
 }
 
 /// Taşın değerine göre (görsel sırası, ekrandaki boyut)
@@ -224,6 +224,12 @@ fn magnet(
                 if d2 < 16.0 * 16.0 {
                     let gained = (gem.value as f32 * (1.0 + growth)).round() as u32;
                     progress.get_mut(pid).xp += gained;
+                    // Diğer yaşayan oyuncular da %40'ını alır (seviyeler yine kişisel)
+                    for &(other, _, _, other_growth) in &party {
+                        if other != pid {
+                            progress.get_mut(other).xp += (gem.value as f32 * 0.4 * (1.0 + other_growth)).round() as u32;
+                        }
+                    }
                     run.get(pid).xp += gained;
                     commands.entity(e).despawn();
                     sfx.write(PlaySfx(Sfx::Gem));

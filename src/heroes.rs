@@ -76,7 +76,7 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Rahip",
-        desc: "Kutsal haleyle düşmanları yakar. +0.5 can/sn yenilenme",
+        desc: "Kutsal haleyle başlar. Şifa Alanı: çevresindeki alanda duran herkes sürekli iyileşir",
         cell: Cell::anim("Characters/Player", 1, 4),
         weapon: WeaponKind::Aura,
         max_hp: 100.0,

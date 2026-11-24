@@ -55,6 +55,7 @@ impl Plugin for TestModePlugin {
 }
 
 fn start(
+    mut test: ResMut<TestMode>,
     mut save: ResMut<SaveData>,
     mut sel: ResMut<Selection>,
     mut next: ResMut<NextState<GameState>>,
@@ -67,6 +68,11 @@ fn start(
     sel.stage = std::env::var("VAMPIR_STAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let speed = std::env::var("VAMPIR_SPEED").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
     time.set_relative_speed(speed);
+    // VAMPIR_LEN: test süresi (oyun saniyesi)
+    if let Some(len) = std::env::var("VAMPIR_LEN").ok().and_then(|v| v.parse::<f32>().ok()) {
+        test.exit_after = len;
+        test.shots = vec![len * 0.3, len * 0.6, len * 0.9];
+    }
     // VAMPIR_LANG=en: İngilizce
     if std::env::var("VAMPIR_LANG").is_ok_and(|v| v == "en") {
         save.language = crate::lang::Lang::En;
@@ -153,10 +159,33 @@ fn shots(
 fn game_over_shot(
     mut commands: Commands,
     test: Res<TestMode>,
+    clock: Res<RunClock>,
+    progress: Res<crate::pickups::Progress>,
+    run: Res<crate::scoreboard::RunStats>,
+    sel: Res<Selection>,
     mut frames: Local<u32>,
     mut exit: MessageWriter<AppExit>,
 ) {
     *frames += 1;
+    if *frames == 1 {
+        // Denge ölçümü için özet
+        let n = sel.party.len();
+        let per: Vec<String> = (0..n)
+            .map(|i| {
+                let s = &run.0[i];
+                format!(
+                    "P{} sv{} oldurme{} hasar{:.0} alinan{:.0} dustu{}",
+                    i + 1,
+                    progress.get(i as u8).level,
+                    s.kills,
+                    s.damage,
+                    s.taken,
+                    s.downed_at.map(|t| format!("{t:.0}")).unwrap_or("-".into())
+                )
+            })
+            .collect();
+        info!("DENGE sure={:.0} | {}", clock.elapsed, per.join(" | "));
+    }
     if *frames == 10 {
         let path = format!("{}/shot_oldu.png", test.dir);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));

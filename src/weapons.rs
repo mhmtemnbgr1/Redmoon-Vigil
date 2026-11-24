@@ -91,7 +91,7 @@ impl WeaponKind {
             Self::MagicBolt => WStats { damage: 10.0, cooldown: 1.0, amount: 1, pierce: 1, speed: 450.0, duration: 2.0, area: 1.0, knockback: 120.0 },
             Self::Knife => WStats { damage: 8.0, cooldown: 0.8, amount: 1, pierce: 1, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
             // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 60px)
-            Self::Aura => WStats { damage: 3.0, cooldown: 1.3, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
+            Self::Aura => WStats { damage: 4.5, cooldown: 1.1, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
             // Orbit: speed = dönüş hızı (rad/sn), cooldown = aynı düşmana tekrar vurma süresi
             Self::Orbit => WStats { damage: 14.0, cooldown: 0.5, amount: 2, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
         }

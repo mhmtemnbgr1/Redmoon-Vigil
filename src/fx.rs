@@ -34,6 +34,8 @@ pub enum Fx {
     Shadow,
     /// İsabet kıvılcımı
     Spark,
+    /// Rahip'in Kutsal Işığı
+    Holy,
     /// Patlamalar (48x48)
     BlastFire,
     BlastFrost,
@@ -58,6 +60,7 @@ impl Fx {
             Fx::Ice => (e(2, 21), 26.0, 0.0, 6.0),
             Fx::Shadow => (e(3, 24), 24.0, 0.0, 0.0),
             Fx::Spark => (e(6, 21), 28.0, 0.0, 0.0),
+            Fx::Holy => (e(7, 22), 64.0, 0.0, 0.0),
             // Patlamalar 3x3 hücrelik; hücre konumu sol üst köşe
             Fx::BlastFire => (e(0, 0), 96.0, 0.0, 0.0),
             Fx::BlastFrost => (e(3, 6), 96.0, 0.0, 0.0),
@@ -70,7 +73,8 @@ impl Fx {
     }
 }
 
-const ALL_FX: [Fx; 14] = [
+const ALL_FX: [Fx; 15] = [
+    Fx::Holy,
     Fx::MagicBolt,
     Fx::Arrow,
     Fx::Bone,
@@ -154,12 +158,16 @@ fn load(mut commands: Commands, server: Res<AssetServer>) {
 fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageReader<BurstMsg>, live: Query<(), With<Burst>>) {
     let mut count = live.iter().count();
     for msg in reader.read() {
-        if !msg.fx.big() && count >= MAX_SPARKS {
+        if msg.fx == Fx::Spark && count >= MAX_SPARKS {
             continue;
         }
         count += 1;
         let a = &art.0[&msg.fx];
-        let life = if msg.fx.big() { 0.45 } else { 0.22 };
+        let life = match msg.fx {
+            Fx::Holy => 0.6,
+            f if f.big() => 0.45,
+            _ => 0.22,
+        };
         commands.spawn((
             Burst { life, max: life, size: msg.size },
             GameEntity,
