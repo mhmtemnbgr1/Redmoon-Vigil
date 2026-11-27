@@ -24,9 +24,10 @@ pub enum Action {
     Reroll,
     Skip,
     Banish,
+    Dash,
 }
 
-pub const ACTIONS: [Action; 10] = [
+pub const ACTIONS: [Action; 11] = [
     Action::Up,
     Action::Down,
     Action::Left,
@@ -37,6 +38,7 @@ pub const ACTIONS: [Action; 10] = [
     Action::Reroll,
     Action::Skip,
     Action::Banish,
+    Action::Dash,
 ];
 
 impl Action {
@@ -52,6 +54,7 @@ impl Action {
             Action::Reroll => crate::lang::t("Yenile", "Reroll"),
             Action::Skip => crate::lang::t("Atla", "Skip"),
             Action::Banish => crate::lang::t("Yasakla", "Banish"),
+            Action::Dash => crate::lang::t("Atılma", "Dash"),
         }
     }
 
@@ -68,6 +71,7 @@ impl Action {
             Action::Reroll => "reroll",
             Action::Skip => "skip",
             Action::Banish => "banish",
+            Action::Dash => "dash",
         }
     }
 
@@ -87,6 +91,7 @@ impl Action {
             Action::Reroll => KeyCode::KeyR,
             Action::Skip => KeyCode::KeyX,
             Action::Banish => KeyCode::KeyB,
+            Action::Dash => KeyCode::ShiftLeft,
         }
     }
 
@@ -102,6 +107,7 @@ impl Action {
             Action::Reroll => GamepadButton::North,
             Action::Skip => GamepadButton::West,
             Action::Banish => GamepadButton::RightTrigger,
+            Action::Dash => GamepadButton::RightTrigger2,
         }
     }
 

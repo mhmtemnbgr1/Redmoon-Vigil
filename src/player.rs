@@ -281,13 +281,14 @@ fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel:
 }
 
 #[allow(clippy::too_many_arguments)]
-fn player_move(
+pub fn player_move(
     keys: Res<ButtonInput<KeyCode>>,
     pads: Query<(Entity, &Gamepad)>,
     bindings: Res<Bindings>,
     time: Res<Time>,
     clock: Res<crate::RunClock>,
     mut q: Query<(&Player, &Stats, &mut PlayerState, &mut Transform, &mut Sprite), Without<Downed>>,
+    blessings: Res<crate::events::Blessings>,
 ) {
     for (p, stats, mut state, mut t, mut sprite) in &mut q {
         let dir = match p.device {
@@ -302,7 +303,7 @@ fn player_move(
         }
         let slowed = state.slow > 0.0;
         state.slow = (state.slow - time.delta_secs()).max(0.0);
-        let speed = BASE_SPEED * (1.0 + stats.move_speed) * if slowed { 0.55 } else { 1.0 };
+        let speed = BASE_SPEED * (1.0 + stats.move_speed) * if slowed { 0.55 } else { 1.0 } * blessings.speed_mult();
         t.translation += (dir * speed * time.delta_secs()).extend(0.0);
 
         // Hasar alınca kısa süre kırmızı, yavaşlatılmışken mavimsi

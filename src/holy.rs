@@ -72,7 +72,7 @@ fn heal_field(
         // Görsel: kenarı yumuşakça parlayan saydam yeşil ışık, yavaşça nefes alır
         let wave = (clock.elapsed * 1.8).sin();
         let size = Vec2::splat(radius * 2.0 * (1.0 + wave * 0.03));
-        let color = COLOR.with_alpha(0.28 + (wave * 0.5 + 0.5) * 0.08);
+        let color = COLOR.with_alpha((0.28 + (wave * 0.5 + 0.5) * 0.08) * crate::fx::alpha());
         match visuals.iter_mut().find(|(_, v, ..)| v.owner == owner) {
             Some((_, _, mut vt, mut sprite, mut vis)) => {
                 *vis = if down { Visibility::Hidden } else { Visibility::Inherited };

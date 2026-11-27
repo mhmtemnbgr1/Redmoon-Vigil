@@ -196,14 +196,14 @@ fn wrap_decor(cam: Query<&Transform, With<Camera2d>>, mut decor: Query<(&Decor, 
     }
 }
 
-/// Oyuncuları ve yürüyen düşmanları engellerin dışına iter (uçanlar ve şamdanlar hariç).
+/// Yürüyen düşmanları engellerin dışına iter (uçanlar ve şamdanlar hariç). Oyuncu engellere takılmaz:
+/// akış kesilmesin, ağaçlar yalnızca düşman sürüsünü böler.
 #[allow(clippy::type_complexity)]
 fn collide(
     obstacles: Query<(&Obstacle, &Transform)>,
     mut movers: Query<
-        (&mut Transform, Option<&crate::enemy::Enemy>),
+        (&mut Transform, &crate::enemy::Enemy),
         (
-            Or<(With<crate::player::Player>, With<crate::enemy::Enemy>)>,
             Without<Obstacle>,
             Without<crate::enemy::Flying>,
             Without<crate::brazier::Brazier>,
@@ -221,7 +221,7 @@ fn collide(
         return;
     }
     for (mut t, enemy) in &mut movers {
-        let r = enemy.map_or(11.0, |e| e.radius * 0.7);
+        let r = enemy.radius * 0.7;
         let mut p = t.translation.truncate();
         let (cx, cy) = key(p);
         for dx in -1..=1 {

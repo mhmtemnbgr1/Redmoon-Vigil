@@ -67,13 +67,14 @@ fn apply_damage(
     mut next: ResMut<NextState<GameState>>,
     mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>)>,
     numbers: Query<(), With<DamageNumber>>,
-    (mut endless, mut music, sel, mut banner, corpses, mut killers): (
+    (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings): (
         ResMut<crate::enemy::Endless>,
         MessageWriter<crate::sfx::PlayMusic>,
         Res<crate::stages::Selection>,
         MessageWriter<crate::hud::ShowBanner>,
         crate::chars::CorpseQuery,
         Query<(&crate::player::Player, &crate::player::Stats, &mut crate::player::Health), Without<crate::player::Downed>>,
+        Res<crate::events::Blessings>,
     ),
 ) {
     let mut dead: HashSet<Entity> = HashSet::default();
@@ -86,13 +87,15 @@ fn apply_damage(
         }
         let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier)) = enemies.get_mut(msg.target) else { continue };
         // Taşan hasar sayılmaz
-        let dealt = msg.amount.min(e.hp.max(0.0));
+        // Güç Sunağı etkinse oyuncu hasarı artar
+        let amount = msg.amount * blessings.damage_mult();
+        let dealt = amount.min(e.hp.max(0.0));
         {
             let ps = run.get(msg.by);
             ps.damage += dealt;
             ps.by_weapon[crate::scoreboard::weapon_index(msg.weapon)] += dealt;
         }
-        e.hp -= msg.amount;
+        e.hp -= amount;
         kb.0 += msg.knock * (1.0 - e.kb_resist);
         commands.entity(msg.target).insert(HitFlash(0.08));
         sfx.write(PlaySfx(Sfx::Hit));
@@ -103,7 +106,7 @@ fn apply_damage(
             commands.spawn((
                 DamageNumber { life: 0.6 },
                 GameEntity,
-                Text2d(format!("{}", msg.amount.round() as i32)),
+                Text2d(format!("{}", amount.round() as i32)),
                 TextFont::from_font_size(14.0),
                 TextColor(Color::WHITE),
                 Transform::from_translation((pos + Vec2::new(0.0, e.radius + 6.0)).extend(50.0)),

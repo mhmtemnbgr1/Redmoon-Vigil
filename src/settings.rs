@@ -33,7 +33,7 @@ struct SettingsUi;
 #[derive(Component)]
 struct Row(usize);
 
-const ROWS: usize = 8;
+const ROWS: usize = 9;
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
 const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
 
@@ -67,6 +67,7 @@ fn apply(
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
     mut music: Query<&mut AudioSink, With<MusicPlayer>>,
 ) {
+    crate::fx::set_alpha(save.fx_alpha);
     if let Ok(mut w) = windows.single_mut() {
         let mode = if save.fullscreen { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed };
         if w.mode != mode {
@@ -87,8 +88,9 @@ fn label(save: &SaveData, row: usize) -> (String, String) {
         2 => (t("Kol titreşimi", "Controller rumble").into(), bar(save.rumble)),
         3 => (t("Tam ekran", "Fullscreen").into(), onoff(save.fullscreen)),
         4 => (t("Hasar sayıları", "Damage numbers").into(), onoff(save.damage_numbers)),
-        5 => ("Dil / Language".into(), format!("<  {}  >", save.language.name())),
-        6 => (t("Kontroller ve tuş atama", "Controls & key bindings").into(), ">".into()),
+        5 => (t("Silah efektleri görünürlüğü", "Weapon effects visibility").into(), bar(save.fx_alpha)),
+        6 => ("Dil / Language".into(), format!("<  {}  >", save.language.name())),
+        7 => (t("Kontroller ve tuş atama", "Controls & key bindings").into(), ">".into()),
         _ => (t("Geri", "Back").into(), String::new()),
     }
 }
@@ -210,10 +212,14 @@ fn input(
             3 => save.fullscreen = !save.fullscreen,
             4 => save.damage_numbers = !save.damage_numbers,
             5 => {
+                // %20 ile %100 arası; sağa basınca en üstten en alta sarar
+                save.fx_alpha = if delta > 0 { if save.fx_alpha >= 10 { 2 } else { save.fx_alpha + 1 } } else { save.fx_alpha.saturating_sub(1).max(2) };
+            }
+            6 => {
                 save.language = save.language.toggle();
                 crate::lang::set(save.language);
             }
-            6 => {
+            7 => {
                 if delta > 0 {
                     next.set(GameState::Controls);
                     return;

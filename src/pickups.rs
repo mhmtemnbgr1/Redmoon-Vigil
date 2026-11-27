@@ -207,10 +207,11 @@ fn magnet(
     players: Query<(&Player, &Transform, &Stats), Without<Downed>>,
     mut gems: Query<(Entity, &mut Transform, &XpGem, Option<&mut Magnetized>), Without<Player>>,
     mut run: ResMut<crate::scoreboard::RunStats>,
+    blessings: Res<crate::events::Blessings>,
 ) {
     let party: Vec<(u8, Vec2, f32, f32)> = players
         .iter()
-        .map(|(p, t, s)| (p.id, t.translation.truncate(), BASE_MAGNET * (1.0 + s.magnet), s.growth))
+        .map(|(p, t, s)| (p.id, t.translation.truncate(), BASE_MAGNET * (1.0 + s.magnet) * blessings.magnet_mult(), s.growth))
         .collect();
     if party.is_empty() {
         return;

@@ -366,6 +366,7 @@ fn spawner(
     enemies: Query<(), With<Enemy>>,
     shooters: Query<(), With<Shooter>>,
     live_bosses: Query<(), With<Boss>>,
+    blessings: Res<crate::events::Blessings>,
 ) {
     // Düşmanlar yaşayan oyuncuların ortasına göre doğar; güçlendirme statları herkeste aynıdır
     let Some(ppos) = centroid(party.iter().map(|(t, _)| t.translation.truncate())) else { return };
@@ -458,11 +459,13 @@ fn spawner(
     }
     let w = stage.wave(minute);
     // Lanet: daha sık ve daha kalabalık; Cazibe: ek düşman
-    s.timer = w.interval / (1.0 + curse);
+    // Lanet dalgası sürerken iki kat sık ve kalabalık
+    s.timer = w.interval / (1.0 + curse) / blessings.crowd_mult();
     // Ortak oyunda her ek oyuncu için %50 daha kalabalık
     // Sonsuz modda (ilk boss dakikasından sonra) kalabalık dakikada %6 artar
     let overtime = 1.0 + minute.saturating_sub(stage.boss_minute) as f32 * 0.06;
-    let min_alive = (w.min_alive as f32 * (1.0 + curse) * (1.0 + (party_size - 1.0) * 0.3) * overtime) as usize + stats.charm as usize;
+    let min_alive = (w.min_alive as f32 * (1.0 + curse) * (1.0 + (party_size - 1.0) * 0.3) * overtime * blessings.crowd_mult()) as usize
+        + stats.charm as usize;
     let want = if alive < min_alive { min_alive - alive } else { 2 };
     let count = want.min(MAX_ENEMIES.saturating_sub(alive));
     for _ in 0..count {
