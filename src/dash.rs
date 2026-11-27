@@ -1,7 +1,7 @@
 //! Atılma (dash): kısa, hızlı bir sıçrama; sırasında hasar alınmaz.
 //!
 //! Klavyede Shift (ya da atanan tuş), kolda RT / R2. Baktığın yöne atılırsın: kalkışta toz,
-//! yol boyunca ışık çizgisi ve soluk izler, varışta kıvılcım. Bekleme 4 sn; dolarken karakterin
+//! yol boyunca ışık çizgisi ve soluk izler, varışta kıvılcım. Bekleme 20 sn; dolarken karakterin
 //! altında mavi bir çubuk dolar, dolunca karakter kısaca parlar.
 
 use crate::input::{Action, Device, Inputs};
@@ -12,7 +12,7 @@ use bevy::sprite::Anchor;
 
 const DASH_TIME: f32 = 0.15;
 const DASH_SPEED: f32 = 950.0;
-const COOLDOWN: f32 = 4.0;
+const COOLDOWN: f32 = 20.0;
 /// Atılma sırasında ve hemen sonrasında dokunulmazlık
 const INVULN: f32 = 0.3;
 const TRAIL_EVERY: f32 = 0.02;
