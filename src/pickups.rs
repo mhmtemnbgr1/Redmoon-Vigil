@@ -1,10 +1,9 @@
 //! XP taşları, mıknatıs, tecrübe eğrisi, altın, sandık ve iksir (rapor bölüm 10 ve 11).
 
-use crate::enemy::{Boss, Spawner};
+use crate::enemy::Endless;
 use crate::hud::ShowBanner;
 use crate::items::Inventory;
 use crate::player::{Downed, Health, Player, Stats};
-use crate::weapons::try_evolve;
 use crate::sfx::{PlaySfx, Sfx};
 use crate::sprites::{Art, Cell};
 use crate::{GameEntity, GameSet, GameState};
@@ -19,6 +18,17 @@ pub enum Loot {
     Potion,
     /// Altın (değeriyle); mıknatısla çekilir
     Coin(u32),
+    /// Şamdandan: haritadaki bütün tecrübe taşlarını çeker
+    Magnet,
+    /// Şamdandan: çevredeki bütün düşmanları (boss hariç) yok eder
+    Bomb,
+}
+
+/// Özel toplananların etkisi
+#[derive(Message, Clone, Copy)]
+enum Power {
+    Vacuum,
+    Bomb { pos: Vec2, by: u8 },
 }
 
 /// Bu koşuda toplanan altın (koşu bitince kalıcı altına eklenir)
@@ -40,6 +50,8 @@ struct LootArt {
     potion: Art,
     coin: Art,
     coin_pile: Art,
+    magnet: Art,
+    bomb: Art,
 }
 
 /// XP taşı görselleri: küçük (mavi), orta (yeşil), büyük (kırmızı)
@@ -47,7 +59,7 @@ struct LootArt {
 struct GemArt([Art; 3]);
 
 const POTION_HEAL: f32 = 30.0;
-const LOOT_PICKUP_RADIUS: f32 = 28.0;
+const LOOT_PICKUP_RADIUS: f32 = 34.0;
 
 /// Haritada bundan fazla taş varsa yeni taşlar mevcut birine eklenir.
 const MAX_GEMS: usize = 400;
@@ -119,9 +131,9 @@ pub fn xp_for_level(level: u32) -> u32 {
 /// Taşın değerine göre (görsel sırası, ekrandaki boyut)
 fn gem_tier(value: u32) -> (usize, f32) {
     match value {
-        0..=2 => (0, 20.0),
-        3..=15 => (1, 24.0),
-        _ => (2, 30.0),
+        0..=2 => (0, 32.0),
+        3..=15 => (1, 40.0),
+        _ => (2, 48.0),
     }
 }
 
@@ -131,6 +143,7 @@ impl Plugin for PickupsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<GemSpawnMsg>()
             .add_message::<LootMsg>()
+            .add_message::<Power>()
             .init_resource::<Progress>()
             .init_resource::<RunGold>()
             .add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
@@ -140,6 +153,8 @@ impl Plugin for PickupsPlugin {
                     potion: Art::load(Cell::still("Items/Potion", 0, 0), &server),
                     coin: money(1, 1),
                     coin_pile: money(0, 1),
+                    magnet: Art::load(Cell::still("Items/Rock", 0, 0), &server),
+                    bomb: Art::load(Cell::still("Items/Potion", 2, 2), &server),
                 });
                 commands.insert_resource(GemArt([money(1, 2), money(5, 4), money(1, 4)]));
             })
@@ -149,7 +164,7 @@ impl Plugin for PickupsPlugin {
             })
             .add_systems(
                 Update,
-                (spawn_gems, spawn_loot, magnet, collect_loot, check_level_up).chain().in_set(GameSet::Pickup),
+                (spawn_gems, spawn_loot, magnet, collect_loot, powers, check_level_up).chain().in_set(GameSet::Pickup),
             );
     }
 }
@@ -242,10 +257,12 @@ fn magnet(
 fn spawn_loot(mut commands: Commands, art: Res<LootArt>, mut reader: MessageReader<LootMsg>) {
     for msg in reader.read() {
         let look = match msg.kind {
-            Loot::Chest => art.chest.sprite(48.0),
-            Loot::Potion => art.potion.sprite(32.0),
-            Loot::Coin(v) if v >= 20 => art.coin_pile.sprite(32.0),
-            Loot::Coin(_) => art.coin.sprite(24.0),
+            Loot::Chest => art.chest.sprite(64.0),
+            Loot::Potion => art.potion.sprite(48.0),
+            Loot::Coin(v) if v >= 20 => art.coin_pile.sprite(48.0),
+            Loot::Coin(_) => art.coin.sprite(32.0),
+            Loot::Magnet => art.magnet.sprite(40.0),
+            Loot::Bomb => art.bomb.sprite(40.0),
         };
         commands.spawn((
             LootItem(msg.kind),
@@ -267,14 +284,16 @@ fn collect_loot(
     mut banner: MessageWriter<ShowBanner>,
     mut run: ResMut<crate::scoreboard::RunStats>,
     mut buzz: MessageWriter<crate::rumble::RumbleMsg>,
-    mut players: Query<(&Player, &Transform, &Stats, &mut Health, &mut Inventory), Without<Downed>>,
+    mut rng: ResMut<crate::rng::Rng>,
+    mut power: MessageWriter<Power>,
+    mut players: Query<(&Player, &Transform, &mut Stats, &mut Health, &mut Inventory, &crate::player::HeroBase), Without<Downed>>,
     mut loot: Query<(Entity, &mut Transform, &LootItem), Without<Player>>,
 ) {
     let solo = players.iter().count() < 2;
     for (e, mut t, item) in &mut loot {
         let pos = t.translation.truncate();
         // Eşyaya en yakın oyuncu toplar
-        let Some((p, pt, stats, mut hp, mut inv)) = players
+        let Some((p, pt, mut stats, mut hp, mut inv, base)) = players
             .iter_mut()
             .min_by(|a, b| a.1.translation.truncate().distance_squared(pos).total_cmp(&b.1.translation.truncate().distance_squared(pos)))
         else {
@@ -294,22 +313,25 @@ fn collect_loot(
         commands.entity(e).despawn();
         match item.0 {
             Loot::Chest => {
-                // Evrime hazır silah varsa sandık onu evirir; yoksa bedava seviye seçimi verir
-                match try_evolve(&mut inv) {
-                    Some(name) => {
-                        buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Evolve));
-                        let who = if solo { String::new() } else { format!("P{} ", p.id + 1) };
-                        banner.write(ShowBanner(format!("{who}{}: {name}!", crate::lang::t("EVRİM", "EVOLUTION")), Color::srgb(1.0, 0.8, 0.3)));
-                    }
-                    None => {
-                        buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Chest));
-                        progress.get_mut(p.id).pending += 1;
-                        let g = ((25.0) * (1.0 + stats.greed)).round() as u32;
-                        gold.0 += g;
-                        run.get(p.id).gold += g;
-                    }
+                // Evrim, lütuf ya da lanet (bkz. chest.rs)
+                let r = crate::chest::open(&mut inv, &mut rng, stats.luck, stats.greed);
+                let rumble = if r.evolved { crate::rumble::Buzz::Evolve } else if r.cursed { crate::rumble::Buzz::Hurt } else { crate::rumble::Buzz::Chest };
+                buzz.write(crate::rumble::RumbleMsg::to(p.id, rumble));
+                if r.level_up {
+                    progress.get_mut(p.id).pending += 1;
                 }
-                sfx.write(PlaySfx(Sfx::Chest));
+                if r.gold > 0 {
+                    gold.0 += r.gold;
+                    run.get(p.id).gold += r.gold;
+                }
+                let who = if solo { String::new() } else { format!("P{} ", p.id + 1) };
+                banner.write(ShowBanner(format!("{who}{}", r.text), r.color));
+                let fresh = inv.stats_at(&base.0, progress.get(p.id).level);
+                let diff = fresh.max_hp - hp.max;
+                hp.max = fresh.max_hp;
+                hp.cur = (hp.cur + diff.max(0.0)).min(hp.max);
+                *stats = fresh;
+                sfx.write(PlaySfx(if r.cursed { Sfx::Hurt } else { Sfx::Chest }));
             }
             Loot::Coin(v) => {
                 let g = ((v as f32) * (1.0 + stats.greed)).round() as u32;
@@ -321,6 +343,16 @@ fn collect_loot(
                 hp.cur = (hp.cur + POTION_HEAL).min(hp.max);
                 sfx.write(PlaySfx(Sfx::Heal));
             }
+            Loot::Magnet => {
+                power.write(Power::Vacuum);
+                banner.write(ShowBanner(crate::lang::t("MIKNATIS!", "VACUUM!").into(), Color::srgb(0.6, 0.85, 1.0)));
+                sfx.write(PlaySfx(Sfx::Chest));
+            }
+            Loot::Bomb => {
+                power.write(Power::Bomb { pos: ppos, by: p.id });
+                banner.write(ShowBanner(crate::lang::t("KUTSAL PATLAMA!", "HOLY BLAST!").into(), Color::srgb(1.0, 0.9, 0.5)));
+                sfx.write(PlaySfx(Sfx::Chest));
+            }
         }
     }
 }
@@ -328,12 +360,11 @@ fn collect_loot(
 fn check_level_up(
     mut progress: ResMut<Progress>,
     player: Query<(&Player, &Health), Without<Downed>>,
-    spawner: Res<Spawner>,
-    bosses: Query<(), With<Boss>>,
+    endless: Res<Endless>,
     mut next: ResMut<NextState<GameState>>,
 ) {
     // Boss bu karede öldüyse zafer ekranı öncelikli
-    if spawner.boss_spawned && bosses.is_empty() {
+    if endless.victory_now {
         return;
     }
     let mut any = false;
@@ -351,5 +382,40 @@ fn check_level_up(
     }
     if any {
         next.set(GameState::LevelUp);
+    }
+}
+
+/// Mıknatıs: bütün taşlar oyunculara uçar. Kutsal bomba: çevredeki düşmanlar (boss hariç) yok olur.
+fn powers(
+    mut commands: Commands,
+    mut reader: MessageReader<Power>,
+    gems: Query<Entity, (With<XpGem>, Without<Magnetized>)>,
+    enemies: Query<(Entity, &Transform), (With<crate::enemy::Enemy>, Without<crate::enemy::Boss>, Without<crate::brazier::Brazier>)>,
+    mut dmg: MessageWriter<crate::combat::DamageMsg>,
+    mut bursts: MessageWriter<crate::fx::BurstMsg>,
+) {
+    for p in reader.read() {
+        match *p {
+            Power::Vacuum => {
+                for e in &gems {
+                    commands.entity(e).insert(Magnetized(300.0));
+                }
+            }
+            Power::Bomb { pos, by } => {
+                for (e, t) in &enemies {
+                    let ep = t.translation.truncate();
+                    if ep.distance_squared(pos) < 1000.0 * 1000.0 {
+                        dmg.write(crate::combat::DamageMsg {
+                            target: e,
+                            amount: 99_999.0,
+                            knock: Vec2::ZERO,
+                            by,
+                            weapon: crate::weapons::WeaponKind::Aura,
+                        });
+                    }
+                }
+                bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Holy, pos, size: 260.0 });
+            }
+        }
     }
 }

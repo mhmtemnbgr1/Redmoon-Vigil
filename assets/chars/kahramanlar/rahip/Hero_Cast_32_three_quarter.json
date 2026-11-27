@@ -1,0 +1,110 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "rahip",
+ "animation": "Hero_Cast",
+ "source": "Hero_Cast.yaml",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 32,
+ "voxel_size": 0.056088,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.22,
+  0.22,
+  0.22,
+  0.22,
+  0.22,
+  0.22
+ ],
+ "times": [
+  0.0,
+  0.22,
+  0.44,
+  0.66,
+  0.88,
+  1.1
+ ],
+ "poses": 6,
+ "loop": false,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  38,
+  49
+ ],
+ "pivot": [
+  19,
+  45
+ ],
+ "ground_speed": 0.1488,
+ "velocity_px": {
+  "right": [
+   2.65,
+   -0.0
+  ],
+  "front_right": [
+   1.88,
+   0.94
+  ],
+  "front": [
+   0.0,
+   1.33
+  ],
+  "front_left": [
+   -1.88,
+   0.94
+  ],
+  "left": [
+   -2.65,
+   0.0
+  ],
+  "back_left": [
+   -1.88,
+   -0.94
+  ],
+  "back": [
+   -0.0,
+   -1.33
+  ],
+  "back_right": [
+   1.88,
+   -0.94
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [
+   4,
+   14,
+   15,
+   16
+  ],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "218786c774b8",
+  "settings": "9990421464d6",
+  "clips": "5906c347f588"
+ }
+}

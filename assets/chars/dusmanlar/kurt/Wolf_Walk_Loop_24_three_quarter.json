@@ -1,0 +1,109 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "kurt",
+ "animation": "Wolf_Walk_Loop",
+ "source": "Wolf_Walk_Loop.yaml",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 24,
+ "voxel_size": 0.029967,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.215,
+  0.0617,
+  0.1233,
+  0.215,
+  0.0617,
+  0.1233
+ ],
+ "times": [
+  0.0,
+  0.215,
+  0.2767,
+  0.4,
+  0.615,
+  0.6767
+ ],
+ "poses": 6,
+ "loop": true,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  48,
+  36
+ ],
+ "pivot": [
+  24,
+  28
+ ],
+ "ground_speed": 0.8044,
+ "velocity_px": {
+  "right": [
+   26.84,
+   -0.0
+  ],
+  "front_right": [
+   18.98,
+   9.49
+  ],
+  "front": [
+   0.0,
+   13.42
+  ],
+  "front_left": [
+   -18.98,
+   9.49
+  ],
+  "left": [
+   -26.84,
+   0.0
+  ],
+  "back_left": [
+   -18.98,
+   -9.49
+  ],
+  "back": [
+   -0.0,
+   -13.42
+  ],
+  "back_right": [
+   18.98,
+   -9.49
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [
+   6,
+   7,
+   8
+  ],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "6bbb6d4bf935",
+  "settings": "bd7467804041",
+  "clips": "73a3e6d99d44"
+ }
+}

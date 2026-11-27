@@ -1,0 +1,110 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "iblis_lordu",
+ "animation": "Walk_Loop",
+ "source": "UAL1_Standard.glb",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 32,
+ "voxel_size": 0.052114,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.4146,
+  0.084,
+  0.1681,
+  0.4142,
+  0.0841,
+  0.1683
+ ],
+ "times": [
+  0.0,
+  0.4146,
+  0.4986,
+  0.6667,
+  1.0809,
+  1.165
+ ],
+ "poses": 6,
+ "loop": true,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  34,
+  44
+ ],
+ "pivot": [
+  17,
+  38
+ ],
+ "ground_speed": 0.6392,
+ "velocity_px": {
+  "right": [
+   12.27,
+   -0.0
+  ],
+  "front_right": [
+   8.67,
+   4.34
+  ],
+  "front": [
+   0.0,
+   6.13
+  ],
+  "front_left": [
+   -8.67,
+   4.34
+  ],
+  "left": [
+   -12.27,
+   0.0
+  ],
+  "back_left": [
+   -8.67,
+   -4.34
+  ],
+  "back": [
+   -0.0,
+   -6.13
+  ],
+  "back_right": [
+   8.67,
+   -4.34
+  ]
+ },
+ "palette": "dawnbringer-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [
+   4,
+   5,
+   19,
+   20,
+   21
+  ],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "5a7a9e8438a3",
+  "settings": "c267df6125dd"
+ }
+}

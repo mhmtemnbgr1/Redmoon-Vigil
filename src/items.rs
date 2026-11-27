@@ -4,7 +4,9 @@ use crate::player::Stats;
 use crate::weapons::WeaponKind;
 use bevy::prelude::*;
 
-pub const MAX_SLOTS: usize = 6;
+/// Vampire Survivors 6+6 verir; bizde 4+4: her seçim önemli, her koşu farklı bir build
+pub const MAX_WEAPONS: usize = 4;
+pub const MAX_PASSIVES: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PassiveKind {
@@ -18,9 +20,15 @@ pub enum PassiveKind {
     Recovery,
     Amount,
     Growth,
+    /// Her öldürme can yeniler
+    Lifesteal,
+    /// Şans: sandıktan lanet daha az çıkar, 4. seçenek ihtimali artar
+    Luck,
 }
 
-pub const ALL_PASSIVES: [PassiveKind; 10] = [
+pub const ALL_PASSIVES: [PassiveKind; 12] = [
+    PassiveKind::Lifesteal,
+    PassiveKind::Luck,
     PassiveKind::Might,
     PassiveKind::Area,
     PassiveKind::Cooldown,
@@ -46,6 +54,8 @@ impl PassiveKind {
             Self::Recovery => crate::lang::tx("Yaşam Otu"),
             Self::Amount => crate::lang::tx("İkiz Ayna"),
             Self::Growth => crate::lang::tx("Bilgelik Kitabı"),
+            Self::Lifesteal => crate::lang::tx("Vampir Dişi"),
+            Self::Luck => crate::lang::tx("Şans Tılsımı"),
         }
     }
 
@@ -61,6 +71,8 @@ impl PassiveKind {
             Self::Recovery => crate::lang::tx("+0.3 can/sn yenilenme"),
             Self::Amount => crate::lang::tx("+1 mermi (tüm silahlar)"),
             Self::Growth => crate::lang::tx("+%8 tecrübe"),
+            Self::Lifesteal => crate::lang::tx("Her öldürme +0.4 can yeniler"),
+            Self::Luck => crate::lang::tx("+%15 şans (sandıktan daha az lanet)"),
         }
     }
 
@@ -78,20 +90,79 @@ pub struct WeaponSlot {
     pub timer: f32,
     /// Evrime uğradı mı
     pub evolved: bool,
+    /// Sandıktan gelen kutsama ya da lanet
+    pub mark: Mark,
+}
+
+/// Bir silahın üstündeki damga: sandıktan kutsama ya da lanet olarak gelir
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Mark {
+    #[default]
+    None,
+    /// +%30 hasar, -%10 bekleme
+    Blessed,
+    /// -%30 hasar
+    Rusty,
+    /// +%35 bekleme süresi
+    Heavy,
+    /// -1 mermi, -%20 alan
+    Brittle,
+}
+
+impl Mark {
+    pub fn is_curse(self) -> bool {
+        matches!(self, Mark::Rusty | Mark::Heavy | Mark::Brittle)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mark::None => "",
+            Mark::Blessed => crate::lang::t("kutsandı", "is blessed"),
+            Mark::Rusty => crate::lang::t("paslandı", "rusted"),
+            Mark::Heavy => crate::lang::t("ağırlaştı", "grew heavy"),
+            Mark::Brittle => crate::lang::t("kırılganlaştı", "turned brittle"),
+        }
+    }
+
+    pub fn desc(self) -> &'static str {
+        match self {
+            Mark::None => "",
+            Mark::Blessed => crate::lang::t("+%30 hasar, -%10 bekleme", "+30% damage, -10% cooldown"),
+            Mark::Rusty => crate::lang::t("-%30 hasar", "-30% damage"),
+            Mark::Heavy => crate::lang::t("+%35 bekleme", "+35% cooldown"),
+            Mark::Brittle => crate::lang::t("-1 mermi, -%20 alan", "-1 projectile, -20% area"),
+        }
+    }
 }
 
 #[derive(Component, Default)]
 pub struct Inventory {
     pub weapons: Vec<WeaponSlot>,
     pub passives: Vec<(PassiveKind, u8)>,
+    /// Lanetle solmuş pasifler: etkileri yarıya iner
+    pub cursed_passives: Vec<PassiveKind>,
+    /// Kahramanın alabileceği silahlar
+    pub pool: &'static [WeaponKind],
+    /// Kahramanın sırası (HEROES): seviye bonusu için
+    pub hero: usize,
 }
 
 impl Inventory {
-    pub fn starting(weapon: WeaponKind) -> Self {
+    pub fn starting(weapon: WeaponKind, hero: usize) -> Self {
         Self {
-            weapons: vec![WeaponSlot { kind: weapon, level: 1, timer: 0.3, evolved: false }],
+            pool: crate::heroes::HEROES[hero].pool,
+            hero,
+            weapons: vec![WeaponSlot { kind: weapon, level: 1, timer: 0.3, evolved: false, mark: Mark::None }],
             passives: Vec::new(),
+            cursed_passives: Vec::new(),
         }
+    }
+
+    /// Pasiflerden, uyumlardan ve kahramanın seviye bonusundan son statlar
+    pub fn stats_at(&self, base: &Stats, level: u32) -> Stats {
+        let mut s = self.compute_stats(base);
+        crate::heroes::innate(self.hero, level, &mut s);
+        s
     }
 
     pub fn weapon_level(&self, kind: WeaponKind) -> Option<u8> {
@@ -102,7 +173,10 @@ impl Inventory {
     pub fn compute_stats(&self, base: &Stats) -> Stats {
         let mut s = base.clone();
         for &(kind, lvl) in &self.passives {
-            let l = lvl as f32;
+            // Solmuş (lanetli) pasif yarı etki verir
+            let withered = self.cursed_passives.contains(&kind);
+            let l = lvl as f32 * if withered { 0.5 } else { 1.0 };
+            let lvl = if withered { lvl / 2 } else { lvl };
             match kind {
                 PassiveKind::Might => s.might += 0.10 * l,
                 PassiveKind::Area => s.area += 0.10 * l,
@@ -114,6 +188,8 @@ impl Inventory {
                 PassiveKind::Recovery => s.recovery += 0.3 * l,
                 PassiveKind::Amount => s.amount += lvl as u32,
                 PassiveKind::Growth => s.growth += 0.08 * l,
+                PassiveKind::Lifesteal => s.lifesteal += 0.4 * l,
+                PassiveKind::Luck => s.luck += 0.15 * l,
             }
         }
         // Eşya uyumları ve çatışmaları

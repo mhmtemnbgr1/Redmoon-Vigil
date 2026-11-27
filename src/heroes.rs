@@ -10,6 +10,8 @@ pub struct HeroDef {
     /// DawnLike görseli
     pub cell: Cell,
     pub weapon: WeaponKind,
+    /// Seviye atlarken ve sandıktan çıkabilecek silahlar (başlangıç silahı dahil)
+    pub pool: &'static [WeaponKind],
     pub max_hp: f32,
     pub armor: f32,
     pub move_speed: f32,
@@ -37,9 +39,10 @@ impl HeroDef {
 pub const HEROES: [HeroDef; 4] = [
     HeroDef {
         name: "Avcı",
-        desc: "Hızlı ve çevik. Fırlatma bıçaklarıyla başlar. +%10 hız",
+        desc: "Hızlı ve çevik. Fırlatma bıçaklarıyla başlar. +%10 hız. 10. ve 20. seviyede +1 mermi",
         cell: Cell::anim("Characters/Player", 2, 3),
         weapon: WeaponKind::Knife,
+        pool: &[WeaponKind::Knife, WeaponKind::Boomerang, WeaponKind::Whip, WeaponKind::FireWand, WeaponKind::Lightning],
         max_hp: 100.0,
         armor: 0.0,
         move_speed: 0.10,
@@ -50,9 +53,10 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Büyücü",
-        desc: "Kırılgan ama güçlü. Sihirli okla başlar. -%10 bekleme, -20 can",
+        desc: "Kırılgan ama güçlü. Sihirli okla başlar. -%10 bekleme, -20 can. Her seviyede +%1 hasar (en fazla %30)",
         cell: Cell::anim("Characters/Player", 6, 3),
         weapon: WeaponKind::MagicBolt,
+        pool: &[WeaponKind::MagicBolt, WeaponKind::FireWand, WeaponKind::Lightning, WeaponKind::HolyWater, WeaponKind::Orbit],
         max_hp: 80.0,
         armor: 0.0,
         move_speed: 0.0,
@@ -63,9 +67,10 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Şövalye",
-        desc: "Ağır zırhlı. Dönen baltalarla başlar. +2 zırh, +30 can, -%10 hız",
+        desc: "Ağır zırhlı. Dönen baltalarla başlar. +2 zırh, +30 can, -%10 hız. Her seviyede +2 can, her 8 seviyede +1 zırh",
         cell: Cell::anim("Characters/Player", 1, 3),
         weapon: WeaponKind::Orbit,
+        pool: &[WeaponKind::Orbit, WeaponKind::Whip, WeaponKind::Aura, WeaponKind::Boomerang, WeaponKind::Knife],
         max_hp: 130.0,
         armor: 2.0,
         move_speed: -0.10,
@@ -76,9 +81,10 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Rahip",
-        desc: "Kutsal haleyle başlar. Şifa Alanı: çevresindeki alanda duran herkes sürekli iyileşir",
+        desc: "Kutsal hale ve kutsal suyla başlar. Şifa Alanı: çevresindeki alanda duran herkes iyileşir. Her seviyede +%1 alan",
         cell: Cell::anim("Characters/Player", 1, 4),
         weapon: WeaponKind::Aura,
+        pool: &[WeaponKind::Aura, WeaponKind::HolyWater, WeaponKind::Lightning, WeaponKind::MagicBolt, WeaponKind::Orbit],
         max_hp: 100.0,
         armor: 0.0,
         move_speed: 0.0,
@@ -88,3 +94,21 @@ pub const HEROES: [HeroDef; 4] = [
         unlock_after: 2,
     },
 ];
+
+/// Kahramanın seviyeyle büyüyen kendi bonusu (Vampire Survivors'taki karakter bonusları gibi)
+pub fn innate(hero: usize, level: u32, s: &mut Stats) {
+    let l = level as f32;
+    match hero {
+        // Avcı: 10. ve 20. seviyede +1 mermi
+        0 => s.amount += (level / 10).min(2),
+        // Büyücü: her seviyede +%1 hasar, en fazla %30
+        1 => s.might += (l * 0.01).min(0.3),
+        // Şövalye: her seviyede +2 can, her 8 seviyede +1 zırh
+        2 => {
+            s.max_hp += l * 2.0;
+            s.armor += (level / 8) as f32;
+        }
+        // Rahip: her seviyede +%1 alan, en fazla %30
+        _ => s.area += (l * 0.01).min(0.3),
+    }
+}

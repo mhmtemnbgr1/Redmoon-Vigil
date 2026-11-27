@@ -318,6 +318,7 @@ DawnLike 16x16 Universal Rogue-like Tileset v1.81
 DragonDePlatino  •  palet: DawnBringer  •  CC-BY 4.0
 opengameart.org/content/dawnlike-16x16-universal-rogue-like-tileset-v181
 Free VFX Asset Pack  •  CC0
+Karakter animasyonları: Quaternius Universal Animation Library  •  CC0
 
 SES
 8-bit Sound Effect Pack  •  Owlish Media  •  CC0

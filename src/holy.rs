@@ -23,12 +23,10 @@ pub struct HealField {
     tick: f32,
 }
 
-/// Şifa alanının görseli: dolgu + çember
+/// Şifa alanının görseli: kenarı yumuşakça parlayan saydam yeşil ışık (bkz. glow.rs)
 #[derive(Component)]
 struct FieldVisual {
     owner: Entity,
-    fill: Handle<ColorMaterial>,
-    ring: Handle<ColorMaterial>,
 }
 
 const RADIUS: f32 = 150.0;
@@ -61,50 +59,34 @@ fn heal_field(
     time: Res<Time>,
     clock: Res<crate::RunClock>,
     progress: Res<Progress>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    glow: Res<crate::glow::Glow>,
     mut priests: Query<(Entity, &Player, &Transform, &Stats, &mut HealField, Has<Downed>)>,
     mut party: Query<(&Transform, &mut Health), (With<Player>, Without<Downed>)>,
-    mut visuals: Query<(Entity, &FieldVisual, &mut Transform, &mut Visibility), Without<Player>>,
+    mut visuals: Query<(Entity, &FieldVisual, &mut Transform, &mut Sprite, &mut Visibility), Without<Player>>,
 ) {
     let dt = time.delta_secs();
     for (owner, p, t, stats, mut field, down) in &mut priests {
         let pos = t.translation.truncate();
         let radius = RADIUS * (1.0 + stats.area);
 
-        // Görsel: çok şeffaf yeşil dolgu ve ince çember, yavaşça nefes alır
-        let breathe = 1.0 + (clock.elapsed * 1.8).sin() * 0.03;
+        // Görsel: kenarı yumuşakça parlayan saydam yeşil ışık, yavaşça nefes alır
+        let wave = (clock.elapsed * 1.8).sin();
+        let size = Vec2::splat(radius * 2.0 * (1.0 + wave * 0.03));
+        let color = COLOR.with_alpha(0.28 + (wave * 0.5 + 0.5) * 0.08);
         match visuals.iter_mut().find(|(_, v, ..)| v.owner == owner) {
-            Some((_, v, mut vt, mut vis)) => {
+            Some((_, _, mut vt, mut sprite, mut vis)) => {
                 *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
                 vt.translation = pos.extend(0.9);
-                vt.scale = Vec3::splat(radius * breathe);
-                let glow = 0.5 + (clock.elapsed * 1.8).sin() * 0.5;
-                if let Some(mut m) = materials.get_mut(&v.fill) {
-                    m.color = COLOR.with_alpha(0.05 + glow * 0.02);
-                }
-                if let Some(mut m) = materials.get_mut(&v.ring) {
-                    m.color = COLOR.with_alpha(0.18 + glow * 0.08);
-                }
+                sprite.custom_size = Some(size);
+                sprite.color = color;
             }
             None => {
-                let fill = materials.add(COLOR.with_alpha(0.05));
-                let ring = materials.add(COLOR.with_alpha(0.2));
-                commands
-                    .spawn((
-                        FieldVisual { owner, fill: fill.clone(), ring: ring.clone() },
-                        GameEntity,
-                        Mesh2d(meshes.add(Circle::new(1.0))),
-                        MeshMaterial2d(fill),
-                        Transform::from_translation(pos.extend(0.9)).with_scale(Vec3::splat(radius)),
-                    ))
-                    .with_children(|c| {
-                        c.spawn((
-                            Mesh2d(meshes.add(Annulus::new(0.96, 1.0).mesh().resolution(48))),
-                            MeshMaterial2d(ring),
-                            Transform::from_xyz(0.0, 0.0, 0.05),
-                        ));
-                    });
+                commands.spawn((
+                    FieldVisual { owner },
+                    GameEntity,
+                    Sprite { image: glow.halo.clone(), color, custom_size: Some(size), ..default() },
+                    Transform::from_translation(pos.extend(0.9)),
+                ));
             }
         }
         if down {

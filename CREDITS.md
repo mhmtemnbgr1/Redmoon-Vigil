@@ -12,6 +12,10 @@ Oyunun krediler ekranında (ana menü veya ölüm ekranında **C**) bu liste gö
     ✅ Yapıldı: bkz. `src/secret.rs`. (Nasıl çıktığını oyuncuya söylemiyoruz.)
 - **Free VFX Asset Pack** — CC0
   https://opengameart.org/content/free-vfx-asset-pack
+- **Karakter ve efekt sprite'ları** (`assets/chars`): kahramanlar, düşmanlar, bosslar, ok / ateş topu /
+  karanlık mermi / ateş patlaması. Bu oyun için Pixlender ile üretildi; DawnLike tarzında, ondan görsel kopyalanmadı.
+  - Palet: **DawnBringer 16** (DawnBringer)
+  - Animasyonlar: **Quaternius – Universal Animation Library** — CC0
 
 ## Font
 

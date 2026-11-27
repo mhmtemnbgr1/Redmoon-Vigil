@@ -31,9 +31,10 @@ impl Sfx {
     /// (dosya, ses seviyesi, iki çalma arası en kısa süre)
     fn spec(self) -> (&'static str, f32, f32) {
         match self {
-            Sfx::Hit => ("audio/sfx/owlish_8bit/hit1.wav", 0.25, 0.06),
-            Sfx::Death => ("audio/sfx/owlish_8bit/plop.wav", 0.3, 0.05),
-            Sfx::Gem => ("audio/sfx/owlish_8bit/collect1.wav", 0.25, 0.04),
+            // Sürekli çalanlar kısık ve seyrek: kalabalıkta kulak yormasın
+            Sfx::Hit => ("audio/sfx/owlish_8bit/hit1.wav", 0.07, 0.14),
+            Sfx::Death => ("audio/sfx/owlish_8bit/plop.wav", 0.12, 0.09),
+            Sfx::Gem => ("audio/sfx/owlish_8bit/collect1.wav", 0.12, 0.07),
             Sfx::LevelUp => ("audio/sfx/owlish_8bit/Powerup.wav", 0.6, 0.2),
             Sfx::Chest => ("audio/sfx/owlish_8bit/bonus.wav", 0.7, 0.3),
             Sfx::Heal => ("audio/sfx/owlish_8bit/Powerup2.wav", 0.5, 0.3),

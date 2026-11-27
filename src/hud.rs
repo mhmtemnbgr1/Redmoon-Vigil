@@ -1,7 +1,7 @@
 //! HUD, duraklatma, ölüm ve zafer ekranları (rapor bölüm 14).
 
 use crate::combat::KillCount;
-use crate::enemy::{Boss, Enemy};
+use crate::enemy::{Boss, Endless, Enemy, Spawner};
 use crate::icons;
 use crate::input::{Action, Inputs};
 use crate::items::Inventory;
@@ -216,6 +216,8 @@ fn update_hud(
     sel: Res<Selection>,
     gold: Res<RunGold>,
     party: Query<&Player>,
+    spawner: Res<Spawner>,
+    live_bosses: Query<(), With<Boss>>,
     mut fill: Query<&mut Node, With<XpFill>>,
     mut texts: ParamSet<(
         Query<&mut Text, With<LevelText>>,
@@ -232,11 +234,13 @@ fn update_hud(
         n.width = if multi { Val::Percent(0.0) } else { Val::Percent(me.xp as f32 / me.next.max(1) as f32 * 100.0) };
     }
     let stage = sel.stage();
-    let boss_in = stage.boss_minute as f32 * 60.0 - clock.elapsed;
-    let sub = if boss_in > 0.0 {
+    let boss_in = spawner.next_boss_at(stage) - clock.elapsed;
+    let sub = if !live_bosses.is_empty() {
+        format!("{}   •   {}", crate::lang::tx(stage.name), crate::lang::t("BOSS GELDİ!", "THE BOSS IS HERE!"))
+    } else if spawner.bosses == 0 {
         format!("{}   •   Boss: {}", crate::lang::tx(stage.name), fmt_time(boss_in))
     } else {
-        format!("{}   •   {}", crate::lang::tx(stage.name), crate::lang::t("BOSS GELDİ!", "THE BOSS IS HERE!"))
+        format!("{}   •   {}: {}", crate::lang::tx(stage.name), crate::lang::t("Sıradaki boss", "Next boss"), fmt_time(boss_in))
     };
     if let Ok(mut t) = texts.p0().single_mut() {
         let sv = crate::lang::t("SV", "LV");
@@ -285,13 +289,30 @@ fn update_slots(
     let multi = list.len() > 1;
     commands.entity(root).with_children(|col| {
         for (p, inv, down) in list {
-            let weapons: Vec<(Cell, String, bool)> = inv
+            let frame = |evolved: bool, cursed: bool, blessed: bool| {
+                if cursed {
+                    crate::chest::CURSE_COLOR
+                } else if evolved {
+                    GOLD
+                } else if blessed {
+                    Color::srgb(1.0, 1.0, 0.75)
+                } else {
+                    Color::srgb(0.3, 0.27, 0.4)
+                }
+            };
+            let weapons: Vec<(Cell, String, Color)> = inv
                 .weapons
                 .iter()
-                .map(|w| (icons::weapon(w.kind), if w.evolved { "E".into() } else { w.level.to_string() }, w.evolved))
+                .map(|w| {
+                    let level = if w.evolved { "E".into() } else { w.level.to_string() };
+                    (icons::weapon(w.kind), level, frame(w.evolved, w.mark.is_curse(), w.mark == crate::items::Mark::Blessed))
+                })
                 .collect();
-            let passives: Vec<(Cell, String, bool)> =
-                inv.passives.iter().map(|(k, l)| (icons::passive(*k), l.to_string(), false)).collect();
+            let passives: Vec<(Cell, String, Color)> = inv
+                .passives
+                .iter()
+                .map(|(k, l)| (icons::passive(*k), l.to_string(), frame(false, inv.cursed_passives.contains(k), false)))
+                .collect();
             col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), margin: UiRect::bottom(Val::Px(4.0)), ..default() })
                 .with_children(|group| {
                     if multi {
@@ -306,8 +327,8 @@ fn update_slots(
                             for row in [weapons, passives] {
                                 rows.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(3.0), ..default() })
                                     .with_children(|r| {
-                                        for (cell, level, evolved) in row {
-                                            slot(r, &server, cell, level, evolved, down);
+                                        for (cell, level, border) in row {
+                                            slot(r, &server, cell, level, border, down);
                                         }
                                     });
                             }
@@ -317,12 +338,12 @@ fn update_slots(
     });
 }
 
-fn slot(r: &mut ChildSpawnerCommands, server: &AssetServer, cell: Cell, level: String, evolved: bool, down: bool) {
+fn slot(r: &mut ChildSpawnerCommands, server: &AssetServer, cell: Cell, level: String, border: Color, down: bool) {
     let size = 30.0;
     r.spawn((
         Node { width: Val::Px(size + 4.0), height: Val::Px(size + 4.0), border: UiRect::all(Val::Px(2.0)), ..default() },
         BackgroundColor(Color::srgba(0.08, 0.07, 0.12, 0.85)),
-        BorderColor::all(if evolved { GOLD } else { Color::srgb(0.3, 0.27, 0.4) }),
+        BorderColor::all(border),
     ))
     .with_children(|s| {
         let mut img = Art::load(cell, server).ui();
@@ -582,26 +603,38 @@ fn pause_menu_input(
 
 /// Bölüm bitirme ödülü (boss altını dahil)
 pub fn victory_bonus(stage: usize) -> u32 {
-    400 + 300 * stage as u32
+    250 + 200 * stage as u32
 }
 
-/// Hayatta kalma ödülü: dakika başına 15 altın (erken ölünse de emek boşa gitmesin)
+/// Hayatta kalma ödülü: dakika başına 10 altın (erken ölünse de emek boşa gitmesin)
 pub fn survival_bonus(clock: &RunClock) -> u32 {
-    (clock.elapsed / 60.0 * 15.0) as u32
+    survival_for(clock.elapsed)
 }
 
-fn record_run(clock: Res<RunClock>, sel: Res<Selection>, mut gold: ResMut<RunGold>, mut save: ResMut<SaveData>) {
+pub fn survival_for(seconds: f32) -> u32 {
+    (seconds.max(0.0) / 60.0 * 10.0) as u32
+}
+
+fn record_run(clock: Res<RunClock>, sel: Res<Selection>, endless: Res<Endless>, mut gold: ResMut<RunGold>, mut save: ResMut<SaveData>) {
     let i = sel.stage;
     if i < save.best.len() && clock.elapsed > save.best[i] {
         save.best[i] = clock.elapsed;
     }
-    gold.0 += survival_bonus(&clock);
-    save.gold += gold.0;
+    // Zaferde kasaya konan altın ve süre ikinci kez sayılmaz
+    gold.0 += survival_for(clock.elapsed - endless.banked_time);
+    save.gold += gold.0.saturating_sub(endless.banked_gold);
     save.store();
 }
 
-fn record_victory(clock: Res<RunClock>, sel: Res<Selection>, mut gold: ResMut<RunGold>, mut save: ResMut<SaveData>) {
+fn record_victory(
+    clock: Res<RunClock>,
+    sel: Res<Selection>,
+    mut endless: ResMut<Endless>,
+    mut gold: ResMut<RunGold>,
+    mut save: ResMut<SaveData>,
+) {
     let i = sel.stage;
+    endless.victory_now = false;
     if i < save.best.len() && clock.elapsed > save.best[i] {
         save.best[i] = clock.elapsed;
     }
@@ -609,6 +642,9 @@ fn record_victory(clock: Res<RunClock>, sel: Res<Selection>, mut gold: ResMut<Ru
     save.gold += gold.0;
     save.cleared = save.cleared.max(i + 1);
     save.store();
+    // Oyun sürecek: buraya kadarki altın kasada
+    endless.banked_gold = gold.0;
+    endless.banked_time = clock.elapsed;
 }
 
 fn summary(clock: &RunClock, progress: &Progress, kills: &KillCount, gold: &RunGold) -> String {
@@ -632,7 +668,9 @@ fn show_game_over(
     clock: Res<RunClock>,
     kills: Res<KillCount>,
     gold: Res<RunGold>,
+    endless: Res<Endless>,
 ) {
+    let survived = survival_for(clock.elapsed - endless.banked_time);
     spawn_overlay_with(
         &mut commands,
         GameState::GameOver,
@@ -640,7 +678,7 @@ fn show_game_over(
         vec![
             (crate::lang::t("ÖLDÜN", "YOU DIED").into(), 56.0, Color::srgb(0.9, 0.15, 0.15)),
             (summary(&clock, &progress, &kills, &gold), 22.0, Color::WHITE),
-            (if crate::lang::en() { format!("Survival bonus included: +{} gold", survival_bonus(&clock)) } else { format!("Hayatta kalma ödülü dahil: +{} altın", survival_bonus(&clock)) }, 16.0, GOLD),
+            (if crate::lang::en() { format!("Survival bonus included: +{survived} gold") } else { format!("Hayatta kalma ödülü dahil: +{survived} altın") }, 16.0, GOLD),
             (crate::lang::t("Altınını ana menüdeki Güçlendirmeler'de harcayabilirsin", "Spend your gold on Power-ups in the main menu").into(), 16.0, GREY),
             (crate::lang::t("Onay (Enter / A): tekrar dene    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): retry    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY),
         ],
@@ -668,7 +706,12 @@ fn show_victory(
     } else {
         lines.push((crate::lang::t("Tüm bölümleri bitirdin. Tebrikler!", "You cleared every stage. Congratulations!").into(), 20.0, Color::srgb(0.6, 1.0, 0.6)));
     }
-    lines.push((crate::lang::t("Onay (Enter / A): tekrar oyna    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): play again    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY));
+    lines.push((
+        crate::lang::t("Gece bitmedi: devam edersen her 5 dakikada daha güçlü bir boss gelir", "The night is not over: keep going and a stronger boss comes every 5 minutes").into(),
+        18.0,
+        Color::srgb(1.0, 0.6, 0.5),
+    ));
+    lines.push((crate::lang::t("Onay (Enter / A): DEVAM ET    R: baştan    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): CONTINUE    R: restart    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY));
     spawn_overlay_with(&mut commands, GameState::Victory, Color::srgba(0.0, 0.05, 0.1, 0.9), lines, true);
 }
 
@@ -676,9 +719,19 @@ fn end_screen_input(
     keys: Res<ButtonInput<KeyCode>>,
     inputs: Res<Inputs>,
     credits: Query<(), With<crate::menu::CreditsOpen>>,
+    state: Res<State<GameState>>,
+    sel: Res<Selection>,
+    mut music: MessageWriter<crate::sfx::PlayMusic>,
     mut next: ResMut<NextState<GameState>>,
 ) {
     if !credits.is_empty() {
+        return;
+    }
+    let victory = *state.get() == GameState::Victory;
+    // Zaferde Onay: oyuna devam (sonsuz mod)
+    if victory && inputs.just(Action::Confirm) {
+        music.write(crate::sfx::PlayMusic(Some(sel.stage().music)));
+        next.set(GameState::Playing);
         return;
     }
     // Onay / R: tekrar oyna, Geri / M: ana menü

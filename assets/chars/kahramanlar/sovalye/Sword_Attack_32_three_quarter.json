@@ -1,0 +1,110 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "sovalye",
+ "animation": "Sword_Attack",
+ "source": "UAL1_Standard.glb",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 32,
+ "voxel_size": 0.051832,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.3067,
+  0.3066,
+  0.3067,
+  0.3067,
+  0.3066,
+  0.3067
+ ],
+ "times": [
+  0.0,
+  0.3067,
+  0.6133,
+  0.92,
+  1.2267,
+  1.5333
+ ],
+ "poses": 6,
+ "loop": false,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  50,
+  50
+ ],
+ "pivot": [
+  25,
+  39
+ ],
+ "ground_speed": 0.1714,
+ "velocity_px": {
+  "right": [
+   3.31,
+   -0.0
+  ],
+  "front_right": [
+   2.34,
+   1.17
+  ],
+  "front": [
+   0.0,
+   1.65
+  ],
+  "front_left": [
+   -2.34,
+   1.17
+  ],
+  "left": [
+   -3.31,
+   0.0
+  ],
+  "back_left": [
+   -2.34,
+   -1.17
+  ],
+  "back": [
+   -0.0,
+   -1.65
+  ],
+  "back_right": [
+   2.34,
+   -1.17
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [
+   4,
+   20,
+   21,
+   22
+  ],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "218786c774b8",
+  "settings": "d80eb9083e40",
+  "clips": "73a3e6d99d44"
+ }
+}
