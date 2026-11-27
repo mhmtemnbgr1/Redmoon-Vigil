@@ -122,7 +122,7 @@ impl WeaponKind {
             // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 72px)
             Self::Aura => WStats { damage: 5.0, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
             // Orbit: speed = dönüş hızı (rad/sn), cooldown = aynı düşmana tekrar vurma süresi
-            Self::Orbit => WStats { damage: 14.0, cooldown: 0.5, amount: 2, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
+            Self::Orbit => WStats { damage: 16.0, cooldown: 0.5, amount: 3, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
             // Yıldırım: amount = düşen yıldırım sayısı, area = çarpma yarıçapı çarpanı (taban 45px)
             Self::Lightning => WStats { damage: 16.0, cooldown: 2.2, amount: 2, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 30.0 },
             // Kutsal Su: damage = 0.4 sn'de bir verilen hasar, duration = alanın ömrü, area = yarıçap (taban 55px)
@@ -370,11 +370,12 @@ fn spawn_projectile(
     dir: Vec2,
     w: &WStats,
     radius: f32,
-    look: Sprite,
+    mut look: Sprite,
     rot_offset: f32,
     owner: u8,
     weapon: WeaponKind,
 ) -> Entity {
+    look.color = look.color.with_alpha(look.color.alpha() * crate::fx::alpha());
     commands.spawn((
         Projectile {
             vel: dir * w.speed,
@@ -695,7 +696,7 @@ fn aura(
         let breathe = (clock.elapsed * 2.5).sin() * 0.03;
         // Vuruşta hafifçe parlayıp genişler; sert çizgi yok, kenarı yumuşakça söner
         let size = Vec2::splat(radius * 2.0 * (1.0 + breathe + pulse * 0.06));
-        let color = AURA_COLOR.with_alpha(0.32 + pulse * 0.3);
+        let color = AURA_COLOR.with_alpha((0.32 + pulse * 0.3) * crate::fx::alpha());
         match visual {
             Some((_, _, mut t, mut sprite)) => {
                 t.translation = ppos.extend(1.0);
@@ -755,7 +756,7 @@ fn orbit(
                 commands.spawn((
                     OrbitBlade { owner, index, hits: Vec::new() },
                     GameEntity,
-                    art.axe.sprite(32.0),
+                    Sprite { color: Color::WHITE.with_alpha(crate::fx::alpha()), ..art.axe.sprite(32.0) },
                     Transform::from_translation(ppos.extend(9.0)),
                 ));
             }
@@ -852,7 +853,7 @@ fn holy_pools(
         }
         let born = ((pool.max - pool.life) / 0.2).min(1.0);
         let dying = (pool.life / 0.5).min(1.0);
-        sprite.color = POOL_COLOR.with_alpha(0.5 * born * dying);
+        sprite.color = POOL_COLOR.with_alpha(0.5 * born * dying * crate::fx::alpha());
         pool.tick -= dt;
         if pool.tick > 0.0 {
             continue;
@@ -878,6 +879,6 @@ fn flashes(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut F
             continue;
         }
         let a = sprite.color.alpha();
-        sprite.color.set_alpha(a.min(f.life / f.max));
+        sprite.color.set_alpha(a.min(f.life / f.max * crate::fx::alpha()));
     }
 }

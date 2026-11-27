@@ -218,6 +218,7 @@ fn update_hud(
     party: Query<&Player>,
     spawner: Res<Spawner>,
     live_bosses: Query<(), With<Boss>>,
+    blessings: Res<crate::events::Blessings>,
     mut fill: Query<&mut Node, With<XpFill>>,
     mut texts: ParamSet<(
         Query<&mut Text, With<LevelText>>,
@@ -256,7 +257,8 @@ fn update_hud(
         t.0 = fmt_time(clock.elapsed);
     }
     if let Ok(mut t) = texts.p2().single_mut() {
-        t.0 = sub;
+        let status = blessings.status();
+        t.0 = if status.is_empty() { sub } else { format!("{sub}   •   {status}") };
     }
     if let Ok(mut t) = texts.p3().single_mut() {
         t.0 = gold.0.to_string();

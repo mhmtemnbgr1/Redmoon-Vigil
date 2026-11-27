@@ -176,6 +176,43 @@ fn choice_links(c: Choice, inv: &Inventory) -> Vec<(String, Color)> {
     }
 }
 
+/// Seçeneğin evrim tarifi satırları: hangi silah + pasif neye dönüşür (sende varsa altın renk)
+fn evo_lines(c: Choice, inv: &Inventory) -> Vec<(String, Color)> {
+    use crate::weapons::EVOLUTIONS;
+    let mut out = Vec::new();
+    let line = |w: WeaponKind, p: PassiveKind, name: &'static str, have: bool| {
+        let mark = if have { crate::lang::t("  (eşi sende var!)", "  (you have the pair!)") } else { "" };
+        let text = if crate::lang::en() {
+            format!("EVOLUTION: {} lv {} + {} -> {} (open a chest){mark}", w.name(), WEAPON_MAX_LEVEL, p.name(), crate::lang::tx(name))
+        } else {
+            format!("EVRİM: {} {}. seviye + {} -> {} (sandık aç){mark}", w.name(), WEAPON_MAX_LEVEL, p.name(), name)
+        };
+        (text, if have { GOLD } else { Color::srgb(0.75, 0.65, 0.4) })
+    };
+    let weapon = match c {
+        Choice::NewWeapon(k) => Some(k),
+        Choice::UpWeapon(i) => Some(inv.weapons[i].kind),
+        _ => None,
+    };
+    if let Some(k) = weapon {
+        for e in EVOLUTIONS.iter().filter(|e| e.weapon == k) {
+            out.push(line(k, e.passive, e.name, owns(inv, e.passive)));
+        }
+    }
+    let passive = match c {
+        Choice::NewPassive(k) => Some(k),
+        Choice::UpPassive(i) => Some(inv.passives[i].0),
+        _ => None,
+    };
+    if let Some(k) = passive {
+        // Yalnızca bu kahramanın alabileceği silahlar
+        for e in EVOLUTIONS.iter().filter(|e| e.passive == k && inv.pool.contains(&e.weapon)) {
+            out.push(line(e.weapon, k, e.name, inv.weapon_level(e.weapon).is_some()));
+        }
+    }
+    out
+}
+
 /// (başlık, açıklama, ikon, yeni mi)
 fn describe(c: Choice, inv: &Inventory) -> (String, String, crate::sprites::Cell, bool) {
     match c {
@@ -494,6 +531,9 @@ fn draw(
                                     }
                                 });
                             t.spawn((Text(desc), TextFont::from_font_size(15.0), TextColor(GREY)));
+                            for (line, color) in evo_lines(*choice, inv) {
+                                t.spawn((Text(line), TextFont::from_font_size(13.0), TextColor(color)));
+                            }
                             for (line, color) in choice_links(*choice, inv) {
                                 t.spawn((Text(line), TextFont::from_font_size(13.0), TextColor(color)));
                             }

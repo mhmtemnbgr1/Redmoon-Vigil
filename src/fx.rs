@@ -10,6 +10,18 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use std::f32::consts::PI;
 
+static FX_ALPHA: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(10);
+
+/// Ayarlardaki "silah efektleri görünürlüğü" (2-10)
+pub fn set_alpha(v: u8) {
+    FX_ALPHA.store(v.clamp(2, 10), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Oyuncu efektlerinin saydamlık çarpanı (0.2 - 1.0)
+pub fn alpha() -> f32 {
+    FX_ALPHA.load(std::sync::atomic::Ordering::Relaxed) as f32 / 10.0
+}
+
 /// Mermi / efekt görünümleri
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Fx {
@@ -227,7 +239,7 @@ fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &m
         }
         let k = 1.0 - b.life / b.max;
         t.scale = Vec3::splat(0.7 + k * 0.5);
-        sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0));
+        sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0) * alpha());
         let _ = b.size;
     }
 }

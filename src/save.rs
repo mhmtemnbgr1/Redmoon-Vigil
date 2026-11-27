@@ -34,6 +34,8 @@ pub struct SaveData {
     /// Kol titreşim gücü 0-10 (0 = kapalı)
     pub rumble: u8,
     pub language: crate::lang::Lang,
+    /// Oyuncu silah efektlerinin görünürlüğü 2-10 (10 = tam): kalabalıkta ekran okunsun
+    pub fx_alpha: u8,
 }
 
 impl Default for SaveData {
@@ -53,6 +55,7 @@ impl Default for SaveData {
             story_seen: false,
             rumble: 7,
             language: crate::lang::Lang::Tr,
+            fx_alpha: 10,
         }
     }
 }
@@ -75,6 +78,7 @@ impl SaveData {
                 "story_seen" => s.story_seen = v == "1",
                 "rumble" => s.rumble = v.parse::<u8>().unwrap_or(7).min(10),
                 "language" => s.language = crate::lang::Lang::from_id(v),
+                "fx_alpha" => s.fx_alpha = v.parse::<u8>().unwrap_or(10).clamp(2, 10),
                 k if k.starts_with("best_") => {
                     if let (Ok(i), Ok(t)) = (k[5..].parse::<usize>(), v.parse::<f32>()) {
                         if i < s.best.len() {
@@ -107,7 +111,7 @@ impl SaveData {
             return;
         }
         let mut text = format!(
-            "cleared={}\ngold={}\nspent={}\nmusic_volume={}\nsfx_volume={}\nfullscreen={}\ndamage_numbers={}\nstory_seen={}\nrumble={}\nlanguage={}\n",
+            "cleared={}\ngold={}\nspent={}\nmusic_volume={}\nsfx_volume={}\nfullscreen={}\ndamage_numbers={}\nstory_seen={}\nrumble={}\nlanguage={}\nfx_alpha={}\n",
             self.cleared,
             self.gold,
             self.spent,
@@ -117,7 +121,8 @@ impl SaveData {
             self.damage_numbers as u8,
             self.story_seen as u8,
             self.rumble,
-            self.language.id()
+            self.language.id(),
+            self.fx_alpha
         );
         for (i, t) in self.best.iter().enumerate() {
             text += &format!("best_{i}={t:.1}\n");
