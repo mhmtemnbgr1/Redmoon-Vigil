@@ -142,8 +142,8 @@ fn rank(save: &SaveData, p: &PowerUp) -> u8 {
     save.rank(p.id).min(p.max_rank)
 }
 
-/// Fiyat ölçeği: oranlar VS ile aynı, ama koşularımız daha kısa olduğu için fiyatlar yarı yarıya.
-const PRICE_SCALE: f32 = 0.5;
+/// Fiyat ölçeği: oranlar VS ile aynı; koşular kısa olduğu için VS'nin %60'ı (yarısı fazla ucuzdu).
+const PRICE_SCALE: f32 = 0.6;
 
 fn total_bought(save: &SaveData) -> u32 {
     POWERUPS.iter().map(|p| rank(save, p) as u32).sum()

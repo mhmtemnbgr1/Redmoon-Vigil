@@ -12,7 +12,6 @@ use crate::save::SaveData;
 use crate::sfx::{PlaySfx, Sfx};
 use crate::skills::apply_powerups;
 use crate::spatial::EnemyGrid;
-use crate::sprites::{Anim2, Art, Waddle};
 use crate::stages::Selection;
 use crate::{GameEntity, GameSet, GameState};
 use bevy::prelude::*;
@@ -116,6 +115,8 @@ pub struct Stats {
     pub charm: u32,
     /// Düşmanın zararsız doğma şansı
     pub defang: f32,
+    /// Öldürme başına yenilenen can
+    pub lifesteal: f32,
 }
 
 impl Default for Stats {
@@ -143,6 +144,7 @@ impl Default for Stats {
             preserve: 0.0,
             charm: 0,
             defang: 0.0,
+            lifesteal: 0.0,
         }
     }
 }
@@ -205,16 +207,27 @@ fn zoom_for(players: usize) -> f32 {
 
 // ---------- Sistemler ----------
 
-fn spawn_players(mut commands: Commands, server: Res<AssetServer>, sel: Res<Selection>, save: Res<SaveData>) {
+fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel: Res<Selection>, save: Res<SaveData>) {
     let n = sel.party.len();
     for (i, slot) in sel.party.iter().enumerate() {
         let hero = &HEROES[slot.hero.min(HEROES.len() - 1)];
-        let inv = Inventory::starting(hero.weapon);
+        let mut inv = Inventory::starting(hero.weapon, slot.hero.min(HEROES.len() - 1));
+        // Rahip: hale yalnızca yakına vurur, kutsal su uzaktaki kalabalığa yetişir
+        if slot.hero == crate::holy::PRIEST {
+            inv.weapons.push(crate::items::WeaponSlot {
+                kind: crate::weapons::WeaponKind::HolyWater,
+                level: 1,
+                timer: 0.8,
+                evolved: false,
+                mark: crate::items::Mark::None,
+            });
+        }
         let mut base = hero.base_stats();
         // Kalıcı güçlendirmeler (dükkândan alınanlar)
         apply_powerups(&save, &mut base);
-        let stats = inv.compute_stats(&base);
-        let art = Art::load(hero.cell, &server);
+        let stats = inv.stats_at(&base, 1);
+        let anim = crate::chars::CharAnim::new(chars.hero(slot.hero), PLAYER_SIZE, i as f32 * 0.3);
+        let (sprite, anchor) = anim.sprite();
         // Oyuncular yan yana başlasın
         let x = (i as f32 - (n as f32 - 1.0) * 0.5) * 60.0;
 
@@ -228,9 +241,9 @@ fn spawn_players(mut commands: Commands, server: Res<AssetServer>, sel: Res<Sele
                 HeroBase(base),
                 stats,
                 inv,
-                art.sprite(PLAYER_SIZE),
-                Anim2::new(&art, i as f32 * 0.3),
-                Waddle::new(i as f32 * 0.3),
+                sprite,
+                anchor,
+                anim,
                 Transform::from_xyz(x, 0.0, 10.0),
             ))
             .id();
@@ -411,7 +424,7 @@ fn contact_damage(
             commands.entity(e).insert(Downed);
             run.get(p.id).downed_at = Some(clock.elapsed);
             buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Down));
-            *vis = Visibility::Hidden;
+            let _ = &mut vis;
             downed += 1;
             if alive_before > 1 {
                 banner.write(ShowBanner(format!("P{} {}", p.id + 1, crate::lang::t("DÜŞTÜ!", "IS DOWN!")), Color::srgb(1.0, 0.4, 0.4)));

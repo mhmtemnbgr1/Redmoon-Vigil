@@ -1,0 +1,105 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "kizil_ejderha",
+ "animation": "Dragon_Attack",
+ "source": "Dragon_Attack.yaml",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 36,
+ "voxel_size": 0.03625,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.16,
+  0.16,
+  0.16,
+  0.16,
+  0.16,
+  0.16
+ ],
+ "times": [
+  0.0,
+  0.16,
+  0.32,
+  0.48,
+  0.64,
+  0.8
+ ],
+ "poses": 6,
+ "loop": false,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  76,
+  63
+ ],
+ "pivot": [
+  38,
+  46
+ ],
+ "ground_speed": 0.0324,
+ "velocity_px": {
+  "right": [
+   0.89,
+   -0.0
+  ],
+  "front_right": [
+   0.63,
+   0.32
+  ],
+  "front": [
+   0.0,
+   0.45
+  ],
+  "front_left": [
+   -0.63,
+   0.32
+  ],
+  "left": [
+   -0.89,
+   0.0
+  ],
+  "back_left": [
+   -0.63,
+   -0.32
+  ],
+  "back": [
+   -0.0,
+   -0.45
+  ],
+  "back_right": [
+   0.63,
+   -0.32
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "6bbb6d4bf935",
+  "settings": "07384a150f1a",
+  "clips": "73a3e6d99d44"
+ }
+}

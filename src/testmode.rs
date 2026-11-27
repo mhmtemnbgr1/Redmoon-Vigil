@@ -50,7 +50,9 @@ impl Plugin for TestModePlugin {
                 .or_else(in_state(GameState::StageSelect)),
         ))
         .add_systems(Update, pause_shot.run_if(in_state(GameState::Paused)))
-        .add_systems(Update, game_over_shot.run_if(in_state(GameState::GameOver)));
+        .add_systems(Update, game_over_shot.run_if(in_state(GameState::GameOver)))
+        .add_systems(Update, victory_shot.run_if(in_state(GameState::Victory)))
+        .add_systems(Update, weak_bosses.run_if(in_state(GameState::Playing)));
     }
 }
 
@@ -195,6 +197,37 @@ fn game_over_shot(
     }
 }
 
+/// Zafer ekranını fotoğraflayıp oyuna devam eder (sonsuz modu da test etmek için).
+fn victory_shot(
+    mut commands: Commands,
+    test: Res<TestMode>,
+    clock: Res<RunClock>,
+    mut frames: Local<u32>,
+    mut next: ResMut<NextState<GameState>>,
+) {
+    *frames += 1;
+    if *frames == 20 {
+        let path = format!("{}/shot_zafer_{:03}s.png", test.dir, clock.elapsed as u32);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if *frames == 40 {
+        *frames = 0;
+        info!("TEST zafer {:.0} sn, devam", clock.elapsed);
+        next.set(GameState::Playing);
+    }
+}
+
+/// VAMPIR_BOSSKILL=1: bosslar doğar doğmaz neredeyse ölü (zafer ve sonsuz modu hızlı test etmek için)
+fn weak_bosses(mut q: Query<&mut crate::enemy::Enemy, Added<crate::enemy::Boss>>, clock: Res<RunClock>) {
+    if std::env::var_os("VAMPIR_BOSSKILL").is_none() {
+        return;
+    }
+    for mut e in &mut q {
+        e.hp = 5.0;
+        info!("TEST boss geldi {:.0} sn", clock.elapsed);
+    }
+}
+
 /// Duraklatma ekranını fotoğraflayıp oyuna döner.
 fn pause_shot(
     mut commands: Commands,
@@ -227,9 +260,11 @@ fn boss_jump(
     *done = true;
     let t0 = sel.stage().boss_minute as f32 * 60.0 - 6.0;
     clock.elapsed = t0;
-    test.shots = vec![t0 + 4.0, t0 + 12.0, t0 + 20.0, t0 + 28.0, t0 + 36.0];
+    // VAMPIR_LEN verilmişse boss'tan sonra o kadar sürer (sonsuz modu görmek için)
+    let len = std::env::var("VAMPIR_LEN").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(40.0);
+    test.shots = (1..=5).map(|i| t0 + len * i as f32 / 5.5).collect();
     test.next_shot = 0;
-    test.exit_after = t0 + 40.0;
+    test.exit_after = t0 + len;
     // Duraklatma fotoğrafını atla
     test.paused_once = true;
     // Botlar 1. seviyede: boss saldırıları görülebilsin diye ölümsüz olsunlar

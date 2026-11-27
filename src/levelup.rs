@@ -12,14 +12,14 @@
 
 use crate::icons;
 use crate::input::{Action, Device, Frame, Inputs};
-use crate::items::{ALL_PASSIVES, Inventory, MAX_SLOTS, PassiveKind, WeaponSlot, links_of, owns};
+use crate::items::{ALL_PASSIVES, Inventory, MAX_PASSIVES, MAX_WEAPONS, PassiveKind, WeaponSlot, links_of, owns};
 use crate::pickups::Progress;
 use crate::player::{Downed, Health, HeroBase, PLAYER_COLORS, Player, PlayerState, Stats};
 use crate::rng::Rng;
 use crate::sfx::{PlaySfx, Sfx};
 use crate::sprites::Art;
 use crate::testmode::TestMode;
-use crate::weapons::{ALL_WEAPONS, WEAPON_MAX_LEVEL, WeaponKind};
+use crate::weapons::{WEAPON_MAX_LEVEL, WeaponKind};
 use crate::GameState;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -105,8 +105,9 @@ fn build_offer(inv: &Inventory, stats: &Stats, banned: &[Ban], rng: &mut Rng) ->
             pool.push((Choice::UpWeapon(i), 1.5));
         }
     }
-    if inv.weapons.len() < MAX_SLOTS {
-        for k in ALL_WEAPONS {
+    // Yeni silah yalnızca kahramanın kendi havuzundan
+    if inv.weapons.len() < MAX_WEAPONS {
+        for &k in inv.pool {
             if inv.weapon_level(k).is_none() {
                 pool.push((Choice::NewWeapon(k), 1.0));
             }
@@ -117,7 +118,7 @@ fn build_offer(inv: &Inventory, stats: &Stats, banned: &[Ban], rng: &mut Rng) ->
             pool.push((Choice::UpPassive(i), 1.2));
         }
     }
-    if inv.passives.len() < MAX_SLOTS {
+    if inv.passives.len() < MAX_PASSIVES {
         for k in ALL_PASSIVES {
             if !inv.passives.iter().any(|(p, _)| *p == k) {
                 pool.push((Choice::NewPassive(k), 0.8));
@@ -181,12 +182,12 @@ fn describe(c: Choice, inv: &Inventory) -> (String, String, crate::sprites::Cell
         Choice::NewWeapon(k) => (k.name().into(), k.desc().into(), icons::weapon(k), true),
         Choice::UpWeapon(i) => {
             let w = &inv.weapons[i];
-            (format!("{}  {}{}", w.kind.name(), crate::lang::t("Sv.", "Lv."), w.level + 1), w.kind.level_desc(w.level + 1), icons::weapon(w.kind), false)
+            (format!("{}  {}{}/{}", w.kind.name(), crate::lang::t("Sv.", "Lv."), w.level + 1, WEAPON_MAX_LEVEL), w.kind.level_desc(w.level + 1), icons::weapon(w.kind), false)
         }
         Choice::NewPassive(k) => (k.name().into(), k.desc().into(), icons::passive(k), true),
         Choice::UpPassive(i) => {
             let (k, lvl) = inv.passives[i];
-            (format!("{}  {}{}", k.name(), crate::lang::t("Sv.", "Lv."), lvl + 1), k.desc().into(), icons::passive(k), false)
+            (format!("{}  {}{}/{}", k.name(), crate::lang::t("Sv.", "Lv."), lvl + 1, k.max_level()), k.desc().into(), icons::passive(k), false)
         }
         Choice::Heal => (crate::lang::t("Şifalı İksir", "Healing Potion").into(), crate::lang::t("30 can yeniler", "Restores 30 HP").into(), icons::POTION, false),
     }
@@ -358,7 +359,7 @@ fn pick(
         }
 
         match choice {
-            Choice::NewWeapon(k) => inv.weapons.push(WeaponSlot { kind: k, level: 1, timer: 0.2, evolved: false }),
+            Choice::NewWeapon(k) => inv.weapons.push(WeaponSlot { kind: k, level: 1, timer: 0.2, evolved: false, mark: crate::items::Mark::None }),
             Choice::UpWeapon(i) => inv.weapons[i].level += 1,
             Choice::NewPassive(k) => inv.passives.push((k, 1)),
             Choice::UpPassive(i) => inv.passives[i].1 += 1,
@@ -366,7 +367,7 @@ fn pick(
         }
 
         // Statları yeniden hesapla; max can arttıysa farkı mevcut cana ekle
-        let new_stats = inv.compute_stats(&base.0);
+        let new_stats = inv.stats_at(&base.0, progress.get(player_id).level);
         let diff = new_stats.max_hp - hp.max;
         hp.max = new_stats.max_hp;
         if diff > 0.0 {
@@ -499,6 +500,63 @@ fn draw(
                         });
                 });
             }
+            // Solda Vampire Survivors'taki gibi stat paneli
+            let pct = |v: f32| if v.abs() < 0.001 { "-".to_string() } else { format!("{:+.0}%", v * 100.0) };
+            let rows: Vec<(&str, String)> = vec![
+                (crate::lang::t("Maks. can", "Max HP"), format!("{:.0}", stats.max_hp)),
+                (crate::lang::t("İyileşme", "Recovery"), if stats.recovery > 0.0 { format!("{:.1}", stats.recovery) } else { "-".into() }),
+                (crate::lang::t("Zırh", "Armor"), if stats.armor > 0.0 { format!("+{:.0}", stats.armor) } else { "-".into() }),
+                (crate::lang::t("Hareket hızı", "Move speed"), pct(stats.move_speed)),
+                (crate::lang::t("Güç", "Might"), pct(stats.might)),
+                (crate::lang::t("Alan", "Area"), pct(stats.area)),
+                (crate::lang::t("Bekleme", "Cooldown"), pct(-stats.cooldown)),
+                (crate::lang::t("Mermi hızı", "Proj. speed"), pct(stats.speed)),
+                (crate::lang::t("Süre", "Duration"), pct(stats.duration)),
+                (crate::lang::t("Miktar", "Amount"), if stats.amount > 0 { format!("+{}", stats.amount) } else { "-".into() }),
+                (crate::lang::t("Mıknatıs", "Magnet"), pct(stats.magnet)),
+                (crate::lang::t("Şans", "Luck"), pct(stats.luck)),
+                (crate::lang::t("Gelişim", "Growth"), pct(stats.growth)),
+                (crate::lang::t("Açgözlülük", "Greed"), pct(stats.greed)),
+                (crate::lang::t("Lanet", "Curse"), pct(stats.curse)),
+            ];
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(28.0),
+                    top: Val::Percent(14.0),
+                    width: Val::Px(250.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(3.0),
+                    padding: UiRect::all(Val::Px(12.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.08, 0.07, 0.12, 0.92)),
+                BorderColor::all(Color::srgb(0.45, 0.38, 0.2)),
+            ))
+            .with_children(|panel| {
+                panel.spawn((
+                    Text(format!(
+                        "{} {}/{}   {} {}/{}",
+                        crate::lang::t("Silah", "Weapons"),
+                        inv.weapons.len(),
+                        crate::items::MAX_WEAPONS,
+                        crate::lang::t("Pasif", "Passives"),
+                        inv.passives.len(),
+                        crate::items::MAX_PASSIVES
+                    )),
+                    TextFont::from_font_size(14.0),
+                    TextColor(GOLD),
+                ));
+                for (label, value) in rows {
+                    panel
+                        .spawn(Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::SpaceBetween, ..default() })
+                        .with_children(|r| {
+                            r.spawn((Text(label.into()), TextFont::from_font_size(14.0), TextColor(GREY)));
+                            r.spawn((Text(value), TextFont::from_font_size(14.0), TextColor(Color::WHITE)));
+                        });
+                }
+            });
             let mut help = vec![crate::lang::t("Yukarı/aşağı + Onay, 1-4 ya da fare: seç", "Up/down + Confirm, 1-4 or mouse: choose").to_string()];
             if c.rerolls > 0 {
                 help.push(format!("{} ({})", crate::lang::t("Yenile", "Reroll"), c.rerolls));

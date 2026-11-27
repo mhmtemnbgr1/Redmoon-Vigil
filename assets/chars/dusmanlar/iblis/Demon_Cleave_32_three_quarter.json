@@ -1,0 +1,111 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "iblis",
+ "animation": "Demon_Cleave",
+ "source": "Demon_Cleave.yaml",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 32,
+ "voxel_size": 0.048976,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.2133,
+  0.2134,
+  0.2133,
+  0.2133,
+  0.2134,
+  0.2133
+ ],
+ "times": [
+  0.0,
+  0.2133,
+  0.4267,
+  0.64,
+  0.8533,
+  1.0667
+ ],
+ "poses": 6,
+ "loop": false,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  44,
+  69
+ ],
+ "pivot": [
+  22,
+  58
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "right": [
+   0.0,
+   -0.0
+  ],
+  "front_right": [
+   0.0,
+   -0.0
+  ],
+  "front": [
+   0.0,
+   -0.0
+  ],
+  "front_left": [
+   0.0,
+   -0.0
+  ],
+  "left": [
+   0.0,
+   -0.0
+  ],
+  "back_left": [
+   0.0,
+   -0.0
+  ],
+  "back": [
+   0.0,
+   -0.0
+  ],
+  "back_right": [
+   0.0,
+   -0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [
+   3,
+   4,
+   16,
+   17,
+   18
+  ],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "218786c774b8",
+  "settings": "3d3de1e43d98",
+  "clips": "0fb3b116533e"
+ }
+}

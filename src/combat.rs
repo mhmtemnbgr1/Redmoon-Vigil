@@ -46,7 +46,7 @@ impl Plugin for CombatPlugin {
 /// Normal düşmanın ölünce iksir düşürme ihtimali
 const POTION_CHANCE: f32 = 0.012;
 /// Normal düşmanın ölünce altın düşürme ihtimali
-const COIN_CHANCE: f32 = 0.2;
+const COIN_CHANCE: f32 = 0.13;
 /// Altın kesesi (20 altın) düşürme ihtimali
 const GOLD_BAG_CHANCE: f32 = 0.01;
 
@@ -65,17 +65,26 @@ fn apply_damage(
     mut rng: ResMut<Rng>,
     save: Res<crate::save::SaveData>,
     mut next: ResMut<NextState<GameState>>,
-    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>)>,
+    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>)>,
     numbers: Query<(), With<DamageNumber>>,
+    (mut endless, mut music, sel, mut banner, corpses, mut killers): (
+        ResMut<crate::enemy::Endless>,
+        MessageWriter<crate::sfx::PlayMusic>,
+        Res<crate::stages::Selection>,
+        MessageWriter<crate::hud::ShowBanner>,
+        crate::chars::CorpseQuery,
+        Query<(&crate::player::Player, &crate::player::Stats, &mut crate::player::Health), Without<crate::player::Downed>>,
+    ),
 ) {
     let mut dead: HashSet<Entity> = HashSet::default();
     let mut number_count = numbers.iter().count();
+    let mut corpse_count = corpses.iter().count();
 
     for msg in reader.read() {
         if dead.contains(&msg.target) {
             continue;
         }
-        let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate)) = enemies.get_mut(msg.target) else { continue };
+        let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier)) = enemies.get_mut(msg.target) else { continue };
         // Taşan hasar sayılmaz
         let dealt = msg.amount.min(e.hp.max(0.0));
         {
@@ -114,10 +123,40 @@ fn apply_damage(
                 }
             }
         }
-        if e.hp <= 0.0 {
+        if e.hp <= 0.0 && is_brazier {
+            // Şamdan kırıldı: ödül düşer
             dead.insert(msg.target);
             commands.entity(msg.target).despawn();
+            puffs.write(SpawnPuff { pos, size: 48.0 });
+            let roll = rng.f32();
+            let kind = if roll < 0.3 {
+                Loot::Potion
+            } else if roll < 0.55 {
+                Loot::Magnet
+            } else if roll < 0.72 {
+                Loot::Bomb
+            } else {
+                Loot::Coin(12)
+            };
+            drops.write(LootMsg { pos, kind });
+            continue;
+        }
+        if e.hp <= 0.0 {
+            dead.insert(msg.target);
+            // Yerinde ölüm animasyonu kalır; ceset sınırı doluysa eskisi gibi duman çıkar
+            let corpse = anim.is_some() && corpse_count < crate::chars::MAX_CORPSES;
+            if let Some(anim) = anim {
+                crate::chars::spawn_corpse(&mut commands, anim, t, corpse_count);
+                corpse_count += 1;
+            }
+            commands.entity(msg.target).despawn();
             kills.0 += 1;
+            // Vampir Dişi: öldüren oyuncu can kazanır
+            for (pl, st, mut hp) in &mut killers {
+                if pl.id == msg.by && st.lifesteal > 0.0 {
+                    hp.cur = (hp.cur + st.lifesteal).min(hp.max);
+                }
+            }
             {
                 let ps = run.get(msg.by);
                 ps.kills += 1;
@@ -126,7 +165,9 @@ fn apply_damage(
                 }
             }
             gems.write(GemSpawnMsg { pos, value: e.xp });
-            puffs.write(SpawnPuff { pos, size: (e.radius * 4.0).max(48.0) });
+            if !corpse {
+                puffs.write(SpawnPuff { pos, size: (e.radius * 4.0).max(48.0) });
+            }
             sfx.write(PlaySfx(Sfx::Death));
             if is_platino {
                 caught.write(PlatinoCaught);
@@ -135,12 +176,22 @@ fn apply_damage(
                 // Elit ve boss büyük bir patlamayla ölür
                 bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::BlastFire, pos, size: if is_boss { 220.0 } else { 130.0 } });
             }
-            if is_boss {
-                // Boss altını zafer ödülü olarak doğrudan verilir (bkz. hud::record_victory)
+            if is_boss && !endless.cleared {
+                // İlk boss: bölüm kazanıldı. Altın zafer ödülü olarak verilir (bkz. hud::record_victory);
+                // zafer ekranından sonra oyun sürer
+                endless.cleared = true;
+                endless.victory_now = true;
                 next.set(GameState::Victory);
+            } else if is_boss {
+                // Sonsuz modda boss: sandık ve altın düşürür, bölüm müziği geri gelir
+                drops.write(LootMsg { pos, kind: Loot::Chest });
+                drops.write(LootMsg { pos: pos + Vec2::new(-40.0, 0.0), kind: Loot::Chest });
+                drops.write(LootMsg { pos: pos + Vec2::new(40.0, 0.0), kind: Loot::Coin(80) });
+                music.write(crate::sfx::PlayMusic(Some(sel.stage().music)));
+                banner.write(crate::hud::ShowBanner(crate::lang::t("BOSS YENİLDİ!", "BOSS DEFEATED!").into(), Color::srgb(1.0, 0.85, 0.3)));
             } else if is_elite {
                 drops.write(LootMsg { pos, kind: Loot::Chest });
-                drops.write(LootMsg { pos: pos + Vec2::new(30.0, 0.0), kind: Loot::Coin(60) });
+                drops.write(LootMsg { pos: pos + Vec2::new(30.0, 0.0), kind: Loot::Coin(35) });
             } else {
                 let roll = rng.f32();
                 if roll < POTION_CHANCE {

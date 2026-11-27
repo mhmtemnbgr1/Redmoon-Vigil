@@ -1,0 +1,105 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "kizil_ejderha",
+ "animation": "Dragon_Walk_Loop",
+ "source": "Dragon_Walk_Loop.yaml",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 36,
+ "voxel_size": 0.03625,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.2297,
+  0.0901,
+  0.1802,
+  0.2297,
+  0.0901,
+  0.1802
+ ],
+ "times": [
+  0.0667,
+  0.2964,
+  0.3865,
+  0.5667,
+  0.7964,
+  0.8865
+ ],
+ "poses": 6,
+ "loop": true,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  74,
+  63
+ ],
+ "pivot": [
+  37,
+  44
+ ],
+ "ground_speed": 0.4334,
+ "velocity_px": {
+  "right": [
+   11.95,
+   -0.0
+  ],
+  "front_right": [
+   8.45,
+   4.23
+  ],
+  "front": [
+   0.0,
+   5.98
+  ],
+  "front_left": [
+   -8.45,
+   4.23
+  ],
+  "left": [
+   -11.95,
+   0.0
+  ],
+  "back_left": [
+   -8.45,
+   -4.23
+  ],
+  "back": [
+   -0.0,
+   -5.98
+  ],
+  "back_right": [
+   8.45,
+   -4.23
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "6bbb6d4bf935",
+  "settings": "07384a150f1a",
+  "clips": "73a3e6d99d44"
+ }
+}

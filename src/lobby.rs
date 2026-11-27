@@ -10,7 +10,6 @@ use crate::heroes::HEROES;
 use crate::input::{Action, Device, Inputs, device_name};
 use crate::player::PLAYER_COLORS;
 use crate::save::SaveData;
-use crate::sprites::Art;
 use crate::stages::{PartySlot, Selection};
 use bevy::prelude::*;
 
@@ -119,7 +118,7 @@ fn draw(
     mut commands: Commands,
     mut lobby: ResMut<Lobby>,
     save: Res<SaveData>,
-    server: Res<AssetServer>,
+    chars: Res<crate::chars::CharArt>,
     pads: Query<(Entity, &Gamepad)>,
     old: Query<Entity, With<LobbyUi>>,
 ) {
@@ -193,14 +192,23 @@ fn draw(
                                 Some(s) => {
                                     let hero = &HEROES[s.hero];
                                     c.spawn((Text(device_name(s.device, &pads)), TextFont::from_font_size(15.0), TextColor(GREY)));
+                                    // Oyundaki 8 yönlü görselin önden bekleme karesi (oranı korunur)
+                                    let (portrait, size) = chars.hero(s.hero).portrait();
                                     c.spawn((
-                                        Art::load(hero.cell, &server).ui(),
-                                        Node { width: Val::Px(96.0), height: Val::Px(96.0), ..default() },
+                                        portrait,
+                                        Node { width: Val::Px(110.0 * size.x / size.y), height: Val::Px(110.0), ..default() },
                                     ));
                                     let arrows = if s.ready { crate::lang::tx(hero.name).to_string() } else { format!("<   {}   >", crate::lang::tx(hero.name)) };
                                     c.spawn((Text(arrows), TextFont::from_font_size(24.0), TextColor(Color::WHITE)));
                                     c.spawn((
-                                        Text(format!("{}\n{}: {}", crate::lang::tx(hero.desc), crate::lang::t("Başlangıç", "Starts with"), hero.weapon.name())),
+                                        Text(format!(
+                                            "{}\n{}: {}\n{}: {}",
+                                            crate::lang::tx(hero.desc),
+                                            crate::lang::t("Başlangıç", "Starts with"),
+                                            hero.weapon.name(),
+                                            crate::lang::t("Silahları", "Weapons"),
+                                            hero.pool.iter().map(|k| k.name()).collect::<Vec<_>>().join(", ")
+                                        )),
                                         TextFont::from_font_size(13.0),
                                         TextColor(GREY),
                                         TextLayout::justify(Justify::Center),

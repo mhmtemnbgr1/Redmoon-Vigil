@@ -3,7 +3,7 @@
 
 use crate::combat::DamageMsg;
 use crate::enemy::Enemy;
-use crate::items::{Inventory, PassiveKind, WeaponSlot};
+use crate::items::{Inventory, Mark, PassiveKind, WeaponSlot};
 use crate::player::{Downed, Player, PlayerState, Stats};
 use crate::spatial::EnemyGrid;
 use crate::sprites::{Art, Cell};
@@ -25,10 +25,29 @@ pub enum WeaponKind {
     Aura,
     /// Oyuncunun etrafında dönen kalkanlar
     Orbit,
+    /// Rastgele düşmanlara yıldırım: düştüğü yerde küçük alan hasarı
+    Lightning,
+    /// Yere kutsal su: bir süre yanan, içindekilere hasar veren alan
+    HolyWater,
+    /// Gidip geri dönen bumerang: gidişte ve dönüşte vurur
+    Boomerang,
+    /// Ateş topu: değdiği yerde patlar (alan hasarı)
+    FireWand,
+    /// Kırbaç: baktığın yana (ve seviyeyle arkana) yatay vuruş
+    Whip,
 }
 
-pub const ALL_WEAPONS: [WeaponKind; 4] =
-    [WeaponKind::MagicBolt, WeaponKind::Knife, WeaponKind::Aura, WeaponKind::Orbit];
+pub const ALL_WEAPONS: [WeaponKind; 9] = [
+    WeaponKind::FireWand,
+    WeaponKind::Whip,
+    WeaponKind::MagicBolt,
+    WeaponKind::Knife,
+    WeaponKind::Aura,
+    WeaponKind::Orbit,
+    WeaponKind::Lightning,
+    WeaponKind::HolyWater,
+    WeaponKind::Boomerang,
+];
 
 /// Seviye başına bonus türleri.
 #[derive(Clone, Copy)]
@@ -74,6 +93,11 @@ impl WeaponKind {
             Self::Knife => crate::lang::tx("Fırlatma Bıçağı"),
             Self::Aura => crate::lang::tx("Kutsal Hale"),
             Self::Orbit => crate::lang::tx("Dönen Baltalar"),
+            Self::Lightning => crate::lang::tx("Yıldırım Asası"),
+            Self::HolyWater => crate::lang::tx("Kutsal Su"),
+            Self::Boomerang => crate::lang::tx("Bumerang"),
+            Self::FireWand => crate::lang::tx("Ateş Asası"),
+            Self::Whip => crate::lang::tx("Kırbaç"),
         }
     }
 
@@ -83,17 +107,32 @@ impl WeaponKind {
             Self::Knife => crate::lang::tx("Baktığın yöne hızlı bıçaklar fırlatır"),
             Self::Aura => crate::lang::tx("Etrafındaki düşmanlara sürekli hasar verir"),
             Self::Orbit => crate::lang::tx("Etrafında dönen baltalar düşmanları biçer"),
+            Self::Lightning => crate::lang::tx("Rastgele düşmanlara yıldırım düşürür"),
+            Self::HolyWater => crate::lang::tx("Yanan kutsal su şişeleri atar"),
+            Self::Boomerang => crate::lang::tx("Gidip geri dönen bumerang fırlatır"),
+            Self::FireWand => crate::lang::tx("Değdiği yerde patlayan ateş topları atar"),
+            Self::Whip => crate::lang::tx("Yanlara geniş kırbaç darbeleri vurur"),
         }
     }
 
     fn base(self) -> WStats {
         match self {
             Self::MagicBolt => WStats { damage: 10.0, cooldown: 1.0, amount: 1, pierce: 1, speed: 450.0, duration: 2.0, area: 1.0, knockback: 120.0 },
-            Self::Knife => WStats { damage: 8.0, cooldown: 0.8, amount: 1, pierce: 1, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
-            // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 60px)
-            Self::Aura => WStats { damage: 4.5, cooldown: 1.1, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
+            Self::Knife => WStats { damage: 11.0, cooldown: 0.6, amount: 1, pierce: 2, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
+            // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 72px)
+            Self::Aura => WStats { damage: 5.0, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
             // Orbit: speed = dönüş hızı (rad/sn), cooldown = aynı düşmana tekrar vurma süresi
             Self::Orbit => WStats { damage: 14.0, cooldown: 0.5, amount: 2, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
+            // Yıldırım: amount = düşen yıldırım sayısı, area = çarpma yarıçapı çarpanı (taban 45px)
+            Self::Lightning => WStats { damage: 16.0, cooldown: 2.2, amount: 2, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 30.0 },
+            // Kutsal Su: damage = 0.4 sn'de bir verilen hasar, duration = alanın ömrü, area = yarıçap (taban 55px)
+            Self::HolyWater => WStats { damage: 4.0, cooldown: 4.2, amount: 1, pierce: 0, speed: 0.0, duration: 2.5, area: 1.0, knockback: 10.0 },
+            // Bumerang: duration = gidiş-dönüş süresi; her düşmana gidişte ve dönüşte bir kez vurur
+            Self::Boomerang => WStats { damage: 15.0, cooldown: 1.6, amount: 1, pierce: 999, speed: 380.0, duration: 1.4, area: 1.0, knockback: 80.0 },
+            // Ateş Asası: area = patlama yarıçapı çarpanı (taban 55px), patlama hasarı %60
+            Self::FireWand => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 1, speed: 300.0, duration: 2.2, area: 1.0, knockback: 60.0 },
+            // Kırbaç: area = vuruş boyu çarpanı (taban 170x48px), amount 2 = arkaya da vurur
+            Self::Whip => WStats { damage: 12.0, cooldown: 1.35, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 140.0 },
         }
     }
 
@@ -105,6 +144,11 @@ impl WeaponKind {
             Self::Knife => &[&[Amount(1)], &[Amount(1), Damage(5.0)], &[Amount(1)], &[Pierce(1)], &[Amount(1)], &[Amount(1), Damage(5.0)], &[Pierce(1)]],
             Self::Aura => &[&[Area(0.2), Damage(1.0)], &[Cooldown(0.1), Damage(0.5)], &[Area(0.15), Damage(0.5)], &[Cooldown(0.1), Damage(1.0)], &[Area(0.15), Damage(0.5)], &[Cooldown(0.1), Damage(0.5)], &[Area(0.15), Damage(1.0)]],
             Self::Orbit => &[&[Amount(1)], &[Speed(0.3)], &[Damage(10.0)], &[Amount(1)], &[Area(0.25)], &[Speed(0.3)], &[Amount(1), Damage(10.0)]],
+            Self::Lightning => &[&[Amount(1)], &[Damage(8.0)], &[Cooldown(0.3)], &[Amount(1)], &[Area(0.3)], &[Damage(10.0)], &[Amount(1)]],
+            Self::HolyWater => &[&[Amount(1)], &[Area(0.2)], &[Damage(3.0)], &[Cooldown(0.5)], &[Amount(1)], &[Area(0.2)], &[Damage(4.0)]],
+            Self::Boomerang => &[&[Damage(5.0)], &[Amount(1)], &[Speed(0.2)], &[Damage(8.0)], &[Amount(1)], &[Area(0.3)], &[Damage(10.0)]],
+            Self::FireWand => &[&[Damage(6.0)], &[Amount(1)], &[Area(0.25)], &[Cooldown(0.25)], &[Damage(8.0)], &[Amount(1)], &[Area(0.25)]],
+            Self::Whip => &[&[Amount(1)], &[Damage(5.0)], &[Area(0.15), Damage(3.0)], &[Damage(5.0)], &[Area(0.15)], &[Damage(5.0)], &[Cooldown(0.2)]],
         }
     }
 
@@ -164,7 +208,12 @@ pub struct Evolution {
     pub name: &'static str,
 }
 
-pub const EVOLUTIONS: [Evolution; 4] = [
+pub const EVOLUTIONS: [Evolution; 9] = [
+    Evolution { weapon: WeaponKind::FireWand, passive: PassiveKind::Cooldown, name: "Cehennem Asası" },
+    Evolution { weapon: WeaponKind::Whip, passive: PassiveKind::MaxHp, name: "Kanlı Kamçı" },
+    Evolution { weapon: WeaponKind::Lightning, passive: PassiveKind::Amount, name: "Gök Gürültüsü" },
+    Evolution { weapon: WeaponKind::HolyWater, passive: PassiveKind::Area, name: "Kutsal Sel" },
+    Evolution { weapon: WeaponKind::Boomerang, passive: PassiveKind::Might, name: "Kan Hilali" },
     Evolution { weapon: WeaponKind::MagicBolt, passive: PassiveKind::Growth, name: "Arkan Fırtına" },
     Evolution { weapon: WeaponKind::Knife, passive: PassiveKind::MoveSpeed, name: "Hançer Kasırgası" },
     Evolution { weapon: WeaponKind::Aura, passive: PassiveKind::Recovery, name: "Kutsal Ateş" },
@@ -173,7 +222,24 @@ pub const EVOLUTIONS: [Evolution; 4] = [
 
 impl WeaponSlot {
     pub fn stats(&self, p: &Stats) -> WStats {
-        self.kind.stats(self.level, self.evolved, p)
+        let mut s = self.kind.stats(self.level, self.evolved, p);
+        // Sandıktan gelen kutsama / lanet
+        match self.mark {
+            Mark::None => {}
+            Mark::Blessed => {
+                s.damage *= 1.3;
+                s.cooldown *= 0.9;
+            }
+            Mark::Rusty => s.damage *= 0.7,
+            Mark::Heavy => s.cooldown *= 1.35,
+            Mark::Brittle => {
+                if s.amount > 1 {
+                    s.amount -= 1;
+                }
+                s.area *= 0.8;
+            }
+        }
+        s
     }
 
     /// Ekranda gösterilecek ad (evrildiyse evrim adı)
@@ -214,12 +280,49 @@ pub struct Projectile {
     pub weapon: WeaponKind,
 }
 
-/// Bir oyuncunun hale görseli: dolgu daire (+ çocuğu altın çember)
+/// Bir oyuncunun hale görseli: kenarı yumuşakça parlayan saydam ışık (bkz. glow.rs)
 #[derive(Component)]
 struct AuraVisual {
     owner: Entity,
-    fill: Handle<ColorMaterial>,
-    ring: Handle<ColorMaterial>,
+}
+
+const AURA_COLOR: Color = Color::srgb(1.0, 0.86, 0.45);
+
+/// Kısa süre parlayıp sönen görsel (yıldırım)
+#[derive(Component)]
+struct Flash {
+    life: f32,
+    max: f32,
+}
+
+/// Yerde yanan kutsal su
+#[derive(Component)]
+struct HolyPool {
+    owner: u8,
+    damage: f32,
+    radius: f32,
+    knock: f32,
+    tick: f32,
+    life: f32,
+    max: f32,
+}
+
+const POOL_COLOR: Color = Color::srgb(0.55, 0.82, 1.0);
+const POOL_TICK: f32 = 0.4;
+
+/// Değince patlayan mermi (yarıçap)
+#[derive(Component)]
+struct Explosive(f32);
+
+/// Gidip dönen bumerang
+#[derive(Component)]
+struct Boomerang {
+    owner: Entity,
+    dir: Vec2,
+    speed: f32,
+    t: f32,
+    total: f32,
+    returning: bool,
 }
 
 #[derive(Component)]
@@ -238,10 +341,11 @@ impl Plugin for WeaponsPlugin {
                 commands.insert_resource(WeaponArt {
                     dagger: Art::load(Cell::still("Items/ShortWep", 0, 0), &server),
                     axe: Art::load(Cell::still("Items/MedWep", 0, 1), &server),
+                    boomerang: Art::load(Cell::still("Items/Wand", 7, 2), &server),
                 });
             })
-            .add_systems(Update, move_projectiles.in_set(GameSet::Movement))
-            .add_systems(Update, (fire_weapons, aura, orbit).in_set(GameSet::Weapons))
+            .add_systems(Update, (boomerangs, move_projectiles).chain().in_set(GameSet::Movement))
+            .add_systems(Update, (fire_weapons, aura, orbit, holy_pools, flashes).in_set(GameSet::Weapons))
             .add_systems(Update, projectile_hits.in_set(GameSet::Collision));
     }
 }
@@ -254,6 +358,8 @@ struct WeaponArt {
     dagger: Art,
     /// Balta (dönen silah)
     axe: Art,
+    /// Bumerang
+    boomerang: Art,
 }
 
 /// `look` mermi görseli; `rot_offset` görsel sağa bakmıyorsa düzeltme açısı.
@@ -291,16 +397,22 @@ fn spawn_projectile(
 }
 
 /// Mermi atan silahların zamanlayıcıları.
+#[allow(clippy::too_many_arguments)]
 fn fire_weapons(
     mut commands: Commands,
     time: Res<Time>,
     art: Res<WeaponArt>,
-    mut players: Query<(&Player, &Transform, &Stats, &PlayerState, &mut Inventory), Without<Downed>>,
+    mut players: Query<(Entity, &Player, &Transform, &Stats, &PlayerState, &mut Inventory), Without<Downed>>,
     enemies: Query<&Transform, (With<Enemy>, Without<Player>)>,
     fx: Res<crate::fx::FxArt>,
+    grid: Res<EnemyGrid>,
+    glow: Res<crate::glow::Glow>,
+    mut rng: ResMut<crate::rng::Rng>,
+    mut dmg: MessageWriter<DamageMsg>,
+    mut bursts: MessageWriter<crate::fx::BurstMsg>,
 ) {
     let dt = time.delta_secs();
-    for (who, p, stats, state, mut inv) in &mut players {
+    for (player_entity, who, p, stats, state, mut inv) in &mut players {
     let pid = who.id;
     let ppos = p.translation.truncate();
 
@@ -323,7 +435,7 @@ fn fire_weapons(
     };
 
     for slot in inv.weapons.iter_mut() {
-        if !matches!(slot.kind, WeaponKind::MagicBolt | WeaponKind::Knife) {
+        if matches!(slot.kind, WeaponKind::Aura | WeaponKind::Orbit) {
             continue;
         }
         slot.timer -= dt;
@@ -344,7 +456,7 @@ fn fire_weapons(
                 for i in 0..w.amount as usize {
                     let target = targets[i % targets.len()];
                     let dir = (target - ppos).normalize_or(Vec2::X);
-                    let (bolt, anim, rot, _) = fx.sprite(crate::fx::Fx::MagicBolt, 1.0);
+                    let ((bolt, _), anim, rot, _) = fx.sprite(crate::fx::Fx::MagicBolt, 1.0);
                     let id = spawn_projectile(&mut commands, ppos, dir, &w, 10.0, bolt, rot, pid, WeaponKind::MagicBolt);
                     commands.entity(id).insert(anim);
                 }
@@ -361,6 +473,125 @@ fn fire_weapons(
                     let off = side * (i as f32 - (n - 1.0) * 0.5) * 10.0 - dir * (i as f32 * 6.0);
                     // Hançerin ucu sol üste (135°) bakıyor; uçuş yönüne çevirmek için -135°
                     spawn_projectile(&mut commands, ppos + off, dir, &w, 12.0, art.dagger.sprite(48.0), -3.0 * FRAC_PI_4, pid, WeaponKind::Knife);
+                }
+            }
+            WeaponKind::Lightning => {
+                let list = nearest(12);
+                if list.is_empty() {
+                    slot.timer = 0.2;
+                    continue;
+                }
+                let radius = 45.0 * w.area;
+                for _ in 0..w.amount {
+                    let target = list[rng.index(list.len())];
+                    let mut hits = Vec::new();
+                    grid.query(target, radius, |o| {
+                        if o.pos.distance_squared(target) < (radius + o.radius).powi(2) {
+                            hits.push((o.entity, o.pos));
+                        }
+                    });
+                    for (e, epos) in hits {
+                        let knock = (epos - target).normalize_or_zero() * w.knockback;
+                        dmg.write(DamageMsg { target: e, amount: w.damage, knock, by: pid, weapon: WeaponKind::Lightning });
+                    }
+                    bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: target, size: 56.0 * w.area });
+                    // Gökten inen ışın ve yerde parlama (yumuşak, saydam)
+                    commands.spawn((
+                        Flash { life: 0.18, max: 0.18 },
+                        GameEntity,
+                        Sprite {
+                            image: glow.soft.clone(),
+                            color: Color::srgba(0.8, 0.9, 1.0, 0.95),
+                            custom_size: Some(Vec2::new(26.0, 560.0)),
+                            ..default()
+                        },
+                        Transform::from_translation((target + Vec2::Y * 270.0).extend(9.6)),
+                    ));
+                    commands.spawn((
+                        Flash { life: 0.28, max: 0.28 },
+                        GameEntity,
+                        Sprite {
+                            image: glow.soft.clone(),
+                            color: Color::srgba(0.7, 0.85, 1.0, 0.75),
+                            custom_size: Some(Vec2::splat(radius * 2.6)),
+                            ..default()
+                        },
+                        Transform::from_translation(target.extend(9.4)),
+                    ));
+                }
+            }
+            WeaponKind::HolyWater => {
+                let list = nearest(8);
+                let r = 55.0 * w.area;
+                for _ in 0..w.amount {
+                    let spot = if list.is_empty() {
+                        ppos + rng.unit_vec() * rng.range(60.0, 160.0)
+                    } else {
+                        list[rng.index(list.len())] + rng.unit_vec() * 20.0
+                    };
+                    commands.spawn((
+                        HolyPool { owner: pid, damage: w.damage, radius: r, knock: w.knockback, tick: 0.0, life: w.duration, max: w.duration },
+                        GameEntity,
+                        Sprite { image: glow.halo.clone(), color: POOL_COLOR.with_alpha(0.0), custom_size: Some(Vec2::splat(r * 2.0)), ..default() },
+                        Transform::from_translation(spot.extend(0.8)),
+                    ));
+                    bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: spot, size: 40.0 });
+                }
+            }
+            WeaponKind::Boomerang => {
+                let aim = nearest(1).first().map(|t| (*t - ppos).normalize_or(state.facing)).unwrap_or(state.facing);
+                let n = w.amount as f32;
+                for i in 0..w.amount {
+                    let dir = Vec2::from_angle(aim.to_angle() + (i as f32 - (n - 1.0) * 0.5) * 0.5);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 14.0, art.boomerang.sprite(40.0), 0.0, pid, WeaponKind::Boomerang);
+                    commands.entity(id).insert((
+                        Boomerang { owner: player_entity, dir, speed: w.speed, t: 0.0, total: w.duration, returning: false },
+                        crate::fx::Spin(14.0),
+                    ));
+                }
+            }
+            WeaponKind::FireWand => {
+                let list = nearest(10);
+                if list.is_empty() {
+                    slot.timer = 0.2;
+                    continue;
+                }
+                for _ in 0..w.amount {
+                    let target = list[rng.index(list.len())];
+                    let dir = (target - ppos).normalize_or(Vec2::X);
+                    let ((ball, anchor), anim, rot, _) = fx.sprite(crate::fx::Fx::Fireball, 1.4);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 11.0, ball, rot, pid, WeaponKind::FireWand);
+                    commands.entity(id).insert((anim, anchor, Explosive(55.0 * w.area)));
+                }
+            }
+            WeaponKind::Whip => {
+                let side = if state.facing.x >= 0.0 { 1.0 } else { -1.0 };
+                let half = Vec2::new(85.0, 24.0) * w.area;
+                for i in 0..w.amount {
+                    // Önce baktığın yana, sonra arkana; üçüncüsü biraz yukarıda
+                    let s = if i % 2 == 0 { side } else { -side };
+                    let center = ppos + Vec2::new(s * (half.x - 10.0), 6.0 + (i / 2) as f32 * 22.0);
+                    let mut hits = Vec::new();
+                    grid.query(center, half.x + 20.0, |o| {
+                        let d = (o.pos - center).abs();
+                        if d.x < half.x + o.radius && d.y < half.y + o.radius {
+                            hits.push(o.entity);
+                        }
+                    });
+                    for e in hits {
+                        dmg.write(DamageMsg { target: e, amount: w.damage, knock: Vec2::new(s, 0.0) * w.knockback, by: pid, weapon: WeaponKind::Whip });
+                    }
+                    commands.spawn((
+                        Flash { life: 0.16, max: 0.16 },
+                        GameEntity,
+                        Sprite {
+                            image: glow.soft.clone(),
+                            color: Color::srgba(1.0, 0.9, 0.85, 0.85),
+                            custom_size: Some(Vec2::new(half.x * 2.3, half.y * 1.5)),
+                            ..default()
+                        },
+                        Transform::from_translation(center.extend(9.3)),
+                    ));
                 }
             }
             _ => {}
@@ -389,9 +620,9 @@ fn projectile_hits(
     grid: Res<EnemyGrid>,
     mut dmg: MessageWriter<DamageMsg>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
-    mut q: Query<(Entity, &Transform, &mut Projectile)>,
+    mut q: Query<(Entity, &Transform, &mut Projectile, Option<&Explosive>)>,
 ) {
-    for (e, t, mut p) in &mut q {
+    for (e, t, mut p, explosive) in &mut q {
         if p.pierce <= 0 {
             continue;
         }
@@ -411,6 +642,21 @@ fn projectile_hits(
             let knock = (tpos - pos).normalize_or(p.vel.normalize_or_zero()) * p.knockback;
             dmg.write(DamageMsg { target, amount: p.damage, knock, by: p.owner, weapon: p.weapon });
             bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: tpos, size: 26.0 });
+            // Ateş topu: çevresine de vurur
+            if let Some(Explosive(r)) = explosive {
+                let r = *r;
+                let mut around = Vec::new();
+                grid.query(tpos, r, |o| {
+                    if o.entity != target && o.pos.distance_squared(tpos) < (r + o.radius).powi(2) {
+                        around.push((o.entity, o.pos));
+                    }
+                });
+                for (other, opos) in around {
+                    let k = (opos - tpos).normalize_or_zero() * p.knockback;
+                    dmg.write(DamageMsg { target: other, amount: p.damage * 0.6, knock: k, by: p.owner, weapon: p.weapon });
+                }
+                bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::BlastFire, pos: tpos, size: r * 2.0 });
+            }
         }
         if p.pierce <= 0 {
             commands.entity(e).despawn();
@@ -423,62 +669,46 @@ fn aura(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<EnemyGrid>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    glow: Res<crate::glow::Glow>,
     mut dmg: MessageWriter<DamageMsg>,
     clock: Res<crate::RunClock>,
     mut players: Query<(Entity, &Player, &Transform, &Stats, &Inventory, &mut PlayerState, Has<Downed>)>,
-    mut visuals: Query<(Entity, &AuraVisual, &mut Transform), Without<Player>>,
+    mut visuals: Query<(Entity, &AuraVisual, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
     for (owner, who, p, stats, inv, mut state, down) in &mut players {
         let slot = inv.weapons.iter().find(|w| w.kind == WeaponKind::Aura);
-        let visual = visuals.iter_mut().find(|(_, v, _)| v.owner == owner);
+        let visual = visuals.iter_mut().find(|(_, v, ..)| v.owner == owner);
         let (Some(slot), false) = (slot, down) else {
             // Silah yoksa ya da oyuncu düştüyse görseli kaldır
-            if let Some((e, _, _)) = visual {
+            if let Some((e, ..)) = visual {
                 commands.entity(e).despawn();
             }
             continue;
         };
         let ppos = p.translation.truncate();
         let w = slot.stats(stats);
-        let radius = 60.0 * w.area;
+        let radius = 72.0 * w.area;
 
         // Animasyon: vuruşta parlayıp genişler, aralarda yavaşça "nefes alır"
         state.aura_pulse = (state.aura_pulse - time.delta_secs() * 3.0).max(0.0);
         let pulse = state.aura_pulse;
         let breathe = (clock.elapsed * 2.5).sin() * 0.03;
+        // Vuruşta hafifçe parlayıp genişler; sert çizgi yok, kenarı yumuşakça söner
+        let size = Vec2::splat(radius * 2.0 * (1.0 + breathe + pulse * 0.06));
+        let color = AURA_COLOR.with_alpha(0.32 + pulse * 0.3);
         match visual {
-            Some((_, v, mut t)) => {
+            Some((_, _, mut t, mut sprite)) => {
                 t.translation = ppos.extend(1.0);
-                t.scale = Vec3::splat(radius * (1.0 + breathe + pulse * 0.12));
-                t.rotate_z(time.delta_secs() * 0.6);
-                if let Some(mut m) = materials.get_mut(&v.fill) {
-                    m.color = Color::srgba(1.0, 0.9, 0.5, 0.08 + pulse * 0.22);
-                }
-                if let Some(mut m) = materials.get_mut(&v.ring) {
-                    m.color = Color::srgba(1.0, 0.85, 0.35, 0.35 + pulse * 0.5);
-                }
+                sprite.custom_size = Some(size);
+                sprite.color = color;
             }
             None => {
-                let fill = materials.add(Color::srgba(1.0, 0.9, 0.5, 0.08));
-                let ring = materials.add(Color::srgba(1.0, 0.85, 0.35, 0.35));
-                commands
-                    .spawn((
-                        AuraVisual { owner, fill: fill.clone(), ring: ring.clone() },
-                        GameEntity,
-                        Mesh2d(meshes.add(Circle::new(1.0))),
-                        MeshMaterial2d(fill),
-                        Transform::from_translation(ppos.extend(1.0)).with_scale(Vec3::splat(radius)),
-                    ))
-                    .with_children(|c| {
-                        // İnce altın çember (biraz kesik görünsün diye çokgen)
-                        c.spawn((
-                            Mesh2d(meshes.add(Annulus::new(0.93, 1.0).mesh().resolution(12))),
-                            MeshMaterial2d(ring),
-                            Transform::from_xyz(0.0, 0.0, 0.1),
-                        ));
-                    });
+                commands.spawn((
+                    AuraVisual { owner },
+                    GameEntity,
+                    Sprite { image: glow.halo.clone(), color, custom_size: Some(size), ..default() },
+                    Transform::from_translation(ppos.extend(1.0)),
+                ));
             }
         }
 
@@ -568,5 +798,86 @@ fn orbit(
                 dmg.write(DamageMsg { target, amount: w.damage, knock, by: who.id, weapon: WeaponKind::Orbit });
             }
         }
+    }
+}
+
+/// Bumerang: önce yavaşlayarak uzaklaşır, sonra sahibine geri döner (dönüşte yeniden vurabilir).
+fn boomerangs(
+    mut commands: Commands,
+    time: Res<Time>,
+    owners: Query<&Transform, With<Player>>,
+    mut q: Query<(Entity, &mut Boomerang, &mut Projectile, &Transform), Without<Player>>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut b, mut p, t) in &mut q {
+        b.t += dt;
+        p.life = 5.0;
+        let half = b.total * 0.5;
+        if b.t < half {
+            p.vel = b.dir * b.speed * (1.0 - b.t / half).max(0.15);
+            continue;
+        }
+        if !b.returning {
+            b.returning = true;
+            p.hits.clear();
+        }
+        let Ok(ot) = owners.get(b.owner) else {
+            commands.entity(e).despawn();
+            continue;
+        };
+        let to = ot.translation.truncate() - t.translation.truncate();
+        if to.length() < 24.0 || b.t > b.total * 3.0 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let k = ((b.t - half) / half).min(1.0);
+        p.vel = to.normalize_or_zero() * b.speed * (0.3 + k * 0.9);
+    }
+}
+
+/// Kutsal su alanları: belirir, 0.4 sn'de bir içindekilere vurur, sonra söner.
+fn holy_pools(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<EnemyGrid>,
+    mut dmg: MessageWriter<DamageMsg>,
+    mut q: Query<(Entity, &mut HolyPool, &Transform, &mut Sprite)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut pool, t, mut sprite) in &mut q {
+        pool.life -= dt;
+        if pool.life <= 0.0 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let born = ((pool.max - pool.life) / 0.2).min(1.0);
+        let dying = (pool.life / 0.5).min(1.0);
+        sprite.color = POOL_COLOR.with_alpha(0.5 * born * dying);
+        pool.tick -= dt;
+        if pool.tick > 0.0 {
+            continue;
+        }
+        pool.tick = POOL_TICK;
+        let pos = t.translation.truncate();
+        let r = pool.radius;
+        grid.query(pos, r, |o| {
+            if o.pos.distance_squared(pos) < (r + o.radius).powi(2) {
+                let knock = (o.pos - pos).normalize_or_zero() * pool.knock;
+                dmg.write(DamageMsg { target: o.entity, amount: pool.damage, knock, by: pool.owner, weapon: WeaponKind::HolyWater });
+            }
+        });
+    }
+}
+
+/// Yıldırım ışınları: hızla söner.
+fn flashes(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Flash, &mut Sprite)>) {
+    for (e, mut f, mut sprite) in &mut q {
+        f.life -= time.delta_secs();
+        if f.life <= 0.0 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        let a = sprite.color.alpha();
+        sprite.color.set_alpha(a.min(f.life / f.max));
     }
 }

@@ -237,6 +237,9 @@ fn use_abilities(
                 if kind == EnemyKind::VampireLord {
                     // Belirdiği yerde kan halkası
                     nova(&mut commands, &fx, spot, 10, rng.f32() * TAU, 150.0, e.damage * 0.4, Fx::Blood);
+                } else if kind == EnemyKind::DemonLord {
+                    // Belirdiği yerde karanlık halka
+                    nova(&mut commands, &fx, spot, 12, rng.f32() * TAU, 160.0, e.damage * 0.4, Fx::Shadow);
                 }
                 continue;
             }
@@ -272,6 +275,9 @@ fn use_abilities(
         }
 
         // ----- Yeni hareket -----
+        if !matches!(kind, EnemyKind::Bat | EnemyKind::Zombie) {
+            commands.entity(entity).insert(crate::chars::PlayAttack(dir));
+        }
         use EnemyKind::*;
         match kind {
             Bat => {
@@ -462,6 +468,82 @@ fn use_abilities(
                 ab.step += 1;
                 ab.timer = 3.4 * haste;
             }
+            OrcWarlord => {
+                match ab.step % 3 {
+                    0 => {
+                        // Savaş çığlığı: ogre ve kurt çağırır
+                        for i in 0..4 {
+                            if alive >= crate::enemy::MAX_ENEMIES {
+                                break;
+                            }
+                            let k = if i % 2 == 0 { Brute } else { Wolf };
+                            let p = pos + Vec2::from_angle(i as f32 / 4.0 * TAU) * 90.0;
+                            spawn_enemy(&mut commands, &art, &mut rng, k, p, EnemyAi::Chase, ab.scale, 0.0);
+                            alive += 1;
+                        }
+                    }
+                    1 => {
+                        // Hücum: durur, sonra hedefin ötesine kadar dalar
+                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 0.6 });
+                        ab.phase = Phase::Windup { t: 0.6, target: target + dir * 140.0 };
+                    }
+                    _ => {
+                        // Yer sarsıntısı: önce yakın, sonra geniş halka
+                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.0 });
+                        hazards.write(HazardMsg { pos, radius: 170.0, damage: e.damage, fuse: 1.0, linger: 0.2, slow: 0.0, color: DANGER });
+                        hazards.write(HazardMsg { pos, radius: 290.0, damage: e.damage * 0.5, fuse: 1.7, linger: 0.2, slow: 1.0, color: DANGER });
+                    }
+                }
+                ab.step += 1;
+                ab.timer = 3.2 * haste;
+            }
+            BoneKing => {
+                match ab.step % 3 {
+                    0 => nova(&mut commands, &fx, pos, 16, rng.f32() * TAU, 170.0, e.damage * 0.35, Fx::Bone),
+                    1 => {
+                        // Kemik muhafızlar
+                        for i in 0..6 {
+                            if alive >= crate::enemy::MAX_ENEMIES {
+                                break;
+                            }
+                            let p = pos + Vec2::from_angle(i as f32 / 6.0 * TAU) * 100.0;
+                            spawn_enemy(&mut commands, &art, &mut rng, Skeleton, p, EnemyAi::Chase, ab.scale, 0.0);
+                            alive += 1;
+                        }
+                    }
+                    _ => {
+                        // Her oyuncuya kemik yelpazesi
+                        for p in &party {
+                            let to = (*p - pos).normalize_or(dir);
+                            fan(&mut commands, &fx, pos, to, 5, 0.7, 210.0, e.damage * 0.4, Fx::Bone);
+                        }
+                    }
+                }
+                ab.step += 1;
+                ab.timer = 3.0 * haste;
+            }
+            DemonLord => {
+                match ab.step % 3 {
+                    0 => {
+                        // Cehennem halkası: ateş ve karanlık iç içe
+                        nova(&mut commands, &fx, pos, 14, rng.f32() * TAU, 170.0, e.damage * 0.35, Fx::Fireball);
+                        nova(&mut commands, &fx, pos, 8, rng.f32() * TAU, 120.0, e.damage * 0.35, Fx::Shadow);
+                    }
+                    1 => {
+                        // Oyuncuların altında yanan cehennem ateşi
+                        for p in &party {
+                            hazards.write(HazardMsg { pos: *p, radius: 100.0, damage: e.damage * 0.35, fuse: 1.2, linger: 2.5, slow: 0.0, color: FIRE });
+                        }
+                    }
+                    _ => {
+                        // Kaybolup bir oyuncunun yanında belirir
+                        let who = party[rng.index(party.len())];
+                        ab.phase = Phase::Fading { t: 0.6, target: who };
+                    }
+                }
+                ab.step += 1;
+                ab.timer = 3.0 * haste;
+            }
         }
     }
 }
@@ -483,6 +565,7 @@ fn release(
         EnemyKind::Wolf => (380.0, 0.4),
         EnemyKind::Werewolf => (460.0, 0.45),
         EnemyKind::Dragon => (520.0, 0.6),
+        EnemyKind::OrcWarlord => (500.0, 0.55),
         _ => (300.0, 0.3),
     };
     commands.entity(entity).insert(MoveOverride { vel: dir * speed, t: time });

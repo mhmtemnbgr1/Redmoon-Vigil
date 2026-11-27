@@ -1,0 +1,105 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "orumcek",
+ "animation": "Spider_Attack",
+ "source": "Spider_Attack.yaml",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 20,
+ "voxel_size": 0.0195,
+ "fps": 15.0,
+ "frames": 6,
+ "durations": [
+  0.1333,
+  0.1334,
+  0.1333,
+  0.1333,
+  0.1334,
+  0.1333
+ ],
+ "times": [
+  0.0,
+  0.1333,
+  0.2667,
+  0.4,
+  0.5333,
+  0.6667
+ ],
+ "poses": 6,
+ "loop": false,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  38,
+  38
+ ],
+ "pivot": [
+  19,
+  28
+ ],
+ "ground_speed": 0.0502,
+ "velocity_px": {
+  "right": [
+   2.58,
+   -0.0
+  ],
+  "front_right": [
+   1.82,
+   0.91
+  ],
+  "front": [
+   0.0,
+   1.29
+  ],
+  "front_left": [
+   -1.82,
+   0.91
+  ],
+  "left": [
+   -2.58,
+   0.0
+  ],
+  "back_left": [
+   -1.82,
+   -0.91
+  ],
+  "back": [
+   -0.0,
+   -1.29
+  ],
+  "back_right": [
+   1.82,
+   -0.91
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "lines": "ic",
+  "unlined": [],
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "art_style": "jrpg",
+ "proportions": {
+  "head": 1.6,
+  "legs": 0.72
+ },
+ "generator": {
+  "code": "2f7295d7fd87",
+  "settings": "07384a150f1a",
+  "clips": "73a3e6d99d44"
+ }
+}

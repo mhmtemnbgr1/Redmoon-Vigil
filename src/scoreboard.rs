@@ -24,7 +24,7 @@ pub struct PStats {
     pub taken: f32,
     pub xp: u32,
     pub gold: u32,
-    pub by_weapon: [f32; 4],
+    pub by_weapon: [f32; crate::weapons::ALL_WEAPONS.len()],
     /// Düştüğü an (saniye); hiç düşmediyse None
     pub downed_at: Option<f32>,
 }

@@ -3,10 +3,11 @@
 //! Hepsi DawnLike'ın `Objects/Effect0/1.png` (iki karelik animasyon) ve `Items/Ammo.png`
 //! sayfalarından gelir; oyunun geri kalanıyla aynı çizim tarzındadır.
 
-use crate::sprites::{Anim2, Art, Cell};
+use crate::sprites::{Anim2, Art, Cell, Clip};
 use crate::{GameEntity, GameState};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 use std::f32::consts::PI;
 
 /// Mermi / efekt görünümleri
@@ -91,15 +92,51 @@ const ALL_FX: [Fx; 15] = [
     Fx::BlastDark,
 ];
 
+/// Pixlender paketindeki efekt sayfası (varsa DawnLike hücresinin yerine kullanılır)
+fn sheet_of(fx: Fx) -> Option<&'static str> {
+    match fx {
+        Fx::Arrow => Some("efektler/ok_14_three_quarter_3b"),
+        Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
+        Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
+        Fx::BlastFire => Some("efektler/ates_patlama_24_three_quarter_3b"),
+        _ => None,
+    }
+}
+
+/// Bir efektin görseli
+enum FxLook {
+    Cell(Art),
+    Sheet(Clip),
+}
+
+impl FxLook {
+    /// `size` ekrandaki boyut: sayfalar keskin kalsın diye tam sayı katına yuvarlanır
+    fn make(&self, size: f32) -> ((Sprite, Anchor), Anim2) {
+        match self {
+            FxLook::Cell(art) => ((art.sprite(size), Anchor::CENTER), Anim2::new(art, 0.0)),
+            FxLook::Sheet(clip) => {
+                let biggest = clip.info.frame[0].max(clip.info.frame[1]) as f32;
+                // Çok büyütülünce pikseller kaba durur: en fazla 4 kat
+                let scale = (size / biggest).round().clamp(1.0, 4.0);
+                // Satır 0 sağa bakar; mermi yönüne göre döndürülür
+                (clip.sprite(scale, 0), Anim2::sheet(clip, 0))
+            }
+        }
+    }
+}
+
 #[derive(Resource)]
-pub struct FxArt(HashMap<Fx, Art>);
+pub struct FxArt(HashMap<Fx, FxLook>);
 
 impl FxArt {
     /// Mermi gibi kullanılacak görsel: (sprite, animasyon, dönüş düzeltmesi, dönme hızı)
-    pub fn sprite(&self, fx: Fx, scale: f32) -> (Sprite, Anim2, f32, f32) {
-        let art = &self.0[&fx];
+    pub fn sprite(&self, fx: Fx, scale: f32) -> ((Sprite, Anchor), Anim2, f32, f32) {
         let (_, size, rot, spin) = fx.look();
-        (art.sprite(size * scale), Anim2::new(art, 0.0), rot, spin)
+        let look = &self.0[&fx];
+        let (sprite, anim) = look.make(size * scale);
+        // Yeni sayfalarda görsel zaten sağa bakar ve dönmez
+        let (rot, spin) = if matches!(look, FxLook::Sheet(_)) { (0.0, 0.0) } else { (rot, spin) };
+        (sprite, anim, rot, spin)
     }
 }
 
@@ -137,10 +174,13 @@ impl Plugin for FxPlugin {
     }
 }
 
-fn load(mut commands: Commands, server: Res<AssetServer>) {
+fn load(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>) {
     let map = ALL_FX
         .iter()
         .map(|fx| {
+            if let Some(key) = sheet_of(*fx) {
+                return (*fx, FxLook::Sheet(Clip::load(crate::sheets::sheet(key), &server, &mut layouts)));
+            }
             let (cell, ..) = fx.look();
             let mut art = Art::load(cell, &server);
             if fx.big() {
@@ -149,7 +189,7 @@ fn load(mut commands: Commands, server: Res<AssetServer>) {
                 let y = cell.row as f32 * 16.0;
                 art.rect = Rect::new(x, y, x + 48.0, y + 48.0);
             }
-            (*fx, art)
+            (*fx, FxLook::Cell(art))
         })
         .collect();
     commands.insert_resource(FxArt(map));
@@ -162,7 +202,7 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
             continue;
         }
         count += 1;
-        let a = &art.0[&msg.fx];
+        let (sprite, anim) = art.0[&msg.fx].make(msg.size);
         let life = match msg.fx {
             Fx::Holy => 0.6,
             f if f.big() => 0.45,
@@ -171,8 +211,8 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
         commands.spawn((
             Burst { life, max: life, size: msg.size },
             GameEntity,
-            a.sprite(msg.size),
-            Anim2::new(a, 0.0),
+            sprite,
+            anim,
             Transform::from_translation(msg.pos.extend(if msg.fx.big() { 9.5 } else { 9.0 })),
         ));
     }
