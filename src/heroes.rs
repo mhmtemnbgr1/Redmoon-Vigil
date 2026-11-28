@@ -81,7 +81,7 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Rahip",
-        desc: "Kutsal hale ve kutsal suyla başlar. Şifa Alanı: çevresindeki alanda duran herkes iyileşir. Her seviyede +%1 alan",
+        desc: "Kutsal hale ve kutsal suyla başlar. Şifa Alanı: çevresindeki alanda duran herkes iyileşir. Her seviyede +%0.5 alan",
         cell: Cell::anim("Characters/Player", 1, 4),
         weapon: WeaponKind::Aura,
         pool: &[WeaponKind::Aura, WeaponKind::HolyWater, WeaponKind::Lightning, WeaponKind::MagicBolt, WeaponKind::Orbit],
@@ -108,7 +108,7 @@ pub fn innate(hero: usize, level: u32, s: &mut Stats) {
             s.max_hp += l * 2.0;
             s.armor += (level / 8) as f32;
         }
-        // Rahip: her seviyede +%1 alan, en fazla %30
-        _ => s.area += (l * 0.01).min(0.3),
+        // Rahip: her seviyede +%0.5 alan, en fazla %15
+        _ => s.area += (l * 0.005).min(0.15),
     }
 }

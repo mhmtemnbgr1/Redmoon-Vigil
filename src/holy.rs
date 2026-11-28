@@ -29,7 +29,7 @@ struct FieldVisual {
     owner: Entity,
 }
 
-const RADIUS: f32 = 150.0;
+const RADIUS: f32 = 120.0;
 /// İyileştirme bu aralıklarla uygulanır (sn)
 const TICK: f32 = 0.5;
 const COLOR: Color = Color::srgb(0.55, 1.0, 0.6);
@@ -67,7 +67,8 @@ fn heal_field(
     let dt = time.delta_secs();
     for (owner, p, t, stats, mut field, down) in &mut priests {
         let pos = t.translation.truncate();
-        let radius = RADIUS * (1.0 + stats.area);
+        // Alan statı şifa alanını en fazla %40 büyütür
+        let radius = RADIUS * (1.0 + stats.area).min(1.4);
 
         // Görsel: kenarı yumuşakça parlayan saydam yeşil ışık, yavaşça nefes alır
         let wave = (clock.elapsed * 1.8).sin();

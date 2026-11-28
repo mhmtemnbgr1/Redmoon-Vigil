@@ -29,7 +29,7 @@ struct BrazierTimer(f32);
 /// Aynı anda en fazla
 const MAX: usize = 5;
 /// Bu kadar saniyede bir yenisi (sınır dolmadıysa)
-const EVERY: f32 = 9.0;
+const EVERY: f32 = 14.0;
 /// Oyunculardan bu kadar uzaklaşan şamdan kaldırılır
 const FAR: f32 = 1500.0;
 
@@ -37,11 +37,11 @@ pub struct BrazierPlugin;
 
 impl Plugin for BrazierPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(BrazierTimer(4.0))
+        app.insert_resource(BrazierTimer(60.0))
             .add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
                 commands.insert_resource(BrazierArt(Art::load(Cell::still("Objects/Decor0", 3, 8), &server)));
             })
-            .add_systems(OnEnter(GameState::Starting), |mut t: ResMut<BrazierTimer>| t.0 = 4.0)
+            .add_systems(OnEnter(GameState::Starting), |mut t: ResMut<BrazierTimer>| t.0 = 60.0)
             .add_systems(Update, (spawn, flicker).in_set(GameSet::Pickup));
     }
 }

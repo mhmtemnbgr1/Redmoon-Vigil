@@ -78,8 +78,9 @@ impl Plugin for SfxPlugin {
             .init_resource::<CurrentMusic>()
             .add_systems(Startup, load)
             .add_systems(Update, (play_sfx, play_music))
+            // Menülerde hikâyenin karanlık temalı müziği çalar (sessiz kalmasın)
             .add_systems(OnEnter(GameState::MainMenu), |mut m: MessageWriter<PlayMusic>| {
-                m.write(PlayMusic(None));
+                m.write(PlayMusic(Some(crate::story::STORY_MUSIC)));
             })
             .add_systems(OnEnter(GameState::GameOver), |mut m: MessageWriter<PlayMusic>, mut s: MessageWriter<PlaySfx>| {
                 m.write(PlayMusic(None));

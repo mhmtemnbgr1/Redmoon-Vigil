@@ -119,8 +119,8 @@ impl WeaponKind {
         match self {
             Self::MagicBolt => WStats { damage: 10.0, cooldown: 1.0, amount: 1, pierce: 1, speed: 450.0, duration: 2.0, area: 1.0, knockback: 120.0 },
             Self::Knife => WStats { damage: 11.0, cooldown: 0.6, amount: 1, pierce: 2, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
-            // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 72px)
-            Self::Aura => WStats { damage: 5.0, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
+            // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 60px, en fazla 1.5 kat)
+            Self::Aura => WStats { damage: 4.5, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
             // Orbit: speed = dönüş hızı (rad/sn), cooldown = aynı düşmana tekrar vurma süresi
             Self::Orbit => WStats { damage: 16.0, cooldown: 0.5, amount: 3, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
             // Yıldırım: amount = düşen yıldırım sayısı, area = çarpma yarıçapı çarpanı (taban 45px)
@@ -295,8 +295,21 @@ struct Flash {
     max: f32,
 }
 
-/// Yerde yanan kutsal su
+/// Havada uçan kutsal su şişesi
 #[derive(Component)]
+struct Flask {
+    from: Vec2,
+    to: Vec2,
+    t: f32,
+    pool: HolyPool,
+}
+
+/// Şişenin uçuş süresi ve tepe yüksekliği
+const FLASK_TIME: f32 = 0.5;
+const FLASK_HEIGHT: f32 = 110.0;
+
+/// Yerde yanan kutsal su
+#[derive(Component, Clone, Copy)]
 struct HolyPool {
     owner: u8,
     damage: f32,
@@ -342,10 +355,11 @@ impl Plugin for WeaponsPlugin {
                     dagger: Art::load(Cell::still("Items/ShortWep", 0, 0), &server),
                     axe: Art::load(Cell::still("Items/MedWep", 0, 1), &server),
                     boomerang: Art::load(Cell::still("Items/Wand", 7, 2), &server),
+                    flask: Art::load(Cell::still("Items/Potion", 5, 2), &server),
                 });
             })
             .add_systems(Update, (boomerangs, move_projectiles).chain().in_set(GameSet::Movement))
-            .add_systems(Update, (fire_weapons, aura, orbit, holy_pools, flashes).in_set(GameSet::Weapons))
+            .add_systems(Update, (fire_weapons, aura, orbit, flasks, holy_pools, flashes).in_set(GameSet::Weapons))
             .add_systems(Update, projectile_hits.in_set(GameSet::Collision));
     }
 }
@@ -360,6 +374,8 @@ struct WeaponArt {
     axe: Art,
     /// Bumerang
     boomerang: Art,
+    /// Kutsal su şişesi
+    flask: Art,
 }
 
 /// `look` mermi görseli; `rot_offset` görsel sağa bakmıyorsa düzeltme açısı.
@@ -530,13 +546,18 @@ fn fire_weapons(
                     } else {
                         list[rng.index(list.len())] + rng.unit_vec() * 20.0
                     };
+                    // Şişe havaya atılır, kavis çizip düştüğü yerde alan açılır (bkz. flasks)
                     commands.spawn((
-                        HolyPool { owner: pid, damage: w.damage, radius: r, knock: w.knockback, tick: 0.0, life: w.duration, max: w.duration },
+                        Flask {
+                            from: ppos,
+                            to: spot,
+                            t: 0.0,
+                            pool: HolyPool { owner: pid, damage: w.damage, radius: r, knock: w.knockback, tick: 0.0, life: w.duration, max: w.duration },
+                        },
                         GameEntity,
-                        Sprite { image: glow.halo.clone(), color: POOL_COLOR.with_alpha(0.0), custom_size: Some(Vec2::splat(r * 2.0)), ..default() },
-                        Transform::from_translation(spot.extend(0.8)),
+                        Sprite { color: Color::WHITE.with_alpha(crate::fx::alpha().max(0.6)), ..art.flask.sprite(30.0) },
+                        Transform::from_translation(ppos.extend(9.6)),
                     ));
-                    bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: spot, size: 40.0 });
                 }
             }
             WeaponKind::Boomerang => {
@@ -582,16 +603,19 @@ fn fire_weapons(
                     for e in hits {
                         dmg.write(DamageMsg { target: e, amount: w.damage, knock: Vec2::new(s, 0.0) * w.knockback, by: pid, weapon: WeaponKind::Whip });
                     }
+                    // Hilal biçimli kesik izi, vuruş yönüne doğru
                     commands.spawn((
-                        Flash { life: 0.16, max: 0.16 },
+                        Flash { life: 0.2, max: 0.2 },
                         GameEntity,
                         Sprite {
-                            image: glow.soft.clone(),
-                            color: Color::srgba(1.0, 0.9, 0.85, 0.85),
-                            custom_size: Some(Vec2::new(half.x * 2.3, half.y * 1.5)),
+                            image: glow.slash.clone(),
+                            color: Color::srgba(1.0, 0.95, 0.88, 0.95),
+                            custom_size: Some(Vec2::new(half.x * 2.3, half.y * 2.6)),
+                            flip_x: s < 0.0,
                             ..default()
                         },
-                        Transform::from_translation(center.extend(9.3)),
+                        Transform::from_translation(center.extend(9.3))
+                            .with_rotation(Quat::from_rotation_z(if s < 0.0 { 0.25 } else { -0.25 })),
                     ));
                 }
             }
@@ -688,7 +712,8 @@ fn aura(
         };
         let ppos = p.translation.truncate();
         let w = slot.stats(stats);
-        let radius = 72.0 * w.area;
+        // Alan statı haleyi en fazla %50 büyütür (ekranı kaplamasın)
+        let radius = 60.0 * w.area.min(1.5);
 
         // Animasyon: vuruşta parlayıp genişler, aralarda yavaşça "nefes alır"
         state.aura_pulse = (state.aura_pulse - time.delta_secs() * 3.0).max(0.0);
@@ -880,5 +905,39 @@ fn flashes(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut F
         }
         let a = sprite.color.alpha();
         sprite.color.set_alpha(a.min(f.life / f.max * crate::fx::alpha()));
+    }
+}
+
+/// Kutsal su şişeleri: kavis çizerek uçar, dönerek düşer; düştüğü yerde sıçrar ve alan açılır.
+fn flasks(
+    mut commands: Commands,
+    time: Res<Time>,
+    glow: Res<crate::glow::Glow>,
+    mut bursts: MessageWriter<crate::fx::BurstMsg>,
+    mut puffs: MessageWriter<crate::vfx::SpawnPuff>,
+    mut q: Query<(Entity, &mut Flask, &mut Transform)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut f, mut t) in &mut q {
+        f.t += dt;
+        let k = (f.t / FLASK_TIME).min(1.0);
+        let ground = f.from.lerp(f.to, k);
+        let lift = (k * std::f32::consts::PI).sin() * FLASK_HEIGHT;
+        t.translation.x = ground.x;
+        t.translation.y = ground.y + lift;
+        t.rotate_z(-9.0 * dt);
+        if k < 1.0 {
+            continue;
+        }
+        commands.entity(e).despawn();
+        let pool = f.pool;
+        bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: f.to, size: 48.0 });
+        puffs.write(crate::vfx::SpawnPuff { pos: f.to, size: pool.radius * 1.2 });
+        commands.spawn((
+            pool,
+            GameEntity,
+            Sprite { image: glow.halo.clone(), color: POOL_COLOR.with_alpha(0.0), custom_size: Some(Vec2::splat(pool.radius * 2.0)), ..default() },
+            Transform::from_translation(f.to.extend(0.8)),
+        ));
     }
 }
