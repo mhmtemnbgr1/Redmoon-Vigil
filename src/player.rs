@@ -428,7 +428,12 @@ fn contact_damage(
             let _ = &mut vis;
             downed += 1;
             if alive_before > 1 {
-                banner.write(ShowBanner(format!("P{} {}", p.id + 1, crate::lang::t("DÜŞTÜ!", "IS DOWN!")), Color::srgb(1.0, 0.4, 0.4)));
+                // Ortak oyunda arkadaşı hayatta kalırsa 30 sn sonra geri döner (bkz. respawn.rs)
+                commands.entity(e).insert(crate::respawn::Respawn(crate::respawn::RESPAWN_TIME));
+                banner.write(ShowBanner(
+                    format!("P{} {}", p.id + 1, crate::lang::t("DÜŞTÜ! 30 sn dayan, geri dönecek", "IS DOWN! Hold on 30s, they will return")),
+                    Color::srgb(1.0, 0.4, 0.4),
+                ));
             }
         }
     }

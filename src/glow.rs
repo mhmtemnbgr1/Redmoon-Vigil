@@ -14,6 +14,8 @@ pub struct Glow {
     pub soft: Handle<Image>,
     /// İçi çok hafif, kenarında yumuşak parlak bir halka olan alan
     pub halo: Handle<Image>,
+    /// Hilal biçimli kesik izi (kırbaç)
+    pub slash: Handle<Image>,
 }
 
 pub struct GlowPlugin;
@@ -63,5 +65,33 @@ fn make(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         let fade = ((1.0 - r) / 0.08).clamp(0.0, 1.0);
         (fill + edge) * fade
     }));
-    commands.insert_resource(Glow { soft, halo });
+    commands.insert_resource(Glow { soft, halo, slash: images.add(slash()) });
+}
+
+/// Hilal biçimli kesik: iki dairenin arasında kalan, uçlara doğru incelen parlak bant
+fn slash() -> Image {
+    const W: u32 = 160;
+    const H: u32 = 64;
+    let mut data = Vec::with_capacity((W * H * 4) as usize);
+    for y in 0..H {
+        for x in 0..W {
+            let u = x as f32 / (W - 1) as f32 * 2.0 - 1.0;
+            let v = 1.0 - y as f32 / (H - 1) as f32;
+            let outer = 1.25 - ((u * u) + (v + 0.45).powi(2)).sqrt();
+            let inner = ((u * u) + (v + 0.75).powi(2)).sqrt() - 1.2;
+            let band = (outer / 0.08).clamp(0.0, 1.0) * (inner / 0.1).clamp(0.0, 1.0);
+            let taper = (1.0 - u.abs()).clamp(0.0, 1.0).sqrt();
+            let a = (band * taper).clamp(0.0, 1.0);
+            data.extend_from_slice(&[255, 255, 255, (a * 255.0) as u8]);
+        }
+    }
+    let mut img = Image::new(
+        Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::linear();
+    img
 }

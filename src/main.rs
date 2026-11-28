@@ -28,6 +28,7 @@ mod menu;
 mod pickups;
 mod player;
 mod rng;
+mod respawn;
 mod rumble;
 mod save;
 mod scoreboard;
@@ -160,7 +161,7 @@ fn main() {
             secret::SecretPlugin,
             sprites::SpritesPlugin,
         ))
-        .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin))
+        .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin, respawn::RespawnPlugin))
         .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, vfx::VfxPlugin, testmode::TestModePlugin))
         .add_systems(Startup, (setup_camera, install_font, load_bindings))
         .add_systems(Update, set_window_icon)

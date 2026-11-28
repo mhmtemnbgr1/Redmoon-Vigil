@@ -82,7 +82,7 @@ pub fn tx(s: &'static str) -> &'static str {
         "Ağır zırhlı. Dönen baltalarla başlar. +2 zırh, +30 can, -%10 hız. Her seviyede +2 can, her 8 seviyede +1 zırh" => "Heavily armored. Starts with Spinning Axes. +2 armor, +30 HP, -10% speed. +2 HP per level, +1 armor every 8 levels",
         "Rahip" => "Priest",
         "Kutsal haleyle düşmanları yakar. +0.5 can/sn yenilenme" => "Burns foes with a holy aura. +0.5 HP/s regen",
-        "Kutsal hale ve kutsal suyla başlar. Şifa Alanı: çevresindeki alanda duran herkes iyileşir. Her seviyede +%1 alan" => "Starts with Holy Aura and Holy Water. Healing Field: everyone standing around them heals. +1% area per level",
+        "Kutsal hale ve kutsal suyla başlar. Şifa Alanı: çevresindeki alanda duran herkes iyileşir. Her seviyede +%0.5 alan" => "Starts with Holy Aura and Holy Water. Healing Field: everyone standing around them heals. +0.5% area per level",
         // Pasif eşyalar
         "Güç Yüzüğü" => "Ring of Might",
         "Büyüteç Kristali" => "Lens Crystal",

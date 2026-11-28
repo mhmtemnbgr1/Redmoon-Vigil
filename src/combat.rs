@@ -132,11 +132,12 @@ fn apply_damage(
             commands.entity(msg.target).despawn();
             puffs.write(SpawnPuff { pos, size: 48.0 });
             let roll = rng.f32();
-            let kind = if roll < 0.3 {
+            // Mıknatıs ve bomba bütün taşları bir anda verir (peş peşe seviye): seyrek olsunlar
+            let kind = if roll < 0.35 {
                 Loot::Potion
-            } else if roll < 0.55 {
+            } else if roll < 0.45 {
                 Loot::Magnet
-            } else if roll < 0.72 {
+            } else if roll < 0.52 {
                 Loot::Bomb
             } else {
                 Loot::Coin(12)

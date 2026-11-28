@@ -125,7 +125,11 @@ pub fn xp_for_level(level: u32) -> u32 {
         20..=39 => 5 + 18 * 10 + (level - 19) * 13,
         _ => 5 + 18 * 10 + 20 * 13 + (level - 39) * 16,
     };
-    (base as f32 * 1.25).round() as u32
+    // Seviyeler yavaş gelsin: oyun sık bölünmesin, karakter başta hızla güçlenmesin ve
+    // altınla alınan kalıcı güçlendirmeler anlamını korusun. 1. seviyede ×2.5, 15. seviyeye
+    // doğru ×1.5'e iner (hedef: 5. seviye ~2.5 dk, 10. seviye ~5-6 dk)
+    let early = ((15.0 - level as f32) / 14.0).clamp(0.0, 1.0);
+    (base as f32 * (1.5 + 1.0 * early)).round() as u32
 }
 
 /// Taşın değerine göre (görsel sırası, ekrandaki boyut)
@@ -173,23 +177,39 @@ fn spawn_gems(
     mut commands: Commands,
     art: Res<GemArt>,
     mut reader: MessageReader<GemSpawnMsg>,
-    mut gems: Query<(&mut XpGem, &mut Sprite)>,
+    mut gems: Query<(Entity, &mut XpGem, &Transform)>,
 ) {
     let mut count = gems.iter().count();
+    // Bu karede kaldırılanlar (komutlar kare sonunda uygulanır; ikinci kez seçilmesinler)
+    let mut removed: Vec<Entity> = Vec::new();
     for msg in reader.read() {
-        if count >= MAX_GEMS {
-            // Birleştir: rastgele değil, ilk bulunan taşa ekle (genelde en eski)
-            if let Some((mut g, mut s)) = gems.iter_mut().next() {
-                g.value += msg.value;
-                let (tier, size) = gem_tier(g.value);
-                *s = art.0[tier].sprite(size);
-            }
+        let mut value = msg.value;
+        if value == 0 {
             continue;
         }
+        if count >= MAX_GEMS {
+            // Sınır doldu: en UZAKTAKİ taşı kaldırıp değerini yeni taşa kat. Böylece tecrübe hep
+            // savaşın olduğu yerde kalır (eskiden haritadaki ilk taşa ekleniyordu; o taş uzakta
+            // kalınca yeni taş hiç düşmüyor gibi görünüyordu)
+            let far = gems
+                .iter()
+                .filter(|(e, ..)| !removed.contains(e))
+                .max_by(|a, b| a.2.translation.truncate().distance_squared(msg.pos).total_cmp(&b.2.translation.truncate().distance_squared(msg.pos)))
+                .map(|(e, g, _)| (e, g.value));
+            if let Some((e, v)) = far {
+                if let Ok((_, mut g, _)) = gems.get_mut(e) {
+                    g.value = 0;
+                }
+                commands.entity(e).despawn();
+                removed.push(e);
+                value += v;
+                count -= 1;
+            }
+        }
         count += 1;
-        let (tier, size) = gem_tier(msg.value);
+        let (tier, size) = gem_tier(value);
         commands.spawn((
-            XpGem { value: msg.value },
+            XpGem { value },
             GameEntity,
             art.0[tier].sprite(size),
             Transform::from_translation(msg.pos.extend(3.0)),
@@ -362,6 +382,7 @@ fn check_level_up(
     mut progress: ResMut<Progress>,
     player: Query<(&Player, &Health), Without<Downed>>,
     endless: Res<Endless>,
+    clock: Res<crate::RunClock>,
     mut next: ResMut<NextState<GameState>>,
 ) {
     // Boss bu karede öldüyse zafer ekranı öncelikli
@@ -376,6 +397,7 @@ fn check_level_up(
             lv.level += 1;
             lv.next = xp_for_level(lv.level);
             lv.pending += 1;
+            info!("SEVIYE P{} {} {:.0}", p.id + 1, lv.level, clock.elapsed);
         }
         if lv.pending > 0 && hp.cur > 0.0 {
             any = true;
