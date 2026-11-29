@@ -190,7 +190,7 @@ pub const STAGES: [StageDef; 3] = [
         decor_tint: Color::srgb(0.9, 0.85, 0.85),
         scatter: &[decor(0, 12), decor(1, 12), decor(2, 12), decor(3, 12), decor(0, 13), decor(2, 13), decor(4, 13)],
         scatter_count: 140,
-        props: &[("samdan", 2), ("samdan_kisa", 2), ("moloz", 1)],
+        props: &[("samdan", 2), ("samdan_kisa", 1), ("fici", 3), ("fici_kucuk", 2), ("kup", 2), ("moloz", 1)],
         small_props: &[("kemikler_zindan", 2), ("moloz", 1)],
         ground_style: GroundStyle {
             kind: GroundKind::Stone,

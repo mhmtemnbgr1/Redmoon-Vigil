@@ -1,0 +1,151 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "prop",
+ "prop": "sandik_acik",
+ "animation": "sandik_acik",
+ "source": "dekor",
+ "footprint": 8.0,
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 15,
+ "voxel_size": 0.066667,
+ "fps": 8.0,
+ "frames": 1,
+ "durations": [
+  0.125
+ ],
+ "times": [
+  0.0
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  20,
+  15
+ ],
+ "pivot": [
+  10,
+  12
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ]
+  ],
+  "2": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ]
+  ],
+  "3": [
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ],
+  "4": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    78,
+    74,
+    78
+   ]
+  ]
+ },
+ "materials": {
+  "1": "wood",
+  "2": "band",
+  "3": "lock",
+  "4": "inside"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "f849c99061f2",
+  "settings": "4aab3e010a98"
+ }
+}
