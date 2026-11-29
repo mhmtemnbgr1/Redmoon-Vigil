@@ -27,6 +27,7 @@ mod lobby;
 mod menu;
 mod pickups;
 mod player;
+mod props;
 mod rng;
 mod respawn;
 mod rumble;

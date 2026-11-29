@@ -1,0 +1,128 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "prop",
+ "prop": "mese",
+ "animation": "mese",
+ "source": "dekor",
+ "footprint": 6.0,
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 60,
+ "voxel_size": 0.016667,
+ "fps": 8.0,
+ "frames": 1,
+ "durations": [
+  0.125
+ ],
+ "times": [
+  0.0
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  58,
+  60
+ ],
+ "pivot": [
+  28,
+  56
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 4,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ]
+  ],
+  "2": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    48,
+    52,
+    109
+   ],
+   [
+    52,
+    101,
+    36
+   ],
+   [
+    109,
+    170,
+    44
+   ]
+  ],
+  "3": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    52,
+    101,
+    36
+   ],
+   [
+    109,
+    170,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ]
+  ]
+ },
+ "materials": {
+  "1": "trunk",
+  "2": "canopy",
+  "3": "highlight"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "ab8a0f52b15a",
+  "settings": "478c2fe86793"
+ }
+}

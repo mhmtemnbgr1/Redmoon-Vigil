@@ -1,0 +1,104 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "prop",
+ "prop": "uzun_ot",
+ "animation": "uzun_ot",
+ "source": "dekor",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 10,
+ "voxel_size": 0.1,
+ "fps": 8.0,
+ "frames": 1,
+ "durations": [
+  0.125
+ ],
+ "times": [
+  0.0
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  12,
+  10
+ ],
+ "pivot": [
+  6,
+  9
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    48,
+    52,
+    109
+   ],
+   [
+    52,
+    101,
+    36
+   ],
+   [
+    109,
+    170,
+    44
+   ]
+  ],
+  "2": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    52,
+    101,
+    36
+   ],
+   [
+    109,
+    170,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ]
+  ]
+ },
+ "materials": {
+  "1": "blade",
+  "2": "blade_light"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "ab8a0f52b15a",
+  "settings": "853674eab42b"
+ }
+}
