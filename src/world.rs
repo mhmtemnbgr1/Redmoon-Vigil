@@ -7,15 +7,20 @@
 //! - Büyük dekor (ağaç, çalı, mezar taşı, tabut): kümeler hâlinde (koru, mezar sırası), altında gölge.
 //!   Kümelerin arasında açık alanlar kalır.
 //! - Küçük dekor (ot öbeği, kemik, moloz): seyrek, çoğu kümelerin kenarında.
+//!
+//! Bölümün `props` listesi doluysa dekor Pixlender sayfalarıdır (`props.rs`): kahramanla aynı
+//! ölçekte, pivotu taban ortasında; boşsa DawnLike hücreleri.
 
 use crate::ground::{self, SCALE, SIZE};
 use crate::rng::Rng;
-use crate::sprites::Art;
+use crate::props::{self, PROP_SCALE, PropInfo};
+use crate::sprites::{Art, Cell};
 use crate::stages::Selection;
 use crate::{GameEntity, GameSet, GameState};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::sprite::SpriteImageMode;
+use bevy::ecs::system::EntityCommands;
+use bevy::sprite::{Anchor, SpriteImageMode};
 
 /// Büyük dekor ekranda 48 px (16 × 3), ağaçlar 64 px (16 × 4); küçük dekor 32 px
 const PROP: f32 = 48.0;
@@ -48,6 +53,7 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Starting), spawn_world)
             .add_systems(PostUpdate, (follow_ground, wrap_decor))
+            .add_systems(Update, (animate_props, fade_canopies.run_if(in_state(GameState::Playing))))
             .add_systems(
                 Update,
                 collide.after(GameSet::Movement).before(GameSet::Spatial).run_if(in_state(GameState::Playing)),
@@ -72,6 +78,7 @@ fn spawn_world(
     mut images: ResMut<Assets<Image>>,
     mut rng: ResMut<Rng>,
     mut clear: ResMut<ClearColor>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
     let stage = sel.stage();
     clear.0 = stage.ground_tint;
@@ -92,8 +99,11 @@ fn spawn_world(
     let shadow = images.add(ground::shadow());
 
     // ----- Büyük dekor: kümeler -----
-    let props: Vec<(Art, bool)> =
-        stage.decor.iter().map(|c| (Art::load(*c, &server), c.sheet.starts_with("Objects/Tree"))).collect();
+    let props: Vec<Piece> = if stage.props.is_empty() {
+        stage.decor.iter().map(|c| Piece::tile(*c, &server, c.sheet.starts_with("Objects/Tree"), true)).collect()
+    } else {
+        weighted(stage.props).map(|n| Piece::prop(n, &server, &mut layouts)).collect()
+    };
     let mut centers: Vec<Vec2> = Vec::new();
     let mut placed = 0;
     while placed < stage.decor_count && !props.is_empty() {
@@ -107,39 +117,42 @@ fn spawn_world(
         let main = rng.index(props.len());
         let n = 3 + rng.index(6);
         let spread = 40.0 + n as f32 * 16.0;
-        let mut here: Vec<Vec2> = Vec::new();
+        let mut here: Vec<(Vec2, f32)> = Vec::new();
         for _ in 0..n {
             let pos = center + rng.unit_vec() * rng.range(0.0, spread);
-            // Üst üste binmesin; oyuncunun başladığı yere de dekor koyma
-            if pos.length() < 150.0 || here.iter().any(|p| p.distance_squared(pos) < 34.0 * 34.0) {
+            let pick = if rng.f32() < 0.75 { main } else { rng.index(props.len()) };
+            let piece = &props[pick];
+            // Üst üste binmesin (geniş dekor daha çok yer ister); oyuncunun başladığı yere de dekor koyma
+            let gap = piece.gap();
+            if pos.length() < 150.0 || here.iter().any(|(p, g)| p.distance(pos) < gap.max(*g)) {
                 continue;
             }
-            here.push(pos);
-            let pick = if rng.f32() < 0.75 { main } else { rng.index(props.len()) };
-            let (art, tree) = &props[pick];
-            let size = if *tree { TREE } else { PROP };
-            commands
-                .spawn((
-                    Decor { z: -5.0 },
-                    // Ağacın gövdesi, mezar taşının dibi: küçük bir daire
-                    Obstacle { r: size * if *tree { 0.2 } else { 0.28 }, dy: -size * if *tree { 0.3 } else { 0.18 } },
-                    GameEntity,
-                    Sprite { color: stage.decor_tint, flip_x: rng.f32() < 0.5, ..art.sprite(size) },
-                    Transform::from_translation(pos.extend(depth(-5.0, pos))),
-                ))
-                .with_children(|c| {
-                    // Zemine oturtan gölge
-                    c.spawn((
-                        Sprite { image: shadow.clone(), custom_size: Some(Vec2::new(size * 0.8, size * 0.27)), ..default() },
-                        Transform::from_xyz(0.0, -size * 0.42, -0.6),
-                    ));
-                });
+            here.push((pos, gap));
+            let flip = rng.f32() < 0.5;
+            let mut e = commands.spawn((
+                Decor { z: -5.0 },
+                GameEntity,
+                Transform::from_translation(pos.extend(depth(-5.0, pos))),
+            ));
+            piece.insert(&mut e, stage.decor_tint, flip);
+            let (w, dy) = piece.shadow();
+            e.with_children(|c| {
+                // Zemine oturtan gölge
+                c.spawn((
+                    Sprite { image: shadow.clone(), custom_size: Some(Vec2::new(w, w * 0.34)), ..default() },
+                    Transform::from_xyz(0.0, dy, -0.6),
+                ));
+            });
             placed += 1;
         }
     }
 
     // ----- Küçük dekor: seyrek, çoğu kümelerin kenarında -----
-    let scatter: Vec<Art> = stage.scatter.iter().map(|c| Art::load(*c, &server)).collect();
+    let scatter: Vec<Piece> = if stage.small_props.is_empty() {
+        stage.scatter.iter().map(|c| Piece::tile(*c, &server, false, false)).collect()
+    } else {
+        weighted(stage.small_props).map(|n| Piece::prop(n, &server, &mut layouts)).collect()
+    };
     for _ in 0..stage.scatter_count {
         if scatter.is_empty() {
             break;
@@ -152,12 +165,160 @@ fn spawn_world(
         if pos.length() < 100.0 {
             continue;
         }
-        commands.spawn((
-            Decor { z: -6.0 },
-            GameEntity,
-            Sprite { color: stage.decor_tint, flip_x: rng.f32() < 0.5, ..scatter[rng.index(scatter.len())].sprite(SMALL) },
-            Transform::from_translation(pos.extend(-6.0)),
-        ));
+        let flip = rng.f32() < 0.5;
+        let mut e = commands.spawn((Decor { z: -6.0 }, GameEntity, Transform::from_translation(pos.extend(-6.0))));
+        scatter[rng.index(scatter.len())].insert(&mut e, stage.decor_tint, flip);
+    }
+}
+
+/// (ad, ağırlık) listesini ağırlık kadar tekrarlanan adlara açar
+fn weighted(list: &'static [(&'static str, u32)]) -> impl Iterator<Item = &'static str> {
+    list.iter().flat_map(|(n, w)| std::iter::repeat_n(*n, *w as usize))
+}
+
+/// Yerleştirilecek bir dekor türü: DawnLike hücresi ya da Pixlender sayfası
+enum Piece {
+    /// DawnLike 16 px hücresi; `size` ekrandaki kare boyu, `obstacle` içinden geçilmez mi
+    Tile { art: Art, size: f32, tree: bool, obstacle: bool },
+    /// Pixlender dekoru: kahramanla aynı ölçekte, pivotu taban ortası
+    Prop { image: Handle<Image>, layout: Option<Handle<TextureAtlasLayout>>, info: &'static PropInfo },
+}
+
+impl Piece {
+    fn tile(cell: Cell, server: &AssetServer, tree: bool, big: bool) -> Self {
+        let size = if tree { TREE } else if big { PROP } else { SMALL };
+        Self::Tile { art: Art::load(cell, server), size, tree, obstacle: big }
+    }
+
+    fn prop(name: &str, server: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> Self {
+        let info = props::prop(name);
+        let layout = (info.frames > 1).then(|| {
+            layouts.add(TextureAtlasLayout::from_grid(UVec2::from(info.frame), info.frames, 1, None, None))
+        });
+        Self::Prop { image: server.load(format!("dekor/{}.png", info.key)), layout, info }
+    }
+
+    /// Kümede komşusuna en az bu kadar uzak dursun (ekran pikseli)
+    fn gap(&self) -> f32 {
+        match self {
+            Self::Tile { .. } => 34.0,
+            Self::Prop { info, .. } => (info.frame[0] as f32 * PROP_SCALE * 0.7).max(18.0),
+        }
+    }
+
+    /// Gölgenin genişliği ve dekor noktasına göre y'si
+    fn shadow(&self) -> (f32, f32) {
+        match self {
+            Self::Tile { size, .. } => (size * 0.8, -size * 0.42),
+            Self::Prop { info, .. } => {
+                // Zemine oturtsun: gövdenin iki yanından ve önünden taşsın (ağaçta tacın altı)
+                let w = info.frame[0] as f32 * PROP_SCALE * 0.7;
+                (w.max(18.0), -w * 0.06)
+            }
+        }
+    }
+
+    fn insert(&self, e: &mut EntityCommands, tint: Color, flip: bool) {
+        match self {
+            Self::Tile { art, size, tree, obstacle } => {
+                e.insert(Sprite { color: tint, flip_x: flip, ..art.sprite(*size) });
+                if *obstacle {
+                    // Ağacın gövdesi, mezar taşının dibi: küçük bir daire
+                    let (r, dy) = if *tree { (0.2, -0.3) } else { (0.28, -0.18) };
+                    e.insert(Obstacle { r: size * r, dy: size * dy });
+                }
+            }
+            Self::Prop { image, layout, info } => {
+                let (fw, fh) = (info.frame[0] as f32, info.frame[1] as f32);
+                // Aynalanınca pivot da aynalanır
+                let px = if flip { fw - info.pivot[0] } else { info.pivot[0] };
+                e.insert((
+                    Sprite {
+                        image: image.clone(),
+                        texture_atlas: layout.as_ref().map(|l| TextureAtlas { layout: l.clone(), index: 0 }),
+                        custom_size: Some(Vec2::new(fw, fh) * PROP_SCALE),
+                        color: tint,
+                        flip_x: flip,
+                        ..default()
+                    },
+                    Anchor(Vec2::new(px / fw - 0.5, 0.5 - info.pivot[1] / fh)),
+                ));
+                if info.footprint > 0.0 {
+                    e.insert(Obstacle { r: info.footprint * PROP_SCALE, dy: 0.0 });
+                }
+                if info.frames > 1 {
+                    e.insert(PropAnim { info, timer: 0.0, frame: 0 });
+                }
+                // Kahramandan uzun dekor (ağaç): arkasına geçen karakteri örtmesin
+                let above = info.pivot[1] * PROP_SCALE;
+                if above > CANOPY_MIN_HEIGHT {
+                    e.insert(Canopy {
+                        left: -px * PROP_SCALE,
+                        right: (fw - px) * PROP_SCALE,
+                        top: above,
+                        tint,
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Bu boydan (ekran pikseli, tabandan yukarı) uzun dekor tacının arkasındakini gösterir
+const CANOPY_MIN_HEIGHT: f32 = 60.0;
+/// Arkasında karakter varken tacın saydamlığı
+const CANOPY_ALPHA: f32 = 0.5;
+
+/// Uzun dekorun kapladığı alan, taban noktasına göre (ekran pikseli)
+#[derive(Component)]
+struct Canopy {
+    left: f32,
+    right: f32,
+    top: f32,
+    tint: Color,
+}
+
+/// Bir karakter tacın arkasındaysa (ayağı tabanın üstünde, sprite'ın içinde) dekor yarı saydam olur.
+/// Ayak tabandan biraz yukarıda başlar: gövdenin hemen arkasında duran zaten görünür.
+fn fade_canopies(
+    movers: Query<&Transform, Or<(With<crate::player::Player>, With<crate::enemy::Enemy>)>>,
+    mut trees: Query<(&Canopy, &Transform, &mut Sprite), Without<crate::player::Player>>,
+) {
+    let feet: Vec<Vec2> = movers.iter().map(|t| t.translation.truncate()).collect();
+    for (c, t, mut sprite) in &mut trees {
+        let base = t.translation.truncate();
+        let hidden = feet.iter().any(|f| {
+            let d = *f - base;
+            d.x > c.left && d.x < c.right && d.y > c.top * 0.12 && d.y < c.top * 0.95
+        });
+        let want = if hidden { c.tint.with_alpha(CANOPY_ALPHA) } else { c.tint };
+        if sprite.color != want {
+            sprite.color = want;
+        }
+    }
+}
+
+/// Çok kareli dekorun (şamdan alevi) kare sayacı
+#[derive(Component)]
+struct PropAnim {
+    info: &'static PropInfo,
+    timer: f32,
+    frame: usize,
+}
+
+fn animate_props(time: Res<Time>, mut q: Query<(&mut PropAnim, &mut Sprite)>) {
+    for (mut a, mut sprite) in &mut q {
+        a.timer += time.delta_secs();
+        let d = a.info.durations[a.frame].max(0.01);
+        if a.timer >= d {
+            a.timer -= d;
+            let last = a.info.frames as usize - 1;
+            // Döngü değilse son karede kalır
+            a.frame = if a.frame < last { a.frame + 1 } else if a.info.looping { 0 } else { last };
+            if let Some(at) = sprite.texture_atlas.as_mut() {
+                at.index = a.frame;
+            }
+        }
     }
 }
 
