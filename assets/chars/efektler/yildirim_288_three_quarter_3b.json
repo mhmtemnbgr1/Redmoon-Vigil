@@ -8,8 +8,8 @@
  "source": "efekt",
  "view": "three_quarter",
  "pitch": 30.0,
- "resolution": 144,
- "voxel_size": 0.006944,
+ "resolution": 288,
+ "voxel_size": 0.003472,
  "fps": 18.0,
  "frames": 5,
  "durations": [
@@ -32,12 +32,12 @@
   "front"
  ],
  "frame_size": [
-  36,
-  144
+  71,
+  285
  ],
  "pivot": [
-  9,
-  141
+  18,
+  280
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -48,7 +48,7 @@
  },
  "palette": "dawnlike-16",
  "light": {
-  "edge_step": 9,
+  "edge_step": 18,
   "outline": "siyah",
   "outline_color": [
    20,
@@ -154,7 +154,7 @@
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "4fa10116929b",
-  "settings": "357668cf0dc0"
+  "code": "7f71dabb07c9",
+  "settings": "2febbd4e12c2"
  }
 }

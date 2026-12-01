@@ -53,7 +53,7 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Starting), spawn_world)
             .add_systems(PostUpdate, (follow_ground, wrap_decor))
-            .add_systems(Update, (animate_props, fade_canopies.run_if(in_state(GameState::Playing))))
+            .add_systems(Update, (split_loaded_bones, animate_props, fade_canopies.run_if(in_state(GameState::Playing))))
             .add_systems(
                 Update,
                 collide.after(GameSet::Movement).before(GameSet::Spatial).run_if(in_state(GameState::Playing)),
@@ -269,39 +269,83 @@ impl Piece {
 
     fn insert_scatter(&self, e: &mut EntityCommands, tint: Color, rng: &mut Rng) {
         if let Self::Prop { image, info, .. } = self {
-            // İki parça arasındaki şeffaf sütunlardan kes; kaynak görsel değişmez.
-            let cut = match info.name {
-                "kemikler" => Some((9.0, 11.0)),
-                "kemikler_zindan" => Some((8.0, 10.0)),
-                _ => None,
-            };
-            if let Some((left_end, right_start)) = cut {
-                let [w, h] = info.frame.map(|v| v as f32);
-                let order = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
-                e.insert(Visibility::Inherited);
-                e.with_children(|c| {
-                    for (i, rect) in [Rect::new(0.0, 0.0, left_end, h), Rect::new(right_start, 0.0, w, h)].into_iter().enumerate() {
-                        // Piksel ızgarasında bağımsız kayma; sıra ve aynalama değişir, dönüş yok.
-                        let side = if i == 0 { order } else { -order };
-                        let offset = Vec2::new(side * rng.range(7.0, 15.0).round(), rng.range(-4.0, 4.0).round()) * PROP_SCALE;
-                        c.spawn((
-                            Sprite {
-                                image: image.clone(),
-                                rect: Some(rect),
-                                custom_size: Some(rect.size() * PROP_SCALE),
-                                color: tint,
-                                flip_x: rng.f32() < 0.5,
-                                ..default()
-                            },
-                            Transform::from_translation(offset.extend(0.0)),
-                        ));
-                    }
-                });
+            if matches!(info.name, "kemikler" | "kemikler_zindan") {
+                // Yükleme eşzamansız: görsel gelene kadar bütünü çiz, sonra alfa sütunlarını tara.
+                self.insert(e, tint, rng.f32() < 0.5);
+                e.insert(PendingBones { image: image.clone(), info, tint, seed: rng.next_u64() });
                 return;
             }
         }
         self.insert(e, tint, rng.f32() < 0.5);
     }
+}
+
+/// Kaynak PNG geldikten sonra ilk karedeki iç saydam sütun aralığı aranır.
+#[derive(Component)]
+struct PendingBones {
+    image: Handle<Image>,
+    info: &'static PropInfo,
+    tint: Color,
+    seed: u64,
+}
+
+fn bone_cut(image: &Image, frame: [u32; 2]) -> Option<(f32, f32)> {
+    let [w, h] = frame;
+    let columns: Option<Vec<bool>> = (0..w).map(|x| {
+        let mut solid = false;
+        for y in 0..h {
+            solid |= image.get_color_at(x, y).ok()?.alpha() > 0.0;
+        }
+        Some(solid)
+    }).collect();
+    let columns = columns?;
+    let first = columns.iter().position(|v| *v)?;
+    let last = columns.iter().rposition(|v| *v)?;
+    let mut gaps = Vec::new();
+    let mut x = first + 1;
+    while x < last {
+        if columns[x] {
+            x += 1;
+            continue;
+        }
+        let start = x;
+        while x < last && !columns[x] {
+            x += 1;
+        }
+        gaps.push((start, x));
+    }
+    gaps.into_iter().max_by_key(|(a, b)| b - a).map(|(a, b)| (a as f32, b as f32))
+}
+
+fn split_loaded_bones(mut commands: Commands, images: Res<Assets<Image>>, pending: Query<(Entity, &PendingBones)>) {
+    for (entity, b) in &pending {
+        let Some(image) = images.get(&b.image) else { continue };
+        let mut e = commands.entity(entity);
+        e.remove::<PendingBones>();
+        // İç saydam sütun yoksa (veya CPU verisi okunamıyorsa) bütün sprite korunur.
+        if let Some(cut) = bone_cut(image, b.info.frame) {
+            e.remove::<(Sprite, Anchor)>();
+            bone_parts(&mut e, b.image.clone(), b.info.frame, cut, b.tint, &mut Rng::new(b.seed));
+        }
+    }
+}
+
+fn bone_parts(e: &mut EntityCommands, image: Handle<Image>, frame: [u32; 2], cut: (f32, f32), tint: Color, rng: &mut Rng) {
+    let [w, h] = frame.map(|v| v as f32);
+    let (left_end, right_start) = cut;
+    let order = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
+    e.insert(Visibility::Inherited);
+    e.with_children(|c| {
+        for (i, rect) in [Rect::new(0.0, 0.0, left_end, h), Rect::new(right_start, 0.0, w, h)].into_iter().enumerate() {
+            let side = if i == 0 { order } else { -order };
+            let offset = Vec2::new(side * rng.range(7.0, 15.0).round(), rng.range(-4.0, 4.0).round()) * PROP_SCALE;
+            c.spawn((
+                Sprite { image: image.clone(), rect: Some(rect), custom_size: Some(rect.size() * PROP_SCALE),
+                    color: tint, flip_x: rng.f32() < 0.5, ..default() },
+                Transform::from_translation(offset.extend(0.0)),
+            ));
+        }
+    });
 }
 
 /// Bu boydan (ekran pikseli, tabandan yukarı) uzun dekor tacının arkasındakini gösterir
@@ -467,11 +511,31 @@ mod tests {
         for name in ["kemikler", "kemikler_zindan"] {
             let mut world = World::new();
             let mut rng = Rng::new(42);
-            let piece = Piece::Prop { image: default(), layout: None, info: props::prop(name) };
+            let info = props::prop(name);
+            let image = Image::from_buffer(
+                match name {
+                    "kemikler" => include_bytes!("../assets/dekor/kemikler_12_three_quarter.png"),
+                    _ => include_bytes!("../assets/dekor/kemikler_zindan_11_three_quarter.png"),
+                },
+                bevy::image::ImageType::Extension("png"),
+                bevy::image::CompressedImageFormats::NONE,
+                true,
+                bevy::image::ImageSampler::nearest(),
+                bevy::asset::RenderAssetUsages::default(),
+            ).unwrap();
+            let cut = bone_cut(&image, info.frame).expect("iki kemik arasında saydam sütun olmalı");
+            // Kaynakta iç boşluk yoksa kesinlikle kesilmemeli.
+            let mut solid = image.clone();
+            for y in 0..info.frame[1] {
+                for x in 0..info.frame[0] {
+                    solid.set_color_at(x, y, Color::WHITE).unwrap();
+                }
+            }
+            assert_eq!(bone_cut(&solid, info.frame), None);
             for _ in 0..32 {
                 let mut commands = world.commands();
                 let mut e = commands.spawn(Transform::default());
-                piece.insert_scatter(&mut e, Color::WHITE, &mut rng);
+                bone_parts(&mut e, default(), info.frame, cut, Color::WHITE, &mut rng);
             }
             world.flush();
             let parts: Vec<_> = world.query::<(&Sprite, &Transform)>().iter(&world).collect();
@@ -489,4 +553,31 @@ mod tests {
             assert!(parts.iter().any(|(s, _)| !s.flip_x));
         }
     }
+
+    #[test]
+    fn kemik_gorseli_yuklenene_kadar_butun_kalir_sonra_kesilir() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>().add_systems(Update, split_loaded_bones);
+        let handle = app.world().resource::<Assets<Image>>().reserve_handle();
+        let piece = Piece::Prop { image: handle.clone(), layout: None, info: props::prop("kemikler") };
+        let id = {
+            let mut commands = app.world_mut().commands();
+            let mut e = commands.spawn(Transform::default());
+            piece.insert_scatter(&mut e, Color::WHITE, &mut Rng::new(42));
+            e.id()
+        };
+        app.world_mut().flush();
+        app.update();
+        assert!(app.world().get::<PendingBones>(id).is_some());
+        assert!(app.world().get::<Sprite>(id).is_some());
+        let image = Image::from_buffer(include_bytes!("../assets/dekor/kemikler_12_three_quarter.png"),
+            bevy::image::ImageType::Extension("png"), bevy::image::CompressedImageFormats::NONE,
+            true, bevy::image::ImageSampler::nearest(), bevy::asset::RenderAssetUsages::default()).unwrap();
+        app.world_mut().resource_mut::<Assets<Image>>().insert(handle.id(), image).unwrap();
+        app.update();
+        assert!(app.world().get::<PendingBones>(id).is_none());
+        assert!(app.world().get::<Sprite>(id).is_none());
+        assert_eq!(app.world().get::<Children>(id).unwrap().len(), 2);
+    }
+
 }
