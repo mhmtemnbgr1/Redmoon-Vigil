@@ -6,8 +6,8 @@
  "source": "dekor",
  "view": "three_quarter",
  "pitch": 30.0,
- "resolution": 9,
- "voxel_size": 0.111111,
+ "resolution": 12,
+ "voxel_size": 0.083333,
  "fps": 8.0,
  "frames": 1,
  "durations": [
@@ -22,12 +22,12 @@
   "front"
  ],
  "frame_size": [
-  13,
-  9
+  21,
+  12
  ],
  "pivot": [
-  6,
-  7
+  9,
+  10
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -49,19 +49,19 @@
  "ramps": {
   "1": [
    [
-    68,
-    36,
-    52
+    78,
+    74,
+    78
    ],
    [
-    133,
-    76,
-    48
+    117,
+    113,
+    97
    ],
    [
-    210,
-    170,
-    153
+    222,
+    238,
+    214
    ],
    [
     222,
@@ -98,7 +98,7 @@
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "f849c99061f2",
-  "settings": "041973d49048"
+  "code": "16003c3c7c69",
+  "settings": "d7e13e552df4"
  }
 }
