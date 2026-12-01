@@ -221,6 +221,8 @@ pub struct EnemyBolt {
     pub vel: Vec2,
     pub damage: f32,
     pub life: f32,
+    /// Hafif büyüyüp küçülme; sabit piksel ölçeği isteyen buz kristalinde kapalı.
+    pub pulse: bool,
     /// Değerse oyuncuyu bu kadar saniye yavaşlatır (örümcek ağı)
     pub slow: f32,
     /// Ömrü bitince düştüğü yerde bırakacağı alan (ateş topu)
@@ -680,7 +682,9 @@ fn move_bolts(
     for (e, mut t, mut b) in &mut q {
         t.translation += (b.vel * dt).extend(0.0);
         // Hafif nabız: mermi görünür olsun
-        t.scale = Vec3::splat(1.0 + (b.life * 12.0).sin() * 0.12);
+        if b.pulse {
+            t.scale = Vec3::splat(1.0 + (b.life * 12.0).sin() * 0.12);
+        }
         b.life -= dt;
         if b.life <= 0.0 {
             if let Some(mut pool) = b.pool {
@@ -688,6 +692,32 @@ fn move_bolts(
                 hazards.write(pool);
             }
             commands.entity(e).despawn();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use std::time::Duration;
+
+    #[test]
+    fn sabit_olcekli_mermi_ucarken_buyuyup_kuculmez() {
+        let mut world = World::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(Duration::from_secs_f32(0.1));
+        world.insert_resource(time);
+        world.init_resource::<Messages<crate::abilities::HazardMsg>>();
+        let id = world.spawn((
+            EnemyBolt { vel: Vec2::X * 160.0, damage: 10.0, life: 4.0, pulse: false, slow: 0.0, pool: None },
+            Transform::default(),
+        )).id();
+        for i in 1..=10 {
+            world.run_system_once(move_bolts).unwrap();
+            let t = world.get::<Transform>(id).unwrap();
+            assert_eq!(t.scale, Vec3::ONE);
+            assert_eq!(t.translation.x, i as f32 * 16.0);
         }
     }
 }

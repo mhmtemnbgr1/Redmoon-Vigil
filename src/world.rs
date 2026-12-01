@@ -165,9 +165,8 @@ fn spawn_world(
         if pos.length() < 100.0 {
             continue;
         }
-        let flip = rng.f32() < 0.5;
         let mut e = commands.spawn((Decor { z: -6.0 }, GameEntity, Transform::from_translation(pos.extend(-6.0))));
-        scatter[rng.index(scatter.len())].insert(&mut e, stage.decor_tint, flip);
+        scatter[rng.index(scatter.len())].insert_scatter(&mut e, stage.decor_tint, &mut rng);
     }
 }
 
@@ -219,6 +218,11 @@ impl Piece {
     }
 
     fn insert(&self, e: &mut EntityCommands, tint: Color, flip: bool) {
+        // Işık soldan gelir: yalnızca ışıksız küçük parçalar aynalanabilir.
+        let flip = flip && match self {
+            Self::Tile { obstacle, .. } => !obstacle,
+            Self::Prop { info, .. } => matches!(info.name, "ot" | "uzun_ot" | "kemikler" | "kemikler_zindan"),
+        };
         match self {
             Self::Tile { art, size, tree, obstacle } => {
                 e.insert(Sprite { color: tint, flip_x: flip, ..art.sprite(*size) });
@@ -261,6 +265,42 @@ impl Piece {
                 }
             }
         }
+    }
+
+    fn insert_scatter(&self, e: &mut EntityCommands, tint: Color, rng: &mut Rng) {
+        if let Self::Prop { image, info, .. } = self {
+            // İki parça arasındaki şeffaf sütunlardan kes; kaynak görsel değişmez.
+            let cut = match info.name {
+                "kemikler" => Some((9.0, 11.0)),
+                "kemikler_zindan" => Some((8.0, 10.0)),
+                _ => None,
+            };
+            if let Some((left_end, right_start)) = cut {
+                let [w, h] = info.frame.map(|v| v as f32);
+                let order = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
+                e.insert(Visibility::Inherited);
+                e.with_children(|c| {
+                    for (i, rect) in [Rect::new(0.0, 0.0, left_end, h), Rect::new(right_start, 0.0, w, h)].into_iter().enumerate() {
+                        // Piksel ızgarasında bağımsız kayma; sıra ve aynalama değişir, dönüş yok.
+                        let side = if i == 0 { order } else { -order };
+                        let offset = Vec2::new(side * rng.range(7.0, 15.0).round(), rng.range(-4.0, 4.0).round()) * PROP_SCALE;
+                        c.spawn((
+                            Sprite {
+                                image: image.clone(),
+                                rect: Some(rect),
+                                custom_size: Some(rect.size() * PROP_SCALE),
+                                color: tint,
+                                flip_x: rng.f32() < 0.5,
+                                ..default()
+                            },
+                            Transform::from_translation(offset.extend(0.0)),
+                        ));
+                    }
+                });
+                return;
+            }
+        }
+        self.insert(e, tint, rng.f32() < 0.5);
     }
 }
 
@@ -399,5 +439,54 @@ fn collide(
         }
         t.translation.x = p.x;
         t.translation.y = p.y;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isikli_dekor_aynalama_istegini_yoksayar() {
+        let mut world = World::new();
+        for name in ["mese", "kayin", "yasli_agac", "olu_agac", "kaya", "yosunlu_kaya", "mezar_kaya", "fici", "tabut", "moloz"] {
+            let piece = Piece::Prop { image: default(), layout: None, info: props::prop(name) };
+            let id = {
+                let mut commands = world.commands();
+                let mut e = commands.spawn_empty();
+                piece.insert(&mut e, Color::WHITE, true);
+                e.id()
+            };
+            world.flush();
+            assert!(!world.get::<Sprite>(id).unwrap().flip_x, "{name} aynalanmamalı");
+        }
+    }
+
+    #[test]
+    fn kemik_parcalari_bagimsiz_kayar_ve_sira_degisir() {
+        for name in ["kemikler", "kemikler_zindan"] {
+            let mut world = World::new();
+            let mut rng = Rng::new(42);
+            let piece = Piece::Prop { image: default(), layout: None, info: props::prop(name) };
+            for _ in 0..32 {
+                let mut commands = world.commands();
+                let mut e = commands.spawn(Transform::default());
+                piece.insert_scatter(&mut e, Color::WHITE, &mut rng);
+            }
+            world.flush();
+            let parts: Vec<_> = world.query::<(&Sprite, &Transform)>().iter(&world).collect();
+            assert_eq!(parts.len(), 64);
+            for (_, t) in &parts {
+                assert_eq!(t.rotation, Quat::IDENTITY);
+                assert_eq!((t.translation.x / PROP_SCALE).fract(), 0.0);
+                assert_eq!((t.translation.y / PROP_SCALE).fract(), 0.0);
+            }
+            // Sol kaynak parça (kafatası) her iki tarafta da görülebilmeli.
+            let skulls: Vec<_> = parts.iter().filter(|(s, _)| s.rect.unwrap().min.x == 0.0).collect();
+            assert!(skulls.iter().any(|(_, t)| t.translation.x < 0.0));
+            assert!(skulls.iter().any(|(_, t)| t.translation.x > 0.0));
+            assert!(parts.iter().any(|(s, _)| s.flip_x));
+            assert!(parts.iter().any(|(s, _)| !s.flip_x));
+        }
     }
 }
