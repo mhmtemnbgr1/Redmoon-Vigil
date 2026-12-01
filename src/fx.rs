@@ -49,6 +49,8 @@ pub enum Fx {
     Spark,
     /// Rahip'in Kutsal Işığı
     Holy,
+    /// Yıldırım Asası: gökten inen yıldırım (tabanı hedefte)
+    Bolt,
     /// Patlamalar (48x48)
     BlastFire,
     BlastFrost,
@@ -74,6 +76,7 @@ impl Fx {
             Fx::Shadow => (e(3, 24), 24.0, 0.0, 0.0),
             Fx::Spark => (e(6, 21), 28.0, 0.0, 0.0),
             Fx::Holy => (e(7, 22), 64.0, 0.0, 0.0),
+            Fx::Bolt => (e(6, 21), 560.0, 0.0, 0.0),
             // Patlamalar 3x3 hücrelik; hücre konumu sol üst köşe
             Fx::BlastFire => (e(0, 0), 96.0, 0.0, 0.0),
             Fx::BlastFrost => (e(3, 6), 96.0, 0.0, 0.0),
@@ -86,7 +89,7 @@ impl Fx {
     }
 }
 
-const ALL_FX: [Fx; 15] = [
+const ALL_FX: [Fx; 16] = [
     Fx::Holy,
     Fx::MagicBolt,
     Fx::Arrow,
@@ -99,6 +102,7 @@ const ALL_FX: [Fx; 15] = [
     Fx::Ice,
     Fx::Shadow,
     Fx::Spark,
+    Fx::Bolt,
     Fx::BlastFire,
     Fx::BlastFrost,
     Fx::BlastDark,
@@ -111,6 +115,10 @@ fn sheet_of(fx: Fx) -> Option<&'static str> {
         Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
         Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
         Fx::BlastFire => Some("efektler/ates_patlama_24_three_quarter_3b"),
+        Fx::Ice => Some("efektler/buz_kristali_12_three_quarter_3b"),
+        Fx::BlastFrost => Some("efektler/buz_patlama_24_three_quarter_3b"),
+        Fx::Holy => Some("efektler/iyilesme_alani_24_three_quarter_3b"),
+        Fx::Bolt => Some("efektler/yildirim_144_three_quarter_3b"),
         _ => None,
     }
 }
@@ -162,6 +170,8 @@ struct Burst {
     life: f32,
     max: f32,
     size: f32,
+    /// Büyüyerek söner; yıldırım büyümez (tabanı hedefte kalır)
+    grow: bool,
 }
 
 /// Efekt isteği
@@ -217,11 +227,13 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
         let (sprite, anim) = art.0[&msg.fx].make(msg.size);
         let life = match msg.fx {
             Fx::Holy => 0.6,
+            // 5 kare, 18 fps
+            Fx::Bolt => 0.3,
             f if f.big() => 0.45,
             _ => 0.22,
         };
         commands.spawn((
-            Burst { life, max: life, size: msg.size },
+            Burst { life, max: life, size: msg.size, grow: msg.fx != Fx::Bolt },
             GameEntity,
             sprite,
             anim,
@@ -238,7 +250,9 @@ fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &m
             continue;
         }
         let k = 1.0 - b.life / b.max;
-        t.scale = Vec3::splat(0.7 + k * 0.5);
+        if b.grow {
+            t.scale = Vec3::splat(0.7 + k * 0.5);
+        }
         sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0) * alpha());
         let _ = b.size;
     }

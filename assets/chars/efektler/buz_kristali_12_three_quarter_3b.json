@@ -1,0 +1,174 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "effect",
+ "effect": "buz_kristali",
+ "effect_kind": "projectile",
+ "render": "3b",
+ "animation": "buz_kristali",
+ "source": "efekt",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 12,
+ "voxel_size": 0.083333,
+ "fps": 12.0,
+ "frames": 6,
+ "durations": [
+  0.0833,
+  0.0833,
+  0.0833,
+  0.0833,
+  0.0833,
+  0.0833
+ ],
+ "times": [
+  0.0,
+  0.0833,
+  0.1667,
+  0.25,
+  0.3333,
+  0.4167
+ ],
+ "poses": null,
+ "loop": true,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  15,
+  9
+ ],
+ "pivot": [
+  7,
+  5
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "right": [
+   0.0,
+   0.0
+  ],
+  "front_right": [
+   0.0,
+   0.0
+  ],
+  "front": [
+   0.0,
+   0.0
+  ],
+  "front_left": [
+   0.0,
+   0.0
+  ],
+  "left": [
+   0.0,
+   0.0
+  ],
+  "back_left": [
+   0.0,
+   0.0
+  ],
+  "back": [
+   0.0,
+   0.0
+  ],
+  "back_right": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    48,
+    52,
+    109
+   ],
+   [
+    89,
+    125,
+    206
+   ],
+   [
+    109,
+    194,
+    202
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ],
+  "2": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    48,
+    52,
+    109
+   ],
+   [
+    89,
+    125,
+    206
+   ],
+   [
+    109,
+    194,
+    202
+   ]
+  ],
+  "3": [
+   [
+    48,
+    52,
+    109
+   ],
+   [
+    89,
+    125,
+    206
+   ],
+   [
+    109,
+    194,
+    202
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ]
+ },
+ "materials": {
+  "1": "body",
+  "2": "base",
+  "3": "glint"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "16003c3c7c69",
+  "settings": "ea254404da75"
+ }
+}
