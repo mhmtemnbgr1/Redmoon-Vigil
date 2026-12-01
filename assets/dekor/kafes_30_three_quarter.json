@@ -1,13 +1,14 @@
 {
  "format": "pixlender.sprites/4",
  "kind": "prop",
- "prop": "kemikler_zindan",
- "animation": "kemikler_zindan",
+ "prop": "kafes",
+ "animation": "kafes",
  "source": "dekor",
+ "footprint": 8.0,
  "view": "three_quarter",
  "pitch": 30.0,
- "resolution": 8,
- "voxel_size": 0.125,
+ "resolution": 30,
+ "voxel_size": 0.033333,
  "fps": 8.0,
  "frames": 1,
  "durations": [
@@ -22,12 +23,12 @@
   "front"
  ],
  "frame_size": [
-  13,
-  8
+  17,
+  29
  ],
  "pivot": [
-  6,
-  6
+  8,
+  25
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -38,7 +39,7 @@
  },
  "palette": "dawnlike-16",
  "light": {
-  "edge_step": 2,
+  "edge_step": 1000,
   "outline": "siyah",
   "outline_color": [
    20,
@@ -49,19 +50,19 @@
  "ramps": {
   "1": [
    [
-    68,
-    36,
-    52
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
    ],
    [
     133,
-    76,
-    48
-   ],
-   [
-    210,
-    170,
-    153
+    149,
+    161
    ],
    [
     222,
@@ -90,15 +91,38 @@
     113,
     97
    ]
+  ],
+  "3": [
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ],
+   [
+    222,
+    238,
+    214
+   ]
   ]
  },
  "materials": {
-  "1": "bone",
-  "2": "bone_dark"
+  "1": "iron",
+  "2": "iron_dark",
+  "3": "lock"
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "f849c99061f2",
-  "settings": "34316f1cccaa"
+  "code": "16003c3c7c69",
+  "settings": "de214340497e"
  }
 }
