@@ -36,7 +36,7 @@
   144
  ],
  "pivot": [
-  19,
+  9,
   141
  ],
  "ground_speed": 0.0,
@@ -154,7 +154,7 @@
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "c2baa498487f",
-  "settings": "49319ad8a4d0"
+  "code": "4fa10116929b",
+  "settings": "357668cf0dc0"
  }
 }
