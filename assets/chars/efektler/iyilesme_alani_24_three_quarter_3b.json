@@ -39,11 +39,11 @@
  ],
  "frame_size": [
   25,
-  29
+  26
  ],
  "pivot": [
   12,
-  23
+  20
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -54,7 +54,7 @@
  },
  "palette": "dawnlike-16",
  "light": {
-  "edge_step": 2,
+  "edge_step": 1000,
   "outline": "siyah",
   "outline_color": [
    20,
@@ -132,12 +132,12 @@
  },
  "materials": {
   "1": "ring",
-  "2": "pillar",
+  "2": "mote",
   "3": "sparkle"
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "c2baa498487f",
-  "settings": "12b25718b073"
+  "code": "4fa10116929b",
+  "settings": "4fec8cfc59f1"
  }
 }

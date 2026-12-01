@@ -36,12 +36,12 @@
   "front"
  ],
  "frame_size": [
-  28,
+  29,
   26
  ],
  "pivot": [
-  14,
-  14
+  15,
+  12
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -158,7 +158,7 @@
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "16003c3c7c69",
-  "settings": "2f2de0e5fa12"
+  "code": "4fa10116929b",
+  "settings": "b0b7e2b8a1b4"
  }
 }
