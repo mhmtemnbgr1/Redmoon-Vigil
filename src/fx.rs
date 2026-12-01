@@ -89,7 +89,7 @@ impl Fx {
     }
 
     fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFrost)
+        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt)
     }
 }
 
@@ -122,7 +122,7 @@ fn sheet_of(fx: Fx) -> Option<&'static str> {
         Fx::Ice => Some("efektler/buz_kristali_12_three_quarter_3b"),
         Fx::BlastFrost => Some("efektler/buz_patlama_24_three_quarter_3b"),
         Fx::Holy => Some("efektler/iyilesme_alani_yesil_24_three_quarter_3b"),
-        Fx::Bolt => Some("efektler/yildirim_144_three_quarter_3b"),
+        Fx::Bolt => Some("efektler/yildirim_288_three_quarter_3b"),
         _ => None,
     }
 }
@@ -134,7 +134,7 @@ enum FxLook {
 }
 
 impl FxLook {
-    /// Buzda dünya piksel ölçeği sabittir; diğer sayfalar tam sayı katına yuvarlanır.
+    /// Buz ve yıldırım tam 2× çizilir; diğer sayfalar tam sayı katına yuvarlanır.
     fn make(&self, fx: Fx, size: f32) -> ((Sprite, Anchor), Anim2) {
         match self {
             FxLook::Cell(art) => ((art.sprite(size), Anchor::CENTER), Anim2::new(art, 0.0)),
@@ -288,6 +288,16 @@ mod tests {
 
     fn clip(fx: Fx) -> Clip {
         Clip { image: default(), layout: default(), info: crate::sheets::sheet(sheet_of(fx).unwrap()) }
+    }
+
+    #[test]
+    fn yildirim_istek_boyutundan_bagimsiz_iki_kat_ve_pivotta_cizilir() {
+        let look = FxLook::Sheet(clip(Fx::Bolt));
+        for size in [1.0, 560.0, 2000.0] {
+            let ((sprite, anchor), _) = look.make(Fx::Bolt, size);
+            assert_eq!(sprite.custom_size, Some(Vec2::new(142.0, 570.0)));
+            assert_eq!(anchor.0, Vec2::new(18.0 / 71.0 - 0.5, 0.5 - 280.0 / 285.0));
+        }
     }
 
     #[test]

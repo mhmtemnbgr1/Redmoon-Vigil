@@ -1,0 +1,196 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "effect",
+ "effect": "nefes",
+ "effect_kind": "beam",
+ "render": "3b",
+ "animation": "nefes",
+ "source": "efekt",
+ "beam": {
+  "parts": [
+   "head",
+   "mid",
+   "tail"
+  ],
+  "part_size": {
+   "head": [
+    21,
+    44
+   ],
+   "mid": [
+    32,
+    44
+   ],
+   "tail": [
+    37,
+    44
+   ]
+  },
+  "joint_y": 23,
+  "mid_period_px": 32,
+  "layout": "rows: one row a part, left-aligned in equal cells"
+ },
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 16,
+ "voxel_size": 0.0625,
+ "fps": 12.0,
+ "frames": 6,
+ "durations": [
+  0.0833,
+  0.0833,
+  0.0833,
+  0.0833,
+  0.0833,
+  0.0833
+ ],
+ "times": [
+  0.0,
+  0.0833,
+  0.1667,
+  0.25,
+  0.3333,
+  0.4167
+ ],
+ "poses": null,
+ "loop": true,
+ "directions": [
+  "head",
+  "mid",
+  "tail"
+ ],
+ "frame_size": [
+  37,
+  44
+ ],
+ "pivot": [
+  1,
+  24
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "head": [
+   0.0,
+   0.0
+  ],
+  "mid": [
+   0.0,
+   0.0
+  ],
+  "tail": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 1000,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ],
+  "2": [
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ]
+  ],
+  "3": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    208,
+    70,
+    72
+   ],
+   [
+    210,
+    125,
+    44
+   ]
+  ],
+  "4": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    208,
+    70,
+    72
+   ],
+   [
+    210,
+    125,
+    44
+   ]
+  ]
+ },
+ "materials": {
+  "1": "core",
+  "2": "flame",
+  "3": "edge",
+  "4": "ember"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "7f71dabb07c9",
+  "settings": "660e080d1a88"
+ }
+}

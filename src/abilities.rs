@@ -77,7 +77,7 @@ enum Phase {
     /// Kaybolma (hayalet / vampir ışınlanması)
     Fading { t: f32, target: Vec2 },
     /// Ateş nefesi gibi süren saldırı
-    Channel { t: f32, tick: f32, target: Vec2 },
+    Channel { t: f32 },
 }
 
 #[derive(Component)]
@@ -102,7 +102,8 @@ pub struct AbilitiesPlugin;
 impl Plugin for AbilitiesPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<HazardMsg>()
-            .add_systems(Update, (use_abilities, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
+            .add_systems(Startup, crate::beam::load)
+            .add_systems(Update, (use_abilities, crate::beam::tick, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
     }
 }
 
@@ -176,6 +177,7 @@ fn use_abilities(
     time: Res<Time>,
     art: Res<EnemyArt>,
     fx: Res<FxArt>,
+    beam_art: Res<crate::beam::BeamArt>,
     mut rng: ResMut<Rng>,
     mut hazards: MessageWriter<HazardMsg>,
     clock: Res<crate::RunClock>,
@@ -243,17 +245,9 @@ fn use_abilities(
                 }
                 continue;
             }
-            Phase::Channel { t: left, tick, target: aim } => {
+            Phase::Channel { t: left } => {
                 let left = left - dt;
-                let mut tick = tick - dt;
-                if tick <= 0.0 {
-                    tick = 0.07;
-                    // Ateş nefesi: hedefe doğru titreyen alevler
-                    let aim_dir = (aim - pos).normalize_or(dir);
-                    let a = aim_dir.to_angle() + rng.range(-0.35, 0.35);
-                    bolt(&mut commands, &fx, pos, Vec2::from_angle(a), rng.range(230.0, 290.0), e.damage * 0.3, Fx::Flame);
-                }
-                ab.phase = if left > 0.0 { Phase::Channel { t: left, tick, target: aim } } else { Phase::Idle };
+                ab.phase = if left > 0.0 { Phase::Channel { t: left } } else { Phase::Idle };
                 continue;
             }
             Phase::Idle => {}
@@ -446,9 +440,11 @@ fn use_abilities(
             Dragon => {
                 match ab.step % 3 {
                     0 => {
-                        // Ateş nefesi
-                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.3 });
-                        ab.phase = Phase::Channel { t: 1.2, tick: 0.0, target };
+                        // Yön uyarısı + sabit yönlü, kaçılabilir ışın; diğer alev mermileri değişmez.
+                        let duration = crate::beam::WARNING + crate::beam::DURATION;
+                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: duration + 0.1 });
+                        crate::beam::spawn(&mut commands, &beam_art, entity, dir, e.damage);
+                        ab.phase = Phase::Channel { t: duration };
                     }
                     1 => {
                         // Hücum
