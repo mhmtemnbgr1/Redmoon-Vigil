@@ -32,6 +32,11 @@ pub struct StageDef {
     /// Küçük dekor (ot, çakıl, kemik...): kümelerin çevresine ve arasına serpilir
     pub scatter: &'static [Cell],
     pub scatter_count: usize,
+    /// Pixlender dekoru (`props.rs` adları). Doluysa `decor` yerine bunlar kümelenir;
+    /// kahramanla aynı ölçekte çizilir. (ad, ağırlık): ağırlık seçilme sıklığı.
+    pub props: &'static [(&'static str, u32)],
+    /// Küçük Pixlender dekoru (ot, kemik...); doluysa `scatter` yerine serpilir
+    pub small_props: &'static [(&'static str, u32)],
     /// Kodla üretilen piksel sanatı zemin (bkz. ground.rs)
     pub ground_style: GroundStyle,
     pub waves: &'static [Wave],
@@ -94,6 +99,8 @@ pub const STAGES: [StageDef; 3] = [
         decor_tint: Color::srgb(0.9, 0.95, 0.92),
         scatter: &[plant(0, 0), plant(1, 0), plant(0, 1), plant(1, 1)],
         scatter_count: 110,
+        props: &[("mese", 3), ("kayin", 3), ("yasli_agac", 2), ("cali", 2), ("bogurtlen", 1), ("kaya", 1), ("yosunlu_kaya", 1)],
+        small_props: &[("ot", 3), ("uzun_ot", 2)],
         ground_style: GroundStyle {
             kind: GroundKind::Grass,
             shades: [
@@ -138,6 +145,8 @@ pub const STAGES: [StageDef; 3] = [
         decor_tint: Color::srgb(0.85, 0.85, 0.95),
         scatter: &[decor(0, 12), decor(1, 12), decor(5, 12), decor(0, 13), decor(4, 17), decor(4, 18)],
         scatter_count: 120,
+        props: &[("olu_agac", 2), ("olu_agac_egri", 2), ("mezar_yuvarlak", 3), ("mezar_hac", 2), ("mezar_kirik", 2)],
+        small_props: &[("kemikler", 2), ("mezar_kaya", 2)],
         ground_style: GroundStyle {
             kind: GroundKind::Grave,
             shades: [
@@ -177,10 +186,12 @@ pub const STAGES: [StageDef; 3] = [
             decor(2, 8), decor(1, 8), decor(3, 8), decor(7, 8), decor(6, 10), decor(7, 10), decor(1, 11),
             decor(6, 11), decor(3, 20), decor(4, 20), decor(1, 21), decor(0, 3), decor(1, 3),
         ],
-        decor_count: 130,
+        decor_count: 150,
         decor_tint: Color::srgb(0.9, 0.85, 0.85),
         scatter: &[decor(0, 12), decor(1, 12), decor(2, 12), decor(3, 12), decor(0, 13), decor(2, 13), decor(4, 13)],
         scatter_count: 140,
+        props: &[("samdan", 6), ("samdan_kisa", 4), ("fici", 3), ("fici_kucuk", 2), ("kup", 4), ("moloz", 3), ("kafes", 1), ("kafes_acik", 1), ("tabut", 1), ("tabut_acik", 1)],
+        small_props: &[("kemikler_zindan", 2), ("moloz", 1)],
         ground_style: GroundStyle {
             kind: GroundKind::Stone,
             shades: [

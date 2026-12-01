@@ -77,7 +77,7 @@ enum Phase {
     /// Kaybolma (hayalet / vampir ışınlanması)
     Fading { t: f32, target: Vec2 },
     /// Ateş nefesi gibi süren saldırı
-    Channel { t: f32, tick: f32, target: Vec2 },
+    Channel { t: f32 },
 }
 
 #[derive(Component)]
@@ -102,7 +102,8 @@ pub struct AbilitiesPlugin;
 impl Plugin for AbilitiesPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<HazardMsg>()
-            .add_systems(Update, (use_abilities, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
+            .add_systems(Startup, crate::beam::load)
+            .add_systems(Update, (use_abilities, crate::beam::tick, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
     }
 }
 
@@ -125,13 +126,13 @@ pub fn bolt_ex(
     pool: Option<HazardMsg>,
     life: f32,
 ) {
-    let (sprite, anim, rot, spin) = fx.sprite(look, 1.0);
+    let (sprite, anim, rotation, spin) = fx.projectile(look, dir);
     let mut e = commands.spawn((
-        EnemyBolt { vel: dir * speed, damage, life, slow, pool },
+        EnemyBolt { vel: dir * speed, damage, life, pulse: look != Fx::Ice, slow, pool },
         GameEntity,
         sprite,
         anim,
-        Transform::from_translation((pos + dir * 16.0).extend(8.5)).with_rotation(Quat::from_rotation_z(dir.to_angle() + rot)),
+        Transform::from_translation((pos + dir * 16.0).extend(8.5)).with_rotation(rotation),
     ));
     if spin != 0.0 {
         e.insert(Spin(spin));
@@ -176,6 +177,7 @@ fn use_abilities(
     time: Res<Time>,
     art: Res<EnemyArt>,
     fx: Res<FxArt>,
+    beam_art: Res<crate::beam::BeamArt>,
     mut rng: ResMut<Rng>,
     mut hazards: MessageWriter<HazardMsg>,
     clock: Res<crate::RunClock>,
@@ -243,17 +245,9 @@ fn use_abilities(
                 }
                 continue;
             }
-            Phase::Channel { t: left, tick, target: aim } => {
+            Phase::Channel { t: left } => {
                 let left = left - dt;
-                let mut tick = tick - dt;
-                if tick <= 0.0 {
-                    tick = 0.07;
-                    // Ateş nefesi: hedefe doğru titreyen alevler
-                    let aim_dir = (aim - pos).normalize_or(dir);
-                    let a = aim_dir.to_angle() + rng.range(-0.35, 0.35);
-                    bolt(&mut commands, &fx, pos, Vec2::from_angle(a), rng.range(230.0, 290.0), e.damage * 0.3, Fx::Flame);
-                }
-                ab.phase = if left > 0.0 { Phase::Channel { t: left, tick, target: aim } } else { Phase::Idle };
+                ab.phase = if left > 0.0 { Phase::Channel { t: left } } else { Phase::Idle };
                 continue;
             }
             Phase::Idle => {}
@@ -446,9 +440,11 @@ fn use_abilities(
             Dragon => {
                 match ab.step % 3 {
                     0 => {
-                        // Ateş nefesi
-                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.3 });
-                        ab.phase = Phase::Channel { t: 1.2, tick: 0.0, target };
+                        // Yön uyarısı + sabit yönlü, kaçılabilir ışın; diğer alev mermileri değişmez.
+                        let duration = crate::beam::WARNING + crate::beam::DURATION;
+                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: duration + 0.1 });
+                        crate::beam::spawn(&mut commands, &beam_art, entity, dir, e.damage);
+                        ab.phase = Phase::Channel { t: duration };
                     }
                     1 => {
                         // Hücum
@@ -608,17 +604,56 @@ fn tick_hazards(
                 bursts.write(BurstMsg { fx, pos: t.translation.truncate(), size: h.radius * 1.6 });
             }
             // Patlamaya yaklaştıkça yanıp söner
-            0.15 + 0.25 * (1.0 - (h.fuse * 6.0).sin().abs() * 0.5)
+            let warning = 0.15 + 0.25 * (1.0 - (h.fuse * 6.0).sin().abs() * 0.5);
+            if h.slow > 0.0 { warning * 0.5 } else { warning }
         } else {
             h.linger -= dt;
             if h.linger <= -0.3 {
                 commands.entity(e).despawn();
                 continue;
             }
-            if h.linger > 0.0 { 0.6 } else { 0.6 * (1.0 + h.linger / 0.3) }
+            // Buzun geniş hasar alanı sprite söndükten sonra da okunur; dokusuz disk baskın olmasın.
+            let active_alpha = if h.slow > 0.0 { 0.2 } else { 0.6 };
+            if h.linger > 0.0 { active_alpha } else { active_alpha * (1.0 + h.linger / 0.3) }
         };
         if let Some(mut m) = materials.get_mut(&h.material) {
             m.color = h.color.with_alpha(alpha.clamp(0.0, 1.0));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn lic_buz_alani_sprite_altinda_saydam_kalir_ve_patlama_gonderir() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<ColorMaterial>>()
+            .add_message::<HazardMsg>()
+            .add_message::<BurstMsg>()
+            .add_systems(Update, (spawn_hazards, tick_hazards).chain());
+        app.world_mut().write_message(HazardMsg {
+            pos: Vec2::ZERO, radius: 90.0, damage: 20.0, fuse: 1.3, linger: 1.2, slow: 2.0, color: FROST,
+        });
+        app.update();
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(1.3));
+        app.update();
+        let bursts: Vec<_> = app.world_mut().resource_mut::<Messages<BurstMsg>>().drain().collect();
+        assert_eq!(bursts.len(), 1);
+        assert_eq!(bursts[0].fx, Fx::BlastFrost);
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        let world = app.world_mut();
+        let (h, t) = world.query::<(&EnemyHazard, &Transform)>().single(world).unwrap();
+        assert!(h.active());
+        assert_eq!(h.radius, 90.0);
+        assert_eq!(h.slow, 2.0);
+        assert!(t.translation.z < 9.5);
+        let material = world.resource::<Assets<ColorMaterial>>().get(&h.material).unwrap();
+        assert_eq!(material.color.alpha(), 0.2);
     }
 }

@@ -1,0 +1,164 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "effect",
+ "effect": "buz_patlama",
+ "effect_kind": "impact",
+ "render": "3b",
+ "animation": "buz_patlama",
+ "source": "efekt",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 24,
+ "voxel_size": 0.041667,
+ "fps": 15.0,
+ "frames": 7,
+ "durations": [
+  0.0667,
+  0.0667,
+  0.0667,
+  0.0667,
+  0.0667,
+  0.0667,
+  0.0667
+ ],
+ "times": [
+  0.0,
+  0.0667,
+  0.1333,
+  0.2,
+  0.2667,
+  0.3333,
+  0.4
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  29,
+  26
+ ],
+ "pivot": [
+  15,
+  12
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 2,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    222,
+    238,
+    214
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ],
+  "2": [
+   [
+    48,
+    52,
+    109
+   ],
+   [
+    89,
+    125,
+    206
+   ],
+   [
+    109,
+    194,
+    202
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ],
+  "3": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    48,
+    52,
+    109
+   ],
+   [
+    89,
+    125,
+    206
+   ],
+   [
+    109,
+    194,
+    202
+   ]
+  ],
+  "4": [
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ]
+ },
+ "materials": {
+  "1": "flash",
+  "2": "ice",
+  "3": "shard",
+  "4": "mist"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "4fa10116929b",
+  "settings": "b0b7e2b8a1b4"
+ }
+}

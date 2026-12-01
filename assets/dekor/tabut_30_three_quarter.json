@@ -1,0 +1,128 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "prop",
+ "prop": "tabut",
+ "animation": "tabut",
+ "source": "dekor",
+ "footprint": 10.0,
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 30,
+ "voxel_size": 0.033333,
+ "fps": 8.0,
+ "frames": 1,
+ "durations": [
+  0.125
+ ],
+ "times": [
+  0.0
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  15,
+  30
+ ],
+ "pivot": [
+  7,
+  19
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 1000,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ]
+  ],
+  "2": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ]
+  ],
+  "3": [
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ]
+ },
+ "materials": {
+  "1": "wood",
+  "2": "lid",
+  "3": "trim"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "7f71dabb07c9",
+  "settings": "5a1989306c21"
+ }
+}

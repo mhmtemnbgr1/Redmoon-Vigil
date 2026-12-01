@@ -512,18 +512,8 @@ fn fire_weapons(
                         dmg.write(DamageMsg { target: e, amount: w.damage, knock, by: pid, weapon: WeaponKind::Lightning });
                     }
                     bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: target, size: 56.0 * w.area });
-                    // Gökten inen ışın ve yerde parlama (yumuşak, saydam)
-                    commands.spawn((
-                        Flash { life: 0.18, max: 0.18 },
-                        GameEntity,
-                        Sprite {
-                            image: glow.soft.clone(),
-                            color: Color::srgba(0.8, 0.9, 1.0, 0.95),
-                            custom_size: Some(Vec2::new(26.0, 560.0)),
-                            ..default()
-                        },
-                        Transform::from_translation((target + Vec2::Y * 270.0).extend(9.6)),
-                    ));
+                    // Gökten inen yıldırım (Pixlender sayfası, tabanı hedefte) ve yerde yumuşak parlama
+                    bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Bolt, pos: target, size: 560.0 });
                     commands.spawn((
                         Flash { life: 0.28, max: 0.28 },
                         GameEntity,

@@ -1,0 +1,128 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "prop",
+ "prop": "mezar_kirik",
+ "animation": "mezar_kirik",
+ "source": "dekor",
+ "footprint": 5.0,
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 20,
+ "voxel_size": 0.05,
+ "fps": 8.0,
+ "frames": 1,
+ "durations": [
+  0.125
+ ],
+ "times": [
+  0.0
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  23,
+  20
+ ],
+ "pivot": [
+  11,
+  18
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 1000,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ]
+  ],
+  "2": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ]
+  ],
+  "3": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    52,
+    101,
+    36
+   ],
+   [
+    109,
+    170,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ]
+  ]
+ },
+ "materials": {
+  "1": "stone",
+  "2": "stone_dark",
+  "3": "moss"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "16003c3c7c69",
+  "settings": "d3715059e150"
+ }
+}

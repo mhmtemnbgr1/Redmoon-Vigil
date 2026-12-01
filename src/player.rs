@@ -364,6 +364,7 @@ fn contact_damage(
     mut q: Query<(Entity, &Player, &Stats, &mut PlayerState, &Transform, &mut Health, &mut Visibility), Without<Downed>>,
     bolts: Query<(Entity, &Transform, &crate::enemy::EnemyBolt), Without<Player>>,
     hazards: Query<(&Transform, &crate::abilities::EnemyHazard), Without<Player>>,
+    beams: Query<(&Transform, &crate::beam::DragonBeam), Without<Player>>,
     mut run: ResMut<crate::scoreboard::RunStats>,
     mut buzz: MessageWriter<crate::rumble::RumbleMsg>,
     clock: Res<crate::RunClock>,
@@ -398,6 +399,12 @@ fn contact_damage(
             if h.active() && ht.translation.truncate().distance_squared(pos) < (h.radius + PLAYER_RADIUS * 0.5).powi(2) {
                 total += h.damage;
                 state.slow = state.slow.max(h.slow);
+            }
+        }
+        // Nefes yalnız ortak tick anında, eksen boyunca 32 px kalın dikdörtgende vurur.
+        for (bt, beam) in &beams {
+            if beam.hit_tick && beam.contains(bt.translation.truncate(), pos) {
+                total += beam.damage;
             }
         }
         if total <= 0.0 {

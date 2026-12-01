@@ -1,7 +1,7 @@
 //! Saldırı efektleri: mermi görselleri, isabet kıvılcımları ve patlamalar.
 //!
-//! Hepsi DawnLike'ın `Objects/Effect0/1.png` (iki karelik animasyon) ve `Items/Ammo.png`
-//! sayfalarından gelir; oyunun geri kalanıyla aynı çizim tarzındadır.
+//! Pixlender efekt sayfaları kullanılır; özel sayfası olmayan türler DawnLike'ın
+//! `Objects/Effect0/1.png` ve `Items/Ammo.png` hücrelerinden çizilir.
 
 use crate::sprites::{Anim2, Art, Cell, Clip};
 use crate::{GameEntity, GameState};
@@ -49,6 +49,8 @@ pub enum Fx {
     Spark,
     /// Rahip'in Kutsal Işığı
     Holy,
+    /// Yıldırım Asası: gökten inen yıldırım (tabanı hedefte)
+    Bolt,
     /// Patlamalar (48x48)
     BlastFire,
     BlastFrost,
@@ -74,6 +76,7 @@ impl Fx {
             Fx::Shadow => (e(3, 24), 24.0, 0.0, 0.0),
             Fx::Spark => (e(6, 21), 28.0, 0.0, 0.0),
             Fx::Holy => (e(7, 22), 64.0, 0.0, 0.0),
+            Fx::Bolt => (e(6, 21), 560.0, 0.0, 0.0),
             // Patlamalar 3x3 hücrelik; hücre konumu sol üst köşe
             Fx::BlastFire => (e(0, 0), 96.0, 0.0, 0.0),
             Fx::BlastFrost => (e(3, 6), 96.0, 0.0, 0.0),
@@ -84,9 +87,13 @@ impl Fx {
     fn big(self) -> bool {
         matches!(self, Fx::BlastFire | Fx::BlastFrost | Fx::BlastDark)
     }
+
+    fn world_pixels(self) -> bool {
+        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt)
+    }
 }
 
-const ALL_FX: [Fx; 15] = [
+const ALL_FX: [Fx; 16] = [
     Fx::Holy,
     Fx::MagicBolt,
     Fx::Arrow,
@@ -99,6 +106,7 @@ const ALL_FX: [Fx; 15] = [
     Fx::Ice,
     Fx::Shadow,
     Fx::Spark,
+    Fx::Bolt,
     Fx::BlastFire,
     Fx::BlastFrost,
     Fx::BlastDark,
@@ -111,6 +119,10 @@ fn sheet_of(fx: Fx) -> Option<&'static str> {
         Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
         Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
         Fx::BlastFire => Some("efektler/ates_patlama_24_three_quarter_3b"),
+        Fx::Ice => Some("efektler/buz_kristali_12_three_quarter_3b"),
+        Fx::BlastFrost => Some("efektler/buz_patlama_24_three_quarter_3b"),
+        Fx::Holy => Some("efektler/iyilesme_alani_yesil_24_three_quarter_3b"),
+        Fx::Bolt => Some("efektler/yildirim_288_three_quarter_3b"),
         _ => None,
     }
 }
@@ -122,15 +134,15 @@ enum FxLook {
 }
 
 impl FxLook {
-    /// `size` ekrandaki boyut: sayfalar keskin kalsın diye tam sayı katına yuvarlanır
-    fn make(&self, size: f32) -> ((Sprite, Anchor), Anim2) {
+    /// Buz ve yıldırım tam 2× çizilir; diğer sayfalar tam sayı katına yuvarlanır.
+    fn make(&self, fx: Fx, size: f32) -> ((Sprite, Anchor), Anim2) {
         match self {
             FxLook::Cell(art) => ((art.sprite(size), Anchor::CENTER), Anim2::new(art, 0.0)),
             FxLook::Sheet(clip) => {
                 let biggest = clip.info.frame[0].max(clip.info.frame[1]) as f32;
                 // Çok büyütülünce pikseller kaba durur: en fazla 4 kat
-                let scale = (size / biggest).round().clamp(1.0, 4.0);
-                // Satır 0 sağa bakar; mermi yönüne göre döndürülür
+                let scale = if fx.world_pixels() { crate::ground::SCALE } else { (size / biggest).round().clamp(1.0, 4.0) };
+                // Buz kristalinin yön satırını `projectile` seçer.
                 (clip.sprite(scale, 0), Anim2::sheet(clip, 0))
             }
         }
@@ -145,10 +157,23 @@ impl FxArt {
     pub fn sprite(&self, fx: Fx, scale: f32) -> ((Sprite, Anchor), Anim2, f32, f32) {
         let (_, size, rot, spin) = fx.look();
         let look = &self.0[&fx];
-        let (sprite, anim) = look.make(size * scale);
+        let (sprite, anim) = look.make(fx, size * scale);
         // Yeni sayfalarda görsel zaten sağa bakar ve dönmez
         let (rot, spin) = if matches!(look, FxLook::Sheet(_)) { (0.0, 0.0) } else { (rot, spin) };
         (sprite, anim, rot, spin)
+    }
+
+    /// Buz kristalinde pikseli döndürmek yerine sayfanın sekiz yönünden birini seçer.
+    pub fn projectile(&self, fx: Fx, dir: Vec2) -> ((Sprite, Anchor), Anim2, Quat, f32) {
+        if fx == Fx::Ice {
+            if let FxLook::Sheet(clip) = &self.0[&fx] {
+                // Sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7; dünya y ekseni yukarı.
+                let row = (-(dir.to_angle() / (PI / 4.0)).round() as i32).rem_euclid(8) as u32;
+                return (clip.sprite(crate::ground::SCALE, clip.row_index(row, 0)), Anim2::sheet(clip, row), Quat::IDENTITY, 0.0);
+            }
+        }
+        let (sprite, anim, rot, spin) = self.sprite(fx, 1.0);
+        (sprite, anim, Quat::from_rotation_z(dir.to_angle() + rot), spin)
     }
 }
 
@@ -162,6 +187,8 @@ struct Burst {
     life: f32,
     max: f32,
     size: f32,
+    /// Büyüyerek söner; yıldırım ve sabit piksel ölçekli buz büyümez.
+    grow: bool,
 }
 
 /// Efekt isteği
@@ -214,14 +241,16 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
             continue;
         }
         count += 1;
-        let (sprite, anim) = art.0[&msg.fx].make(msg.size);
+        let (sprite, anim) = art.0[&msg.fx].make(msg.fx, msg.size);
         let life = match msg.fx {
             Fx::Holy => 0.6,
+            // 5 kare, 18 fps
+            Fx::Bolt => 0.3,
             f if f.big() => 0.45,
             _ => 0.22,
         };
         commands.spawn((
-            Burst { life, max: life, size: msg.size },
+            Burst { life, max: life, size: msg.size, grow: msg.fx != Fx::Bolt && !msg.fx.world_pixels() },
             GameEntity,
             sprite,
             anim,
@@ -238,7 +267,9 @@ fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &m
             continue;
         }
         let k = 1.0 - b.life / b.max;
-        t.scale = Vec3::splat(0.7 + k * 0.5);
+        if b.grow {
+            t.scale = Vec3::splat(0.7 + k * 0.5);
+        }
         sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0) * alpha());
         let _ = b.size;
     }
@@ -247,5 +278,62 @@ fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &m
 fn spin(time: Res<Time>, mut q: Query<(&Spin, &mut Transform)>) {
     for (s, mut t) in &mut q {
         t.rotate_z(s.0 * time.delta_secs());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn clip(fx: Fx) -> Clip {
+        Clip { image: default(), layout: default(), info: crate::sheets::sheet(sheet_of(fx).unwrap()) }
+    }
+
+    #[test]
+    fn yildirim_istek_boyutundan_bagimsiz_iki_kat_ve_pivotta_cizilir() {
+        let look = FxLook::Sheet(clip(Fx::Bolt));
+        for size in [1.0, 560.0, 2000.0] {
+            let ((sprite, anchor), _) = look.make(Fx::Bolt, size);
+            assert_eq!(sprite.custom_size, Some(Vec2::new(142.0, 570.0)));
+            assert_eq!(anchor.0, Vec2::new(18.0 / 71.0 - 0.5, 0.5 - 280.0 / 285.0));
+        }
+    }
+
+    #[test]
+    fn buz_mermisi_sekiz_yonde_donmeden_iki_kat_cizilir() {
+        let clip = clip(Fx::Ice);
+        let art = FxArt(HashMap::from([(Fx::Ice, FxLook::Sheet(clip.clone()))]));
+        for row in 0..8 {
+            let dir = Vec2::from_angle(-(row as f32) * PI / 4.0);
+            let ((sprite, _), _, rotation, spin) = art.projectile(Fx::Ice, dir);
+            assert_eq!(sprite.custom_size, Some(Vec2::new(34.0, 18.0)));
+            assert_eq!(sprite.texture_atlas.unwrap().index, clip.row_index(row, 0));
+            assert_eq!(rotation, Quat::IDENTITY);
+            assert_eq!(spin, 0.0);
+        }
+    }
+
+    #[test]
+    fn buz_patlamasi_alan_buyuklugunden_ve_zamandan_bagimsiz_iki_kat_kalir() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .insert_resource(FxArt(HashMap::from([(Fx::BlastFrost, FxLook::Sheet(clip(Fx::BlastFrost)))])))
+            .add_message::<BurstMsg>()
+            .add_systems(Update, (spawn_bursts, tick_bursts).chain());
+        for size in [96.0, 144.0, 464.0] {
+            app.world_mut().write_message(BurstMsg { fx: Fx::BlastFrost, pos: Vec2::ZERO, size });
+        }
+        app.update();
+        for _ in 0..4 {
+            app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.1));
+            app.update();
+            let world = app.world_mut();
+            assert_eq!(world.query::<&Burst>().iter(world).count(), 3);
+            for (sprite, transform) in world.query::<(&Sprite, &Transform)>().iter(world) {
+                assert_eq!(sprite.custom_size, Some(Vec2::new(58.0, 52.0)));
+                assert_eq!(transform.scale, Vec3::ONE);
+            }
+        }
     }
 }

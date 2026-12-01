@@ -199,6 +199,17 @@ impl CharAnim {
         a
     }
 
+    /// Nefes pozu ilk saldırı karesinde tutulur. Sekiz yönün ağız pikseli,
+    /// karakterin pivot/ölçek sözleşmesiyle dünya konumuna çevrilir.
+    pub fn dragon_mouth(&self, dir: Vec2) -> Vec2 {
+        let row = (-(dir.to_angle() / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as usize;
+        let mouths = [[61.0, 19.0], [56.0, 27.0], [38.0, 33.0], [20.0, 27.0],
+            [15.0, 19.0], [26.0, 18.0], [38.0, 18.0], [50.0, 18.0]];
+        let info = self.set.clip(State::Attack).info;
+        let [x, y] = mouths[row];
+        Vec2::new(x - info.pivot[0], info.pivot[1] - info.res * 0.5 - y) * self.scale
+    }
+
     /// Başlangıç görseli
     pub fn sprite(&self) -> (Sprite, Anchor) {
         let c = self.set.clip(self.state);
@@ -276,12 +287,12 @@ fn start_attacks(mut commands: Commands, mut q: Query<(Entity, &PlayAttack, &mut
     }
 }
 
-fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Anchor, &Transform, Has<Downed>)>) {
+fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Anchor, &Transform, Has<Downed>, Option<&crate::beam::BreathPose>)>) {
     let dt = time.delta_secs();
     if dt <= 0.0 {
         return;
     }
-    for (mut a, mut sprite, mut anchor, t, down) in &mut q {
+    for (mut a, mut sprite, mut anchor, t, down, breath) in &mut q {
         let pos = t.translation.truncate();
         let delta = a.last.map_or(Vec2::ZERO, |l| pos - l);
         a.last = Some(pos);
@@ -340,6 +351,12 @@ fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Ancho
             }
         }
 
+        if let Some(breath) = breath.filter(|_| !down) {
+            a.state = State::Attack;
+            a.frame = 0;
+            a.timer = 0.0;
+            a.dir = (-(breath.0.to_angle() / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as u32;
+        }
         let c = a.set.clip(a.state);
         c.apply(&mut sprite, &mut anchor, a.scale, c.row_index(a.dir, a.frame));
         // 8 yönün hepsi ayrı çizildi: aynalama yok
