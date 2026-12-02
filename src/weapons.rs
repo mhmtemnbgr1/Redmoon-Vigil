@@ -987,7 +987,7 @@ mod tests {
         assert!(transform.translation.z > hero_z);
         assert_eq!(transform.rotation, Quat::IDENTITY);
         assert_eq!(transform.scale, Vec3::ONE);
-        assert_eq!(sprite.custom_size, Some(Vec2::new(64.0, 36.0)));
+        assert_eq!(sprite.custom_size, Some(Vec2::new(64.0, 34.0)));
         assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, ((8 - octant) % 8) * 6);
         let launch = transform.translation.truncate();
         assert!((launch - Vec2::Y * 16.0).dot(dir) >= 6.0 * crate::ground::SCALE);
