@@ -139,6 +139,8 @@ fn weighted(list: &'static [(&'static str, u32)]) -> impl Iterator<Item = &'stat
 const DECOR_GAP: f32 = 4.0;
 const PAIR_DISTANCE: f32 = 140.0;
 const MAX_RUBBLE: usize = 6;
+const MAX_DUNGEON_BONES: usize = 6;
+const BONE_Y_MAX: f32 = 14.0;
 
 struct Spot {
     index: usize,
@@ -147,6 +149,7 @@ struct Spot {
     bounds: Rect,
     pair_limited: bool,
     rubble: bool,
+    dungeon_bones: bool,
 }
 
 /// Sarılan alanın karşı kenarları da komşudur: kamera ilerlerken kutular çakışmaz.
@@ -169,6 +172,9 @@ fn can_place(spot: &Spot, placed: &[Spot]) -> bool {
     }
     // Bütün sarılan alanda altı moloz: herhangi bir kamera kadrajında da en fazla altı.
     if spot.rubble && placed.iter().filter(|p| p.rubble).count() >= MAX_RUBBLE {
+        return false;
+    }
+    if spot.dungeon_bones && placed.iter().filter(|p| p.dungeon_bones).count() >= MAX_DUNGEON_BONES {
         return false;
     }
     if spot.pair_limited {
@@ -206,7 +212,7 @@ fn arrange(props: &[Piece], scatter: &[Piece], big_count: usize, small_count: us
             let index = if rng.f32() < 0.75 { main } else { rng.index(props.len()) };
             let piece = &props[index];
             let pos = (pos / PROP_SCALE).round() * PROP_SCALE;
-            let spot = Spot { index, small: false, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble() };
+            let spot = Spot { index, small: false, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble(), dungeon_bones: piece.dungeon_bones() };
             if pos.length() >= 150.0 && can_place(&spot, &placed) {
                 placed.push(spot);
                 big += 1;
@@ -222,7 +228,7 @@ fn arrange(props: &[Piece], scatter: &[Piece], big_count: usize, small_count: us
         let pos = (pos / PROP_SCALE).round() * PROP_SCALE;
         let index = rng.index(scatter.len());
         let piece = &scatter[index];
-        let spot = Spot { index, small: true, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble() };
+        let spot = Spot { index, small: true, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble(), dungeon_bones: piece.dungeon_bones() };
         if pos.length() >= 100.0 && can_place(&spot, &placed) {
             placed.push(spot);
             small += 1;
@@ -259,7 +265,8 @@ impl Piece {
             Self::Tile { size, .. } => Rect::from_center_size(Vec2::ZERO, Vec2::splat(*size)),
             Self::Prop { info, .. } if self.bones() => Rect::from_center_size(
                 Vec2::ZERO,
-                Vec2::new(info.frame[0] as f32 * PROP_SCALE * 3.0 + 8.0, info.frame[1] as f32 * PROP_SCALE + 16.0),
+                Vec2::new(info.frame[0] as f32 * PROP_SCALE * 3.0 + 8.0,
+                    info.frame[1] as f32 * PROP_SCALE + 2.0 * BONE_Y_MAX + PROP_SCALE),
             ),
             Self::Prop { info, .. } => {
                 let [w, h] = info.frame.map(|v| v as f32);
@@ -275,6 +282,10 @@ impl Piece {
 
     fn bones(&self) -> bool {
         matches!(self, Self::Prop { info, .. } if matches!(info.name, "kemikler" | "kemikler_zindan"))
+    }
+
+    fn dungeon_bones(&self) -> bool {
+        matches!(self, Self::Prop { info, .. } if info.name == "kemikler_zindan")
     }
 
     fn pair_limited(&self) -> bool {
@@ -416,13 +427,31 @@ fn bone_layout(frame: [u32; 2], cut: (f32, f32), rng: &mut Rng) -> Vec<(Rect, Ve
     let n = 1 + rng.index(3);
     let first = rng.index(2);
     let order = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
-    let stride = rects.iter().map(|r| r.width()).fold(0.0, f32::max) * PROP_SCALE + 4.0;
-    (0..n).map(|i| {
-        let offset = i as f32 - (n - 1) as f32 * 0.5;
-        // En az 4 px yatay boşluk ve her komşuda 8 px dikey kayma: örtüşme %0.
-        let pos = Vec2::new(offset * stride * order, offset * 8.0);
-        (rects[(first + i) % 2], (pos / PROP_SCALE).round() * PROP_SCALE)
-    }).collect()
+    let mut parts = vec![(rects[first], Vec2::ZERO)];
+    let mut previous_step = Vec2::ZERO;
+    for i in 1..n {
+        let rect = rects[(first + i) % 2];
+        let (previous, pos) = parts[i - 1];
+        // Gerçek parça genişlikleri arasında en az 4 birim, değişken boşluk.
+        let dx = (previous.width() + rect.width()) * 0.5 * PROP_SCALE
+            + DECOR_GAP + rng.index(5) as f32 * PROP_SCALE;
+        let dx = (dx / PROP_SCALE).ceil() * PROP_SCALE * order;
+        let dy = (6.0 + rng.index(5) as f32 * PROP_SCALE) * if rng.f32() < 0.5 { -1.0 } else { 1.0 };
+        let mut step = Vec2::new(dx, dy);
+        // Üç parça neredeyse aynı doğruya düşerse son dikey adımı ters çevir.
+        if i == 2 && previous_step.perp_dot(step).abs() < dx.abs() * 6.0 {
+            step.y = -step.y;
+        }
+        parts.push((rect, pos + step));
+        previous_step = step;
+    }
+    let min = parts.iter().map(|(_, p)| *p).fold(Vec2::INFINITY, Vec2::min);
+    let max = parts.iter().map(|(_, p)| *p).fold(Vec2::NEG_INFINITY, Vec2::max);
+    let center = ((min + max) * 0.5 / PROP_SCALE).round() * PROP_SCALE;
+    for (_, pos) in &mut parts {
+        *pos -= center;
+    }
+    parts
 }
 
 fn bone_parts(e: &mut EntityCommands, image: Handle<Image>, frame: [u32; 2], cut: (f32, f32), tint: Color, rng: &mut Rng) {
@@ -595,6 +624,11 @@ mod tests {
                 assert_eq!(layout.iter().filter(|s| !s.small).count(), stage.decor_count, "{} / {seed}", stage.name);
                 assert_eq!(layout.iter().filter(|s| s.small).count(), stage.scatter_count, "{} / {seed}", stage.name);
                 assert!(layout.iter().filter(|s| s.rubble).count() <= 6);
+                let bones = layout.iter().filter(|s| s.dungeon_bones).count();
+                assert!(bones <= 6);
+                if stage.small_props.iter().any(|(name, _)| *name == "kemikler_zindan") {
+                    assert_eq!(bones, 6, "zindanda altı grup; bütün kamera konumlarında en çok altı");
+                }
                 for (i, a) in layout.iter().enumerate() {
                     for b in &layout[i + 1..] {
                         assert!(frame_gap(a.bounds, b.bounds).max_element() >= 4.0, "{} / {seed}", stage.name);
@@ -612,7 +646,7 @@ mod tests {
         let piece = &fake_pieces(&[("kafes", 1)])[0];
         let spot = |x| {
             let pos = Vec2::new(x, 0.0);
-            Spot { index: 0, small: false, pos, bounds: piece.bounds(pos), pair_limited: true, rubble: false }
+            Spot { index: 0, small: false, pos, bounds: piece.bounds(pos), pair_limited: true, rubble: false, dungeon_bones: false }
         };
         assert!(!can_place(&spot(1198.0), &[spot(-1198.0)]));
         let pair = [spot(0.0), spot(100.0)];
@@ -629,7 +663,9 @@ mod tests {
             let Piece::Prop { info, .. } = piece else { unreachable!() };
             let reserved = piece.bounds(Vec2::ZERO);
             let mut counts = [false; 3];
-            for seed in 0..100 {
+            let mut horizontal = Vec::new();
+            let mut vertical = Vec::new();
+            for seed in 0..1024 {
                 let layout = bone_layout(info.frame, cut, &mut Rng::new(seed));
                 counts[layout.len() - 1] = true;
                 for (i, (frame, pos)) in layout.iter().enumerate() {
@@ -638,11 +674,26 @@ mod tests {
                     for (other, offset) in &layout[i + 1..] {
                         let b = Rect::from_center_size(*offset, other.size() * PROP_SCALE);
                         assert!(frame_gap(a, b).max_element() >= 4.0);
-                        assert!((pos.y - offset.y).abs() >= 4.0);
                     }
+                }
+                for pair in layout.windows(2) {
+                    let step = pair[1].1 - pair[0].1;
+                    assert!((6.0..=14.0).contains(&step.y.abs()));
+                    let gap = step.x.abs() - (pair[0].0.width() + pair[1].0.width()) * PROP_SCALE * 0.5;
+                    assert!((4.0..=14.0).contains(&gap));
+                    if !horizontal.contains(&step.x.abs()) { horizontal.push(step.x.abs()); }
+                    if !vertical.contains(&step.y) { vertical.push(step.y); }
+                }
+                if layout.len() == 3 {
+                    let a = layout[1].1 - layout[0].1;
+                    let b = layout[2].1 - layout[1].1;
+                    assert!(a.perp_dot(b).abs() >= b.x.abs() * 6.0, "{name} / {seed}: sıra oluştu");
                 }
             }
             assert_eq!(counts, [true; 3]);
+            assert!(horizontal.len() >= 4, "yatay aralık değişmeli");
+            assert!(vertical.iter().any(|y| *y > 0.0) && vertical.iter().any(|y| *y < 0.0));
+            assert!(vertical.len() >= 8, "dikey adımın hem yönü hem boyu değişmeli");
         }
     }
 

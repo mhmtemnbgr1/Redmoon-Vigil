@@ -189,7 +189,8 @@ pub const STAGES: [StageDef; 3] = [
         decor_count: 150,
         decor_tint: Color::srgb(0.9, 0.85, 0.85),
         scatter: &[decor(0, 12), decor(1, 12), decor(2, 12), decor(3, 12), decor(0, 13), decor(2, 13), decor(4, 13)],
-        scatter_count: 140,
+        // Sarılan alanın tamamında en çok altı kemik grubu ve altı moloz.
+        scatter_count: 12,
         props: &[("samdan", 6), ("samdan_kisa", 4), ("fici", 3), ("fici_kucuk", 2), ("kup", 4), ("kafes", 1), ("kafes_acik", 1), ("tabut", 1), ("tabut_acik", 1)],
         small_props: &[("kemikler_zindan", 2), ("moloz", 1)],
         ground_style: GroundStyle {
