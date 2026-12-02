@@ -1,0 +1,97 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "effect",
+ "effect": "kemik",
+ "effect_kind": "projectile",
+ "render": "3b",
+ "animation": "kemik",
+ "source": "efekt",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 14,
+ "voxel_size": 0.071429,
+ "fps": 15.28,
+ "frames": 8,
+ "durations": [
+  0.0654,
+  0.0654,
+  0.0654,
+  0.0654,
+  0.0654,
+  0.0654,
+  0.0654,
+  0.0654
+ ],
+ "times": [
+  0.0,
+  0.0654,
+  0.1309,
+  0.1963,
+  0.2618,
+  0.3272,
+  0.3927,
+  0.4581
+ ],
+ "poses": null,
+ "loop": true,
+ "directions": [
+  "right"
+ ],
+ "frame_size": [
+  13,
+  13
+ ],
+ "pivot": [
+  6,
+  6
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "right": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 1000,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    222,
+    238,
+    214
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ]
+ },
+ "materials": {
+  "1": "bone"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "bd919cd7b057",
+  "settings": "a0535aeccf4b"
+ }
+}

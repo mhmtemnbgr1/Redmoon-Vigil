@@ -66,7 +66,7 @@ impl Fx {
             Fx::MagicBolt => (e(5, 18), 32.0, 0.0, 0.0),
             // Ok: ucu sol alta (225°) bakıyor
             Fx::Arrow => (Cell::still("Items/Ammo", 0, 2), 32.0, -1.25 * PI, 0.0),
-            Fx::Bone => (e(0, 25), 28.0, 0.0, 12.0),
+            Fx::Bone => (e(0, 25), 28.0, 0.0, 0.0),
             Fx::Skull => (e(0, 23), 28.0, 0.0, 0.0),
             Fx::Fireball => (e(1, 24), 24.0, 0.0, 0.0),
             Fx::Flame => (e(1, 21), 28.0, 0.0, 0.0),
@@ -89,7 +89,7 @@ impl Fx {
     }
 
     pub(crate) fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFire | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark | Fx::Web | Fx::Spark)
+        matches!(self, Fx::Ice | Fx::BlastFire | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark | Fx::Web | Fx::Spark | Fx::Bone)
     }
 }
 
@@ -115,6 +115,8 @@ const ALL_FX: [Fx; 16] = [
 /// Pixlender paketindeki efekt sayfası (varsa DawnLike hücresinin yerine kullanılır)
 fn sheet_of(fx: Fx) -> Option<&'static str> {
     match fx {
+        Fx::Bone => Some("efektler/kemik_14_three_quarter_3b"),
+        Fx::Web => Some("efektler/ag_12_three_quarter_3b"),
         Fx::Arrow => Some("efektler/ok_14_three_quarter_3b"),
         Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
         Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
@@ -183,12 +185,12 @@ impl FxArt {
             }
         }
         let (sprite, anim, rot, spin) = self.sprite(fx, 1.0);
-        let rotation = if fx == Fx::Web { Quat::IDENTITY } else { Quat::from_rotation_z(dir.to_angle() + rot) };
+        let rotation = if matches!(fx, Fx::Bone | Fx::Web) { Quat::IDENTITY } else { Quat::from_rotation_z(dir.to_angle() + rot) };
         (sprite, anim, rotation, spin)
     }
 }
 
-/// Kendi etrafında döner (kemik, ağ)
+/// Kendi etrafında döner (örneğin bumerang); kemik ve ağ sayfa kareleriyle döner.
 #[derive(Component)]
 pub struct Spin(pub f32);
 
@@ -316,6 +318,8 @@ mod tests {
             .register_asset_loader(bevy::image::ImageLoader::new(bevy::image::CompressedImageFormats::NONE));
         let mut loaded = Vec::new();
         for (fx, source) in [
+            (Fx::Bone, include_str!("../assets/chars/efektler/kemik_14_three_quarter_3b.json")),
+            (Fx::Web, include_str!("../assets/chars/efektler/ag_12_three_quarter_3b.json")),
             (Fx::Ice, include_str!("../assets/chars/efektler/buz_kristali_12_three_quarter_3b.json")),
             (Fx::Bolt, include_str!("../assets/chars/efektler/yildirim_288_three_quarter_3b.json")),
             (Fx::BlastFrost, include_str!("../assets/chars/efektler/buz_patlama_24_three_quarter_3b.json")),
@@ -380,6 +384,48 @@ mod tests {
             for scale in [0.5, 1.0, 4.0] {
                 assert_eq!(art.sprite(fx, scale).0.0.custom_size,
                     Some(Vec2::from(clip.info.frame.map(|v| v as f32)) * 2.0));
+            }
+        }
+    }
+
+    #[test]
+    fn kemik_ve_ag_karelerle_doner_pikselleri_donmez_ve_nabizla_buyumez() {
+        for (fx, frames, size) in [(Fx::Bone, 8, 26.0), (Fx::Web, 4, 30.0)] {
+            let clip = clip(fx);
+            assert_eq!(clip.info.frames, frames);
+            assert!(clip.info.looping);
+            if fx == Fx::Bone {
+                let period: f32 = clip.info.durations.iter().sum();
+                assert!((2.0 * PI / period - 12.0).abs() < 0.02);
+            }
+            let art = FxArt(HashMap::from([(fx, FxLook::Sheet(clip.clone()))]));
+            for angle in [0.0, 0.3, PI / 4.0, PI, -2.1] {
+                let dir = Vec2::from_angle(angle);
+                let ((sprite, anchor), _, rotation, spin) = art.projectile(fx, dir);
+                assert_eq!(sprite.custom_size, Some(Vec2::splat(size)));
+                assert_eq!(anchor, clip.anchor());
+                assert_eq!(rotation, Quat::IDENTITY);
+                assert_eq!(spin, 0.0);
+            }
+            let mut app = App::new();
+            app.insert_resource(Time::<()>::default())
+                .insert_resource(State::new(GameState::Playing))
+                .add_plugins(crate::sprites::SpritesPlugin);
+            crate::abilities::bolt(&mut app.world_mut().commands(), &art, Vec2::ZERO,
+                Vec2::new(1.0, 2.0).normalize(), 200.0, 10.0, fx);
+            app.world_mut().flush();
+            for step in 0..frames * 3 {
+                app.update();
+                let world = app.world_mut();
+                let (sprite, transform, bolt, spin) = world.query::<(&Sprite, &Transform, &crate::enemy::EnemyBolt, Option<&Spin>)>()
+                    .single(world).unwrap();
+                assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, (step % frames) as usize);
+                assert_eq!(sprite.custom_size, Some(Vec2::splat(size)));
+                assert_eq!(transform.rotation, Quat::IDENTITY);
+                assert_eq!(transform.scale, Vec3::ONE);
+                assert!(spin.is_none());
+                assert!(!bolt.pulse);
+                world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(clip.info.durations[(step % frames) as usize] + 0.000001));
             }
         }
     }

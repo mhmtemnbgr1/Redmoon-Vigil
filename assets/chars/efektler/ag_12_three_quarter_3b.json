@@ -1,0 +1,89 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "effect",
+ "effect": "ag",
+ "effect_kind": "projectile",
+ "render": "3b",
+ "animation": "ag",
+ "source": "efekt",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 12,
+ "voxel_size": 0.083333,
+ "fps": 6.0,
+ "frames": 4,
+ "durations": [
+  0.1667,
+  0.1667,
+  0.1667,
+  0.1667
+ ],
+ "times": [
+  0.0,
+  0.1667,
+  0.3333,
+  0.5
+ ],
+ "poses": null,
+ "loop": true,
+ "directions": [
+  "right"
+ ],
+ "frame_size": [
+  15,
+  15
+ ],
+ "pivot": [
+  7,
+  7
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "right": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 1000,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ]
+ },
+ "materials": {
+  "1": "silk"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "bd919cd7b057",
+  "settings": "868c94635bce"
+ }
+}
