@@ -89,7 +89,7 @@ impl Fx {
     }
 
     pub(crate) fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark)
+        matches!(self, Fx::Ice | Fx::BlastFire | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark)
     }
 }
 
@@ -193,6 +193,8 @@ struct Burst {
     size: f32,
     /// Büyüyerek söner; sabit piksel ölçekli efektler büyümez.
     grow: bool,
+    /// Ateşin sönüşünü sayfanın kareleri çizer; zeminle alfa karışımı yapılmaz.
+    fade: bool,
 }
 
 /// Efekt isteği
@@ -250,12 +252,12 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
             Fx::Holy => 0.6,
             // 5 kare, 18 fps
             Fx::Bolt => 0.3,
-            Fx::BlastDark => crate::sheets::sheet(sheet_of(msg.fx).unwrap()).durations.iter().sum(),
+            Fx::BlastFire | Fx::BlastDark => crate::sheets::sheet(sheet_of(msg.fx).unwrap()).durations.iter().sum(),
             f if f.big() => 0.45,
             _ => 0.22,
         };
         commands.spawn((
-            Burst { life, max: life, size: msg.size, grow: msg.fx != Fx::Bolt && !msg.fx.world_pixels() },
+            Burst { life, max: life, size: msg.size, grow: msg.fx != Fx::Bolt && !msg.fx.world_pixels(), fade: msg.fx != Fx::BlastFire },
             GameEntity,
             sprite,
             anim,
@@ -275,7 +277,8 @@ fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &m
         if b.grow {
             t.scale = Vec3::splat(0.7 + k * 0.5);
         }
-        sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0) * alpha());
+        let opacity = if b.fade { (1.0 - k * k).clamp(0.0, 1.0) } else { 1.0 };
+        sprite.color = Color::WHITE.with_alpha(opacity * alpha());
         let _ = b.size;
     }
 }
@@ -411,6 +414,11 @@ mod tests {
     }
 
     #[test]
+    fn ates_patlamasi_iki_kat_cizilir_ve_sonerken_zeminle_karismaz() {
+        sabit_patlama(Fx::BlastFire, Vec2::splat(52.0));
+    }
+
+    #[test]
     fn sifa_alan_isteginden_ve_zamandan_bagimsiz_iki_kat_kalir() {
         assert!(clip(Fx::Holy).info.looping);
         sabit_patlama(Fx::Holy, Vec2::new(50.0, 52.0));
@@ -434,6 +442,9 @@ mod tests {
             for (sprite, transform) in world.query::<(&Sprite, &Transform)>().iter(world) {
                 assert_eq!(sprite.custom_size, Some(expected));
                 assert_eq!(transform.scale, Vec3::ONE);
+                if fx == Fx::BlastFire {
+                    assert_eq!(sprite.color.alpha(), alpha());
+                }
             }
         }
     }
