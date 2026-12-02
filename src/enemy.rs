@@ -221,7 +221,7 @@ pub struct EnemyBolt {
     pub vel: Vec2,
     pub damage: f32,
     pub life: f32,
-    /// Hafif büyüyüp küçülme; sabit piksel ölçeği isteyen buz kristalinde kapalı.
+    /// Hafif büyüyüp küçülme; sabit piksel ölçekli mermilerde kapalı.
     pub pulse: bool,
     /// Değerse oyuncuyu bu kadar saniye yavaşlatır (örümcek ağı)
     pub slow: f32,

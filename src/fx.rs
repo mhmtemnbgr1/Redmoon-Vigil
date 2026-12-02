@@ -88,8 +88,8 @@ impl Fx {
         matches!(self, Fx::BlastFire | Fx::BlastFrost | Fx::BlastDark)
     }
 
-    fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt | Fx::Holy)
+    pub(crate) fn world_pixels(self) -> bool {
+        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::BlastDark)
     }
 }
 
@@ -119,6 +119,9 @@ fn sheet_of(fx: Fx) -> Option<&'static str> {
         Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
         Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
         Fx::BlastFire => Some("efektler/ates_patlama_24_three_quarter_3b"),
+        Fx::Blood => Some("efektler/kan_kuresi_12_three_quarter_3b"),
+        Fx::MagicBolt => Some("efektler/buyu_mermisi_16_three_quarter_3b"),
+        Fx::BlastDark => Some("efektler/karanlik_patlama_24_three_quarter_3b"),
         Fx::Ice => Some("efektler/buz_kristali_12_three_quarter_3b"),
         Fx::BlastFrost => Some("efektler/buz_patlama_24_three_quarter_3b"),
         Fx::Holy => Some("efektler/iyilesme_alani_yesil_24_three_quarter_3b"),
@@ -134,7 +137,7 @@ enum FxLook {
 }
 
 impl FxLook {
-    /// Buz, yıldırım ve şifa tam 2× çizilir; diğer sayfalar tam sayı katına yuvarlanır.
+    /// Dünya pikseli kullanan efektler tam 2× çizilir; diğerleri tam sayı katına yuvarlanır.
     fn make(&self, fx: Fx, size: f32) -> ((Sprite, Anchor), Anim2) {
         match self {
             FxLook::Cell(art) => ((art.sprite(size), Anchor::CENTER), Anim2::new(art, 0.0)),
@@ -142,7 +145,7 @@ impl FxLook {
                 let biggest = clip.info.frame[0].max(clip.info.frame[1]) as f32;
                 // Çok büyütülünce pikseller kaba durur: en fazla 4 kat
                 let scale = if fx.world_pixels() { crate::ground::SCALE } else { (size / biggest).round().clamp(1.0, 4.0) };
-                // Buz kristalinin yön satırını `projectile` seçer.
+                // Yönlü mermilerin satırını `projectile` seçer.
                 (clip.sprite(scale, 0), Anim2::sheet(clip, 0))
             }
         }
@@ -163,9 +166,9 @@ impl FxArt {
         (sprite, anim, rot, spin)
     }
 
-    /// Buz kristalinde pikseli döndürmek yerine sayfanın sekiz yönünden birini seçer.
+    /// Sabit ölçekli mermilerde pikseli döndürmek yerine sekiz yönden birini seçer.
     pub fn projectile(&self, fx: Fx, dir: Vec2) -> ((Sprite, Anchor), Anim2, Quat, f32) {
-        if fx == Fx::Ice {
+        if matches!(fx, Fx::Ice | Fx::Blood | Fx::MagicBolt) {
             if let FxLook::Sheet(clip) = &self.0[&fx] {
                 // Sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7; dünya y ekseni yukarı.
                 let row = (-(dir.to_angle() / (PI / 4.0)).round() as i32).rem_euclid(8) as u32;
@@ -246,6 +249,7 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
             Fx::Holy => 0.6,
             // 5 kare, 18 fps
             Fx::Bolt => 0.3,
+            Fx::BlastDark => crate::sheets::sheet(sheet_of(msg.fx).unwrap()).durations.iter().sum(),
             f if f.big() => 0.45,
             _ => 0.22,
         };
@@ -288,6 +292,88 @@ mod tests {
 
     fn clip(fx: Fx) -> Clip {
         Clip { image: default(), layout: default(), info: crate::sheets::sheet(sheet_of(fx).unwrap()) }
+    }
+
+    #[test]
+    fn yeni_efekt_sayfalari_yuklenir_ve_json_bilgileriyle_eslesir() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin {
+            file_path: format!("{}/assets", env!("CARGO_MANIFEST_DIR")),
+            ..default()
+        }, bevy::image::ImagePlugin::default_nearest()))
+            .init_asset::<TextureAtlasLayout>()
+            .register_asset_loader(bevy::image::ImageLoader::new(bevy::image::CompressedImageFormats::NONE));
+        let mut loaded = Vec::new();
+        for (fx, source) in [
+            (Fx::Blood, include_str!("../assets/chars/efektler/kan_kuresi_12_three_quarter_3b.json")),
+            (Fx::MagicBolt, include_str!("../assets/chars/efektler/buyu_mermisi_16_three_quarter_3b.json")),
+            (Fx::BlastDark, include_str!("../assets/chars/efektler/karanlik_patlama_24_three_quarter_3b.json")),
+        ] {
+            let json: serde_json::Value = serde_json::from_str(source).unwrap();
+            let info = clip(fx).info;
+            assert_eq!(info.frame, serde_json::from_value::<[u32; 2]>(json["frame_size"].clone()).unwrap());
+            assert_eq!(info.pivot, serde_json::from_value::<[f32; 2]>(json["pivot"].clone()).unwrap());
+            assert_eq!(info.durations, serde_json::from_value::<Vec<f32>>(json["durations"].clone()).unwrap());
+            assert_eq!(info.frames as u64, json["frames"].as_u64().unwrap());
+            assert_eq!(info.dirs as usize, json["directions"].as_array().unwrap().len());
+            assert_eq!(info.looping, json["loop"].as_bool().unwrap());
+            assert_eq!(info.res, json["resolution"].as_f64().unwrap() as f32);
+            assert!(info.effect);
+            let world = app.world_mut();
+            let server = world.resource::<AssetServer>().clone();
+            let sheet = Clip::load(info, &server, &mut world.resource_mut::<Assets<TextureAtlasLayout>>());
+            let atlas = world.resource::<Assets<TextureAtlasLayout>>().get(&sheet.layout).unwrap();
+            assert_eq!(atlas.textures.len(), (info.frames * info.dirs) as usize);
+            assert_eq!(atlas.textures[0].size(), UVec2::from(info.frame));
+            loaded.push(sheet);
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            app.update();
+            let images = app.world().resource::<Assets<Image>>();
+            if loaded.iter().all(|c| images.get(&c.image).is_some()) { break; }
+            assert!(std::time::Instant::now() < deadline, "efekt PNG'leri yüklenemedi");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        for sheet in loaded {
+            let image = app.world().resource::<Assets<Image>>().get(&sheet.image).unwrap();
+            assert_eq!(image.size(), UVec2::new(sheet.info.frame[0] * sheet.info.frames, sheet.info.frame[1] * sheet.info.dirs));
+        }
+    }
+
+    #[test]
+    fn yeni_mermiler_sekiz_yonde_pivotta_donmeden_iki_kat_cizilir() {
+        for fx in [Fx::Blood, Fx::MagicBolt] {
+            let clip = clip(fx);
+            let art = FxArt(HashMap::from([(fx, FxLook::Sheet(clip.clone()))]));
+            for row in 0..8 {
+                let dir = Vec2::from_angle(-(row as f32) * PI / 4.0);
+                let ((sprite, anchor), _, rotation, spin) = art.projectile(fx, dir);
+                assert_eq!(sprite.custom_size, Some(Vec2::from(clip.info.frame.map(|v| v as f32)) * 2.0));
+                assert_eq!(anchor, clip.anchor());
+                assert_eq!(sprite.texture_atlas.unwrap().index, clip.row_index(row, 0));
+                assert_eq!(rotation, Quat::IDENTITY);
+                assert_eq!(spin, 0.0);
+                let mut world = World::new();
+                crate::abilities::bolt(&mut world.commands(), &art, Vec2::ZERO, dir, 200.0, 10.0, fx);
+                world.flush();
+                let (bolt, transform) = world.query::<(&crate::enemy::EnemyBolt, &Transform)>().single(&world).unwrap();
+                assert!(!bolt.pulse);
+                assert_eq!(transform.rotation, Quat::IDENTITY);
+                assert_eq!(transform.scale, Vec3::ONE);
+            }
+            for scale in [0.5, 1.0, 4.0] {
+                assert_eq!(art.sprite(fx, scale).0.0.custom_size,
+                    Some(Vec2::from(clip.info.frame.map(|v| v as f32)) * 2.0));
+            }
+        }
+    }
+
+    #[test]
+    fn karanlik_patlama_buyumeden_iki_kat_kalir() {
+        assert!(!clip(Fx::BlastDark).info.looping);
+        assert_eq!(clip(Fx::BlastDark).info.frames, 7);
+        sabit_patlama(Fx::BlastDark, Vec2::new(46.0, 48.0));
     }
 
     #[test]

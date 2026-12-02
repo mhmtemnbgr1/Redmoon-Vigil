@@ -615,6 +615,24 @@ mod tests {
     }
 
     #[test]
+    fn guncel_acik_sandik_ve_kafes_kutulari_dort_birim_bosluk_birakir() {
+        assert_eq!(PROP_SCALE, 2.0);
+        assert_eq!(props::prop("sandik_acik").frame, [22, 19]);
+        assert_eq!(props::prop("kafes_acik").frame, [21, 29]);
+        for name in ["sandik_acik", "kafes_acik"] {
+            let piece = &fake_pieces(&[(name, 1)])[0];
+            let bounds = piece.bounds(Vec2::ZERO);
+            let spot = |y| {
+                let pos = Vec2::new(0.0, y);
+                Spot { index: 0, small: false, pos, bounds: piece.bounds(pos),
+                    pair_limited: false, rubble: false, dungeon_bones: false }
+            };
+            assert!(!can_place(&spot(bounds.height() + 3.0), &[spot(0.0)]));
+            assert!(can_place(&spot(bounds.height() + 4.0), &[spot(0.0)]));
+        }
+    }
+
+    #[test]
     fn tum_bolumlerde_kumeler_ve_kucuk_dekor_dort_piksel_aralikla_sarilir() {
         for stage in crate::stages::STAGES {
             for seed in 0..16 {
@@ -658,9 +676,14 @@ mod tests {
 
     #[test]
     fn kemik_grubu_bir_uc_parca_dikey_kayma_ve_bosluga_sahiptir() {
-        for (name, cut) in [("kemikler", (10.0, 13.0)), ("kemikler_zindan", (9.0, 12.0))] {
+        for name in ["kemikler", "kemikler_zindan"] {
             let piece = &fake_pieces(&[(name, 1)])[0];
             let Piece::Prop { info, .. } = piece else { unreachable!() };
+            let source = std::fs::read(format!("{}/assets/dekor/{}.png", env!("CARGO_MANIFEST_DIR"), info.key)).unwrap();
+            let image = Image::from_buffer(&source, bevy::image::ImageType::Extension("png"),
+                bevy::image::CompressedImageFormats::NONE, true, bevy::image::ImageSampler::nearest(),
+                bevy::asset::RenderAssetUsages::default()).unwrap();
+            let cut = bone_cut(&image, info.frame).expect("güncel gölgeler kemiklerin saydam aralığını kapatmamalı");
             let reserved = piece.bounds(Vec2::ZERO);
             let mut counts = [false; 3];
             let mut horizontal = Vec::new();

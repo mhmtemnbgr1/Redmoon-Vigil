@@ -127,7 +127,7 @@ pub fn bolt_ex(
 ) {
     let (sprite, anim, rotation, spin) = fx.projectile(look, dir);
     let mut e = commands.spawn((
-        EnemyBolt { vel: dir * speed, damage, life, pulse: look != Fx::Ice, slow, pool },
+        EnemyBolt { vel: dir * speed, damage, life, pulse: !look.world_pixels(), slow, pool },
         GameEntity,
         sprite,
         anim,
@@ -179,6 +179,7 @@ fn use_abilities(
     beam_art: Res<crate::beam::BeamArt>,
     mut rng: ResMut<Rng>,
     mut hazards: MessageWriter<HazardMsg>,
+    mut bursts: MessageWriter<BurstMsg>,
     clock: Res<crate::RunClock>,
     players: Query<&Transform, (With<Player>, Without<Downed>, Without<Enemy>)>,
     mut q: Query<(Entity, &mut Transform, &mut Sprite, &Enemy, &mut Ability, Option<&Boss>, Has<crate::enemy::Elite>), Without<Player>>,
@@ -235,6 +236,9 @@ fn use_abilities(
                 t.translation.y = spot.y;
                 sprite.color = e.base_color;
                 ab.phase = Phase::Idle;
+                if matches!(kind, EnemyKind::Ghost | EnemyKind::DemonLord) {
+                    bursts.write(BurstMsg { fx: Fx::BlastDark, pos: spot, size: 48.0 });
+                }
                 if kind == EnemyKind::VampireLord {
                     // Belirdiği yerde kan halkası
                     nova(&mut commands, &fx, spot, 10, rng.f32() * TAU, 150.0, e.damage * 0.4, Fx::Blood);

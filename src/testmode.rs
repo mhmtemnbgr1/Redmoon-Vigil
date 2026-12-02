@@ -40,6 +40,7 @@ impl Plugin for TestModePlugin {
         .add_systems(Startup, start)
         .add_systems(OnEnter(GameState::Playing), boss_jump)
         .add_systems(Update, shots.run_if(in_state(GameState::Playing)))
+        .add_systems(Update, new_fx_shots.run_if(in_state(GameState::Playing)))
         .add_systems(Update, menu_shots.run_if(
             in_state(GameState::MainMenu)
                 .or_else(in_state(GameState::Story))
@@ -53,6 +54,38 @@ impl Plugin for TestModePlugin {
         .add_systems(Update, game_over_shot.run_if(in_state(GameState::GameOver)))
         .add_systems(Update, victory_shot.run_if(in_state(GameState::Victory)))
         .add_systems(Update, weak_bosses.run_if(in_state(GameState::Playing)));
+    }
+}
+
+/// Kısa efektler periyodik karelerin arasına düşmesin: kadraj ortasına geldiklerinde kaydet.
+fn new_fx_shots(
+    mut commands: Commands,
+    test: Res<TestMode>,
+    server: Res<AssetServer>,
+    cameras: Query<&Transform, With<Camera2d>>,
+    sprites: Query<(&Sprite, &Transform), With<crate::sprites::Anim2>>,
+    mut captured: Local<[bool; 3]>,
+) {
+    if captured.iter().all(|done| *done) { return; }
+    let Ok(camera) = cameras.single() else { return };
+    for (sprite, transform) in &sprites {
+        // Tek oyunculu kamerada bile bütün efektin ekranda kalacağı merkez bölge.
+        if transform.translation.truncate().distance(camera.translation.truncate()) > 160.0 { continue; }
+        let Some(path) = server.get_path(sprite.image.id()) else { continue };
+        let Some(stem) = path.path().file_stem().and_then(|s| s.to_str()) else { continue };
+        let (index, name) = match stem {
+            "kan_kuresi_12_three_quarter_3b" => (0, "kan_kuresi"),
+            "buyu_mermisi_16_three_quarter_3b" => (1, "buyu_mermisi"),
+            "karanlik_patlama_24_three_quarter_3b" => (2, "karanlik_patlama"),
+            _ => continue,
+        };
+        // Patlamanın ilk karesi yalnızca küçük bir kıvılcım; açılmış hâlini yakala.
+        if index == 2 && sprite.texture_atlas.as_ref().is_none_or(|atlas| atlas.index < 3) { continue; }
+        if !captured[index] {
+            captured[index] = true;
+            commands.spawn(Screenshot::primary_window())
+                .observe(save_to_disk(format!("{}/efekt_{name}.png", test.dir)));
+        }
     }
 }
 

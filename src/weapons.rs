@@ -474,9 +474,11 @@ fn fire_weapons(
                 for i in 0..w.amount as usize {
                     let target = targets[i % targets.len()];
                     let dir = (target - ppos).normalize_or(Vec2::X);
-                    let ((bolt, _), anim, rot, _) = fx.sprite(crate::fx::Fx::MagicBolt, 1.0);
-                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 10.0, bolt, rot, pid, WeaponKind::MagicBolt);
-                    commands.entity(id).insert(anim);
+                    let ((bolt, anchor), anim, rotation, _) = fx.projectile(crate::fx::Fx::MagicBolt, dir);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 10.0, bolt, 0.0, pid, WeaponKind::MagicBolt);
+                    // Alan yükseltmesi hasar yarıçapını etkiler; Pixlender görseli sabit 2× kalır.
+                    commands.entity(id).insert((anchor, anim,
+                        Transform::from_translation(ppos.extend(8.0)).with_rotation(rotation)));
                 }
             }
             WeaponKind::Knife => {
