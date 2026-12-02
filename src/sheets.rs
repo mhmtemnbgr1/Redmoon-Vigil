@@ -151,7 +151,7 @@ pub static SHEETS: &[SheetInfo] = &[
     SheetInfo { key: "bosslar/vampir_lordu/Spell_Simple_Shoot_40_three_quarter", frame: [40, 44], pivot: [20.0, 39.0], frames: 6, dirs: 8, durations: &[0.1, 0.1, 0.1, 0.1, 0.1, 0.1], looping: false, res: 40.0, effect: false },
     SheetInfo { key: "bosslar/vampir_lordu/Sword_Attack_40_three_quarter", frame: [58, 58], pivot: [29.0, 45.0], frames: 6, dirs: 8, durations: &[0.3067, 0.3066, 0.3067, 0.3067, 0.3066, 0.3067], looping: false, res: 40.0, effect: false },
     SheetInfo { key: "bosslar/vampir_lordu/Walk_Loop_40_three_quarter", frame: [36, 45], pivot: [18.0, 41.0], frames: 6, dirs: 8, durations: &[0.4146, 0.084, 0.1681, 0.4142, 0.0841, 0.1683], looping: true, res: 40.0, effect: false },
-    SheetInfo { key: "efektler/buz_kristali_12_three_quarter_3b", frame: [19, 11], pivot: [9.0, 6.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 12.0, effect: true },
+    SheetInfo { key: "efektler/buz_kristali_12_three_quarter_3b", frame: [15, 11], pivot: [7.0, 6.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 12.0, effect: true },
     SheetInfo { key: "efektler/buz_patlama_24_three_quarter_3b", frame: [27, 25], pivot: [14.0, 11.0], frames: 7, dirs: 1, durations: &[0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667], looping: false, res: 24.0, effect: true },
     SheetInfo { key: "efektler/iyilesme_alani_yesil_24_three_quarter_3b", frame: [25, 26], pivot: [12.0, 20.0], frames: 8, dirs: 1, durations: &[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], looping: true, res: 24.0, effect: true },
     SheetInfo { key: "efektler/yildirim_288_three_quarter_3b", frame: [89, 285], pivot: [20.0, 280.0], frames: 5, dirs: 1, durations: &[0.0556, 0.0556, 0.0556, 0.0556, 0.0556], looping: false, res: 288.0, effect: true },
@@ -162,10 +162,10 @@ pub static SHEETS: &[SheetInfo] = &[
     SheetInfo { key: "efektler/kan_kuresi_12_three_quarter_3b", frame: [14, 10], pivot: [7.0, 5.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 12.0, effect: true },
     SheetInfo { key: "efektler/buyu_mermisi_16_three_quarter_3b", frame: [32, 18], pivot: [16.0, 9.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 16.0, effect: true },
     SheetInfo { key: "efektler/karanlik_patlama_24_three_quarter_3b", frame: [24, 23], pivot: [11.0, 11.0], frames: 7, dirs: 1, durations: &[0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667], looping: false, res: 24.0, effect: true },
-    SheetInfo { key: "efektler/alevli_kafatasi_14_three_quarter_3b", frame: [27, 26], pivot: [13.0, 14.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 14.0, effect: true },
+    SheetInfo { key: "efektler/alevli_kafatasi_14_three_quarter_3b", frame: [25, 23], pivot: [12.0, 12.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 14.0, effect: true },
     SheetInfo { key: "efektler/kemik_14_three_quarter_3b", frame: [13, 13], pivot: [6.0, 6.0], frames: 8, dirs: 1, durations: &[0.0654, 0.0654, 0.0654, 0.0654, 0.0654, 0.0654, 0.0654, 0.0654], looping: true, res: 14.0, effect: true },
-    SheetInfo { key: "efektler/ag_12_three_quarter_3b", frame: [15, 15], pivot: [7.0, 7.0], frames: 4, dirs: 1, durations: &[0.1667, 0.1667, 0.1667, 0.1667], looping: true, res: 12.0, effect: true },
-    SheetInfo { key: "efektler/alev_13_three_quarter_3b", frame: [30, 23], pivot: [15.0, 11.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 13.0, effect: true },
+    SheetInfo { key: "efektler/ag_26_three_quarter_3b", frame: [27, 28], pivot: [13.0, 13.0], frames: 4, dirs: 1, durations: &[0.1667, 0.1667, 0.1667, 0.1667], looping: true, res: 26.0, effect: true },
+    SheetInfo { key: "efektler/alev_13_three_quarter_3b", frame: [32, 24], pivot: [16.0, 13.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 13.0, effect: true },
     SheetInfo { key: "efektler/kivilcim_12_three_quarter_3b", frame: [12, 14], pivot: [4.0, 9.0], frames: 5, dirs: 1, durations: &[0.0556, 0.0556, 0.0556, 0.0556, 0.0556], looping: false, res: 12.0, effect: true },
 ];
 

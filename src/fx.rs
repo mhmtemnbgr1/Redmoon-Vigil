@@ -116,7 +116,7 @@ const ALL_FX: [Fx; 16] = [
 fn sheet_of(fx: Fx) -> Option<&'static str> {
     match fx {
         Fx::Bone => Some("efektler/kemik_14_three_quarter_3b"),
-        Fx::Web => Some("efektler/ag_12_three_quarter_3b"),
+        Fx::Web => Some("efektler/ag_26_three_quarter_3b"),
         Fx::Flame => Some("efektler/alev_13_three_quarter_3b"),
         Fx::Spark => Some("efektler/kivilcim_12_three_quarter_3b"),
         Fx::Arrow => Some("efektler/ok_14_three_quarter_3b"),
@@ -319,8 +319,13 @@ mod tests {
             .register_asset_loader(bevy::image::ImageLoader::new(bevy::image::CompressedImageFormats::NONE));
         let mut loaded = Vec::new();
         for (fx, source) in [
+            (Fx::Arrow, include_str!("../assets/chars/efektler/ok_14_three_quarter_3b.json")),
+            (Fx::Fireball, include_str!("../assets/chars/efektler/ates_topu_16_three_quarter_3b.json")),
+            (Fx::Shadow, include_str!("../assets/chars/efektler/karanlik_mermi_16_three_quarter_3b.json")),
+            (Fx::BlastFire, include_str!("../assets/chars/efektler/ates_patlama_24_three_quarter_3b.json")),
+            (Fx::Holy, include_str!("../assets/chars/efektler/iyilesme_alani_yesil_24_three_quarter_3b.json")),
             (Fx::Bone, include_str!("../assets/chars/efektler/kemik_14_three_quarter_3b.json")),
-            (Fx::Web, include_str!("../assets/chars/efektler/ag_12_three_quarter_3b.json")),
+            (Fx::Web, include_str!("../assets/chars/efektler/ag_26_three_quarter_3b.json")),
             (Fx::Flame, include_str!("../assets/chars/efektler/alev_13_three_quarter_3b.json")),
             (Fx::Spark, include_str!("../assets/chars/efektler/kivilcim_12_three_quarter_3b.json")),
             (Fx::Ice, include_str!("../assets/chars/efektler/buz_kristali_12_three_quarter_3b.json")),
@@ -393,7 +398,7 @@ mod tests {
 
     #[test]
     fn kemik_ve_ag_karelerle_doner_pikselleri_donmez_ve_nabizla_buyumez() {
-        for (fx, frames, size) in [(Fx::Bone, 8, 26.0), (Fx::Web, 4, 30.0)] {
+        for (fx, frames, size) in [(Fx::Bone, 8, Vec2::splat(26.0)), (Fx::Web, 4, Vec2::new(54.0, 56.0))] {
             let clip = clip(fx);
             assert_eq!(clip.info.frames, frames);
             assert!(clip.info.looping);
@@ -405,7 +410,7 @@ mod tests {
             for angle in [0.0, 0.3, PI / 4.0, PI, -2.1] {
                 let dir = Vec2::from_angle(angle);
                 let ((sprite, anchor), _, rotation, spin) = art.projectile(fx, dir);
-                assert_eq!(sprite.custom_size, Some(Vec2::splat(size)));
+                assert_eq!(sprite.custom_size, Some(size));
                 assert_eq!(anchor, clip.anchor());
                 assert_eq!(rotation, Quat::IDENTITY);
                 assert_eq!(spin, 0.0);
@@ -423,7 +428,7 @@ mod tests {
                 let (sprite, transform, bolt, spin) = world.query::<(&Sprite, &Transform, &crate::enemy::EnemyBolt, Option<&Spin>)>()
                     .single(world).unwrap();
                 assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, (step % frames) as usize);
-                assert_eq!(sprite.custom_size, Some(Vec2::splat(size)));
+                assert_eq!(sprite.custom_size, Some(size));
                 assert_eq!(transform.rotation, Quat::IDENTITY);
                 assert_eq!(transform.scale, Vec3::ONE);
                 assert!(spin.is_none());
@@ -492,7 +497,7 @@ mod tests {
         for row in 0..8 {
             let dir = Vec2::from_angle(-(row as f32) * PI / 4.0);
             let ((sprite, _), _, rotation, spin) = art.projectile(Fx::Ice, dir);
-            assert_eq!(sprite.custom_size, Some(Vec2::new(38.0, 22.0)));
+            assert_eq!(sprite.custom_size, Some(Vec2::new(30.0, 22.0)));
             assert_eq!(sprite.texture_atlas.unwrap().index, clip.row_index(row, 0));
             assert_eq!(rotation, Quat::IDENTITY);
             assert_eq!(spin, 0.0);

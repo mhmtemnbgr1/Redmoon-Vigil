@@ -41,12 +41,12 @@
   "back_right"
  ],
  "frame_size": [
-  30,
-  23
+  32,
+  24
  ],
  "pivot": [
-  15,
-  11
+  16,
+  13
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -85,7 +85,7 @@
  },
  "palette": "dawnlike-16",
  "light": {
-  "edge_step": 2,
+  "edge_step": 1000,
   "outline": "siyah",
   "outline_color": [
    20,
@@ -191,7 +191,7 @@
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "174ebd45b7f3",
-  "settings": "2595f2ce28cf"
+  "code": "1d66c847b0ff",
+  "settings": "dd82cc290a02"
  }
 }

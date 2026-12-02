@@ -41,12 +41,12 @@
   "back_right"
  ],
  "frame_size": [
-  27,
-  26
+  25,
+  23
  ],
  "pivot": [
-  13,
-  14
+  12,
+  12
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -214,7 +214,7 @@
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "174ebd45b7f3",
-  "settings": "07a87717f60c"
+  "code": "1d66c847b0ff",
+  "settings": "7ef949d5d5e6"
  }
 }
