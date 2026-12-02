@@ -519,8 +519,8 @@ fn follow_ground(
 ) {
     let Ok((c, Projection::Orthographic(projection))) = cam.single() else { return };
     // Çift sayıda tam doku: boyut değişse bile dünya hücrelerinin fazı korunur.
-    // Her yanda bir tekrar payı kamera adımında ve pencere büyütülünce boşluğu önler.
-    let size = ((projection.area.size() / (2.0 * TILE_PX)).ceil() + Vec2::ONE) * (2.0 * TILE_PX);
+    // Kamera yarım tekrar kadar sıçrasa da görünür alan dokunun içinde kalır.
+    let size = ((projection.area.size() + Vec2::splat(TILE_PX)) / (2.0 * TILE_PX)).ceil() * (2.0 * TILE_PX);
     for (mut t, mut sprite) in &mut ground {
         if sprite.custom_size != Some(size) { sprite.custom_size = Some(size); }
         t.translation.x = (c.translation.x / TILE_PX).round() * TILE_PX;
@@ -606,6 +606,32 @@ mod tests {
     fn fake_pieces(list: &[(&str, u32)]) -> Vec<Piece> {
         list.iter().flat_map(|(name, n)| std::iter::repeat_n(*name, *n as usize))
             .map(|name| Piece::Prop { image: default(), layout: None, info: props::prop(name) }).collect()
+    }
+
+    #[test]
+    fn zemin_kamera_adiminda_ve_pencere_boyutunda_ayni_dunya_izgarasinda_kalir() {
+        let mut app = App::new();
+        app.add_systems(Update, follow_ground);
+        let camera = app.world_mut().spawn((Camera2d, Transform::default(),
+            Projection::Orthographic(OrthographicProjection::default_2d()),
+        )).id();
+        let ground = app.world_mut().spawn((Ground, Sprite::default(), Transform::default())).id();
+        for size in [Vec2::new(960.0, 540.0), Vec2::new(4000.0, 1800.0)] {
+            for x in [-4097.0, -1024.1, -0.1, 1023.9, 1024.1, 4097.0] {
+                let center = Vec2::new(x, -x);
+                app.world_mut().get_mut::<Transform>(camera).unwrap().translation = center.extend(1000.0);
+                let mut projection = app.world_mut().get_mut::<Projection>(camera).unwrap();
+                let Projection::Orthographic(projection) = &mut *projection else { unreachable!() };
+                projection.area = Rect::from_center_size(Vec2::ZERO, size);
+                app.update();
+                let t = app.world().get::<Transform>(ground).unwrap();
+                let extent = app.world().get::<Sprite>(ground).unwrap().custom_size.unwrap() * 0.5;
+                let corner = t.translation.truncate() - extent;
+                assert_eq!(corner / TILE_PX, (corner / TILE_PX).round());
+                assert!((t.translation.truncate() - center).abs().cmple(extent - size * 0.5).all());
+                assert_eq!((corner / (32.0 * ground::SCALE)).fract(), Vec2::ZERO);
+            }
+        }
     }
 
     #[test]

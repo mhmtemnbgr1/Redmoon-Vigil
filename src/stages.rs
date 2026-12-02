@@ -21,9 +21,6 @@ pub struct StageDef {
     /// İlk boss bu dakikada gelir. Ölünce bölüm kazanılır ama oyun sürer (sonsuz mod):
     /// ardından her `EXTRA_BOSS_EVERY` saniyede yeni bir boss gelir.
     pub boss_minute: u32,
-    /// (karo, ağırlık) — zemin bu karolardan rastgele ama sabit desenle döşenir.
-    /// Boşsa zemin düz `ground_tint` rengidir (DawnLike çimeni büyütülünce fazla gürültülü).
-    pub ground: &'static [(Cell, u32)],
     pub ground_tint: Color,
     /// Büyük dekor (ağaç, mezar taşı, tabut...): kümeler hâlinde yerleşir
     pub decor: &'static [Cell],
@@ -61,9 +58,6 @@ impl StageDef {
     }
 }
 
-const fn floor(c: u32, r: u32) -> Cell {
-    Cell::still("Objects/Floor", c, r)
-}
 const fn tree(c: u32, r: u32) -> Cell {
     Cell::still("Objects/Tree0", c, r)
 }
@@ -89,7 +83,6 @@ pub const STAGES: [StageDef; 3] = [
         name: "Lanetli Orman",
         desc: "Ay ışığında kımıldayan ağaçlar... Vampir Lordu bekliyor.",
         boss_minute: 10,
-        ground: &[],
         ground_tint: Color::srgb(0.10, 0.15, 0.09),
         decor: &[
             tree(3, 3), tree(3, 3), tree(3, 6), tree(3, 15), tree(3, 15), tree(9, 15),
@@ -125,7 +118,6 @@ pub const STAGES: [StageDef; 3] = [
         name: "Sessiz Mezarlık",
         desc: "Mezar taşlarının arasında ölüler uyanıyor. Liç Kral hükmediyor.",
         boss_minute: 10,
-        ground: &[],
         ground_tint: Color::srgb(0.085, 0.09, 0.12),
         decor: &[
             decor(0, 17), decor(1, 17), decor(2, 17), decor(3, 17), decor(0, 18), decor(1, 18), decor(2, 18),
@@ -162,7 +154,6 @@ pub const STAGES: [StageDef; 3] = [
         name: "Kızıl Zindan",
         desc: "Yerin altında iblisler fısıldıyor. Ejderha uyanmak üzere.",
         boss_minute: 10,
-        ground: &[(floor(1, 25), 1)],
         ground_tint: Color::srgb(0.15, 0.11, 0.12),
         decor: &[
             decor(2, 8), decor(1, 8), decor(3, 8), decor(7, 8), decor(6, 10), decor(7, 10), decor(1, 11),

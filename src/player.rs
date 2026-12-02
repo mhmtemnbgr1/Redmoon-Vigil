@@ -504,6 +504,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mermi_oyuncu_merkezinden_tanimli_esikte_hasar_ve_yavaslatma_verir() {
+        use bevy::ecs::system::RunSystemOnce;
+        for radius in [21.0, 24.0] {
+            for distance in [20.9, 21.0, 23.9, 24.0, 26.0] {
+                let mut app = App::new();
+                app.init_resource::<Time>()
+                    .init_resource::<EnemyGrid>()
+                    .init_resource::<crate::scoreboard::RunStats>()
+                    .init_resource::<crate::RunClock>()
+                    .init_resource::<NextState<GameState>>()
+                    .add_message::<crate::rumble::RumbleMsg>()
+                    .add_message::<PlaySfx>()
+                    .add_message::<ShowBanner>();
+                let world = app.world_mut();
+                let player = world.spawn((
+                    Player { id: 0, device: Device::Bot(0) }, Stats::default(),
+                    PlayerState::default(), Transform::default(),
+                    Health { cur: 100.0, max: 100.0 }, Visibility::default(),
+                )).id();
+                let bolt = world.spawn((
+                    crate::enemy::EnemyBolt { hit_radius: radius, vel: Vec2::ZERO, damage: 10.0,
+                        life: 4.0, pulse: false, slow: 1.5, pool: None },
+                    Transform::from_xyz(distance, 0.0, 0.0),
+                )).id();
+                world.run_system_once(contact_damage).unwrap();
+                let hit = distance < radius;
+                assert_eq!(world.get::<Health>(player).unwrap().cur, if hit { 90.0 } else { 100.0 });
+                assert_eq!(world.get::<PlayerState>(player).unwrap().slow, if hit { 1.5 } else { 0.0 });
+                assert_eq!(world.get::<crate::enemy::EnemyBolt>(bolt).is_none(), hit);
+            }
+        }
+    }
+
+    #[test]
     fn kamera_oyuncu_sayisina_gore_aninda_tam_olcege_ve_izgaraya_gecer() {
         for n in 1..=3 {
             let mut app = App::new();

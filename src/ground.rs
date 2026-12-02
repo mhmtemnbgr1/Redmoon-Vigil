@@ -65,63 +65,67 @@ impl TileMeta {
     /// Sarılan kenarlar da hesaba katılır; seçim kamera ve oyun RNG'sinden bağımsızdır.
     fn cells(&self) -> Vec<usize> {
         self.validate();
-        for seed in 0..128 {
-            let mut cells = vec![usize::MAX; TILES * TILES];
-            let mut complete = true;
-            for y in 0..TILES {
-                for x in 0..TILES {
-                    let allowed = |variant: usize| {
-                        [(1, 0), (0, 1)].into_iter().all(|(dx, dy)| {
-                            (0..4).all(|start| {
-                                (0..4).filter(|&i| i != start).any(|i| {
-                                    let nx = (x as i32 + (i - start) * dx).rem_euclid(TILES as i32)
-                                        as usize;
-                                    let ny = (y as i32 + (i - start) * dy).rem_euclid(TILES as i32)
-                                        as usize;
-                                    cells[ny * TILES + nx] != variant
-                                })
-                            })
+        let mut cells = vec![usize::MAX; TILES * TILES];
+        let variants: Vec<_> = (0..self.variants)
+            .filter(|&v| self.weights[v] > 0)
+            .collect();
+        let mut choices = vec![variants.clone(); cells.len()];
+        let mut index = 0;
+        while index < cells.len() {
+            let (x, y) = (index % TILES, index / TILES);
+            let allowed = |variant: usize| {
+                [(1, 0), (0, 1)].into_iter().all(|(dx, dy)| {
+                    (0..4).all(|start| {
+                        (0..4).filter(|&i| i != start).any(|i| {
+                            let nx =
+                                (x as i32 + (i - start) * dx).rem_euclid(TILES as i32) as usize;
+                            let ny =
+                                (y as i32 + (i - start) * dy).rem_euclid(TILES as i32) as usize;
+                            cells[ny * TILES + nx] != variant
                         })
-                    };
-                    let total: u64 = self
-                        .weights
-                        .iter()
-                        .enumerate()
-                        .filter(|(v, _)| allowed(*v))
-                        .map(|(_, w)| *w as u64)
-                        .sum();
-                    if total == 0 {
-                        complete = false;
-                        break;
-                    }
-                    let mut pick = hash(x as i32, y as i32, 0x524D_5638 + seed) as u64 % total;
-                    let variant = self
-                        .weights
-                        .iter()
-                        .enumerate()
-                        .find_map(|(v, &w)| {
-                            if !allowed(v) {
-                                return None;
-                            }
-                            if pick < w as u64 {
-                                Some(v)
-                            } else {
-                                pick -= w as u64;
-                                None
-                            }
-                        })
-                        .unwrap();
-                    cells[y * TILES + x] = variant;
-                }
-                if !complete {
-                    break;
-                }
+                    })
+                })
+            };
+            let total: u64 = choices[index]
+                .iter()
+                .copied()
+                .filter(|&v| allowed(v))
+                .map(|v| self.weights[v] as u64)
+                .sum();
+            if total == 0 {
+                // Az varyantlı paketlerde köşe kısıtları çakışabilir. Önceki hücrenin
+                // kalan ağırlıklı seçeneklerini dene; tüm haritayı yeniden üretme.
+                cells[index] = usize::MAX;
+                assert!(index > 0, "Zemin döşenemedi");
+                index -= 1;
+                cells[index] = usize::MAX;
+                continue;
             }
-            if complete {
-                return cells;
+            let seed = 0x524D_5638 + (variants.len() - choices[index].len()) as u32;
+            let mut pick = hash(x as i32, y as i32, seed) as u64 % total;
+            let variant = choices[index]
+                .iter()
+                .copied()
+                .find(|&v| {
+                    if !allowed(v) {
+                        return false;
+                    }
+                    if pick < self.weights[v] as u64 {
+                        true
+                    } else {
+                        pick -= self.weights[v] as u64;
+                        false
+                    }
+                })
+                .unwrap();
+            choices[index].retain(|&v| v != variant);
+            cells[index] = variant;
+            index += 1;
+            if index < cells.len() {
+                choices[index] = variants.clone();
             }
         }
-        panic!("Zemin ağırlıklarıyla tekrar sınırına uygun döşeme hazırlanamadı");
+        cells
     }
 }
 
@@ -240,7 +244,11 @@ mod tests {
             for (variant, &weight) in meta.weights.iter().enumerate() {
                 let ratio =
                     cells.iter().filter(|&&v| v == variant).count() as f64 / cells.len() as f64;
-                assert!((ratio - weight as f64 / total).abs() < 0.05);
+                assert!(
+                    (ratio - weight as f64 / total).abs() < 0.05,
+                    "varyant {variant}: {ratio} / {}",
+                    weight as f64 / total
+                );
             }
         }
     }
@@ -269,7 +277,16 @@ mod tests {
             let cells = meta.cells();
             let image = make(&GroundStyle { kind });
             assert_eq!(image.size(), UVec2::splat(SIZE));
-            assert!(matches!(image.sampler, ImageSampler::Descriptor(_)));
+            let ImageSampler::Descriptor(sampler) = &image.sampler else {
+                panic!("Zemin örnekleyicisi açıkça tanımlanmalı")
+            };
+            for filter in [
+                sampler.min_filter,
+                sampler.mag_filter,
+                sampler.mipmap_filter,
+            ] {
+                assert_eq!(filter, bevy::image::ImageFilterMode::Nearest);
+            }
             assert_eq!(32.0 * SCALE, 64.0);
             for y in 0..SIZE {
                 for x in 0..SIZE {

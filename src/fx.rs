@@ -433,6 +433,7 @@ mod tests {
                 assert_eq!(transform.scale, Vec3::ONE);
                 assert!(spin.is_none());
                 assert!(!bolt.pulse);
+                assert_eq!(bolt.hit_radius, if fx == Fx::Web { 24.0 } else { crate::player::PLAYER_RADIUS + 7.0 });
                 world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(clip.info.durations[(step % frames) as usize] + 0.000001));
             }
         }
