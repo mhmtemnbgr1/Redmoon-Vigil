@@ -413,6 +413,12 @@ fn spawn_projectile(
     .id()
 }
 
+/// Kafa merkezi gövde pivotundan 16 birim yukarıdadır. Tam 2× merminin
+/// 32×18 yarı kutusu, şapka/yüz ve çizim yuvarlaması için 64 birim çıkış bırakır.
+fn magic_launch(pos: Vec2, dir: Vec2) -> Vec2 {
+    pos + Vec2::Y * 16.0 + dir * 64.0
+}
+
 /// Mermi atan silahların zamanlayıcıları.
 #[allow(clippy::too_many_arguments)]
 fn fire_weapons(
@@ -475,11 +481,12 @@ fn fire_weapons(
                     let target = targets[i % targets.len()];
                     let dir = (target - ppos).normalize_or(Vec2::X);
                     let ((bolt, anchor), anim, rotation, _) = fx.projectile(crate::fx::Fx::MagicBolt, dir);
-                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 10.0, bolt, 0.0, pid, WeaponKind::MagicBolt);
+                    let launch = magic_launch(ppos, dir);
+                    let id = spawn_projectile(&mut commands, launch, dir, &w, 10.0, bolt, 0.0, pid, WeaponKind::MagicBolt);
                     // Kahraman z=10: mermi çıkışta da büyücünün önünde, sabit 2× çizilir.
                     // Alan yükseltmesi yalnız hasar yarıçapını etkiler.
                     commands.entity(id).insert((anchor, anim,
-                        Transform::from_translation(ppos.extend(10.5)).with_rotation(rotation)));
+                        Transform::from_translation(launch.extend(10.5)).with_rotation(rotation)));
                 }
             }
             WeaponKind::Knife => {
@@ -944,6 +951,8 @@ mod tests {
 
     #[test]
     fn buyucu_mermisi_cikista_ve_ucarken_kahramanin_onunde_sabit_olcekte_kalir() {
+        for octant in 0..8 {
+        let dir = Vec2::from_angle(octant as f32 * FRAC_PI_4);
         let mut app = App::new();
         let art = || Art { frames: default(), rect: Rect::new(0.0, 0.0, 16.0, 16.0) };
         app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default(),
@@ -967,7 +976,7 @@ mod tests {
         app.world_mut().spawn((
             Enemy { hp: 100.0, damage: 1.0, speed: 0.0, radius: 10.0, xp: 1,
                 kb_resist: 0.0, base_color: Color::WHITE },
-            Transform::from_xyz(100.0, 100.0, 5.0),
+            Transform::from_translation((dir * 100.0).extend(5.0)),
         ));
         app.update();
         let world = app.world_mut();
@@ -979,7 +988,30 @@ mod tests {
         assert_eq!(transform.rotation, Quat::IDENTITY);
         assert_eq!(transform.scale, Vec3::ONE);
         assert_eq!(sprite.custom_size, Some(Vec2::new(64.0, 36.0)));
-        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 42);
+        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, ((8 - octant) % 8) * 6);
+        let launch = transform.translation.truncate();
+        assert!((launch - Vec2::Y * 16.0).dot(dir) >= 6.0 * crate::ground::SCALE);
+        let bounds = Rect::from_center_size(launch, sprite.custom_size.unwrap());
+        // Kaynak PNG'nin üst 24 satırı şapka ve başı tamamen kapsar.
+        // Bütün animasyon kareleri ve yönleri: yalnız merkez mesafesi değil,
+        // opak baş pikselleriyle ilk mermi kutusunun kesişimi sıfır olmalı.
+        for key in ["Idle_Loop_32_three_quarter", "Walk_Loop_32_three_quarter", "Hero_Cast_32_three_quarter"] {
+            let info = crate::sheets::sheet(&format!("kahramanlar/buyucu/{key}"));
+            let png = std::fs::read(format!("{}/assets/chars/{}.png", env!("CARGO_MANIFEST_DIR"), info.key)).unwrap();
+            let image = Image::from_buffer(&png, bevy::image::ImageType::Extension("png"),
+                bevy::image::CompressedImageFormats::NONE, true, bevy::image::ImageSampler::nearest(),
+                bevy::asset::RenderAssetUsages::default()).unwrap();
+            for row in 0..info.dirs { for frame in 0..info.frames {
+                for y in 0..24 { for x in 0..info.frame[0] {
+                    if image.get_color_at(frame * info.frame[0] + x, row * info.frame[1] + y).unwrap().alpha() == 0.0 { continue; }
+                    let min = Vec2::new(x as f32 - info.pivot[0],
+                        info.pivot[1] - info.res * 0.5 - y as f32 - 1.0) * 1.5;
+                    let max = min + Vec2::splat(1.5);
+                    assert!(!(min.cmplt(bounds.max) & max.cmpgt(bounds.min)).all(),
+                        "{key}/{row}/{frame}: {octant} yönünde başla örtüşme");
+                }}
+            }}
+        }
         world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(0.1));
         use bevy::ecs::system::RunSystemOnce;
         world.run_system_once(move_projectiles).unwrap();
@@ -987,5 +1019,6 @@ mod tests {
         assert!(transform.translation.truncate().length() > 0.0);
         assert!(transform.translation.z > hero_z);
         assert_eq!(transform.scale, Vec3::ONE);
+        }
     }
 }
