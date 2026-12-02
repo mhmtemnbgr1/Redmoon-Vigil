@@ -131,11 +131,16 @@ pub fn bolt_ex(
         GameEntity,
         sprite,
         anim,
-        Transform::from_translation((pos + dir * 16.0).extend(8.5)).with_rotation(rotation),
+        Transform::from_translation((pos + dir * launch_distance(look)).extend(8.5)).with_rotation(rotation),
     ));
     if spin != 0.0 {
         e.insert(Spin(spin));
     }
+}
+
+// Vampir gövdesinin bütün animasyon kutuları ve kürenin yarıçapı dışındaki halka.
+fn launch_distance(look: Fx) -> f32 {
+    if look == Fx::Blood { 128.0 } else { 16.0 }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -143,7 +148,11 @@ fn fan(commands: &mut Commands, fx: &FxArt, pos: Vec2, dir: Vec2, n: usize, spre
     let base = dir.to_angle();
     for i in 0..n {
         let a = if n == 1 { base } else { base - spread * 0.5 + spread * i as f32 / (n - 1) as f32 };
-        bolt(commands, fx, pos, Vec2::from_angle(a), speed, damage, look);
+        // Dar kan yelpazesinde yalnız yarıçap açmak komşu küreleri ayırmaz.
+        let origin = if look == Fx::Blood {
+            pos + dir.perp() * (i as f32 - (n - 1) as f32 * 0.5) * 40.0
+        } else { pos };
+        bolt(commands, fx, origin, Vec2::from_angle(a), speed, damage, look);
     }
 }
 
@@ -655,6 +664,54 @@ fn tick_hazards(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn kan_halkasi_ve_yelpazesi_cikista_ayrilir_ve_ilk_onda_govdeye_degmez() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default(),
+            bevy::image::ImagePlugin::default_nearest()))
+            .init_asset::<TextureAtlasLayout>()
+            .add_message::<BurstMsg>()
+            .add_plugins(crate::fx::FxPlugin);
+        app.update();
+        for pattern in 0..2 {
+            for angle in 0..32 {
+                let world = app.world_mut();
+                world.resource_scope(|world, fx: Mut<FxArt>| {
+                    let mut commands = world.commands();
+                    let a = angle as f32 * TAU / 32.0;
+                    if pattern == 0 {
+                        nova(&mut commands, &fx, Vec2::ZERO, 10, a, 150.0, 14.0, Fx::Blood);
+                    } else {
+                        fan(&mut commands, &fx, Vec2::ZERO, Vec2::from_angle(a), 7, 0.9, 200.0, 14.0, Fx::Blood);
+                    }
+                });
+                world.flush();
+                let bolts: Vec<_> = world.query::<(Entity, &EnemyBolt, &Transform, &Sprite)>()
+                    .iter(world).map(|(e, b, t, s)| (e, b.vel, t.translation.truncate(), s.custom_size.unwrap())).collect();
+                for (i, (_, _, p, size)) in bolts.iter().enumerate() {
+                    for (_, _, q, other_size) in &bolts[i + 1..] {
+                        let gap = (*p - *q).abs() - (*size + *other_size) * 0.5;
+                        assert!(gap.max_element() >= 2.0 * crate::ground::SCALE,
+                            "küreler arasında iki sanat pikseli: {pattern}/{angle}: {gap:?}");
+                    }
+                }
+                // Vampirin en geniş 40×44 karesi, 128/40 ölçek; fizik dairesi değil görsel kutu.
+                let body = Rect::new(-64.0, -80.0, 64.0, 64.0);
+                for step in 0..=10 {
+                    let dt = step as f32 * 0.01;
+                    let overlap = bolts.iter().filter(|(_, vel, p, size)| {
+                        let orb = Rect::from_center_size(*p + *vel * dt, *size);
+                        // Boss ilk 0,1 sn'de en çok 7 birim yürüyebilir; kutuyu o kadar genişlet.
+                        let padding = Vec2::splat(7.0);
+                        (orb.min.cmplt(body.max + padding) & orb.max.cmpgt(body.min - padding)).all()
+                    }).count();
+                    assert!(overlap <= 2, "{pattern}/{angle}/{dt}: {overlap} küre gövdede");
+                }
+                for (e, ..) in bolts { world.despawn(e); }
+            }
+        }
+    }
 
     #[test]
     fn buz_uyarisi_sekiz_yirmi_yuzde_araliginda() {
