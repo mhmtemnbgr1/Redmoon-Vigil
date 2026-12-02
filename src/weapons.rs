@@ -423,7 +423,8 @@ fn fire_weapons(
     enemies: Query<&Transform, (With<Enemy>, Without<Player>)>,
     fx: Res<crate::fx::FxArt>,
     grid: Res<EnemyGrid>,
-    glow: Res<crate::glow::Glow>,
+    mut glow: ResMut<crate::glow::Glow>,
+    mut images: ResMut<Assets<Image>>,
     mut rng: ResMut<crate::rng::Rng>,
     mut dmg: MessageWriter<DamageMsg>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
@@ -512,15 +513,16 @@ fn fire_weapons(
                         dmg.write(DamageMsg { target: e, amount: w.damage, knock, by: pid, weapon: WeaponKind::Lightning });
                     }
                     bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: target, size: 56.0 * w.area });
-                    // Gökten inen yıldırım (Pixlender sayfası, tabanı hedefte) ve yerde yumuşak parlama
+                    // Gökten inen yıldırım (Pixlender sayfası, tabanı hedefte) ve yerde piksel halkası
                     bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Bolt, pos: target, size: 560.0 });
+                    let (image, size) = glow.halo(radius * 1.3, &mut images);
                     commands.spawn((
                         Flash { life: 0.28, max: 0.28 },
                         GameEntity,
                         Sprite {
-                            image: glow.soft.clone(),
+                            image,
                             color: Color::srgba(0.7, 0.85, 1.0, 0.75),
-                            custom_size: Some(Vec2::splat(radius * 2.6)),
+                            custom_size: Some(size),
                             ..default()
                         },
                         Transform::from_translation(target.extend(9.4)),

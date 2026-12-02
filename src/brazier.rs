@@ -52,7 +52,8 @@ fn spawn(
     time: Res<Time>,
     mut timer: ResMut<BrazierTimer>,
     art: Res<BrazierArt>,
-    glow: Res<Glow>,
+    mut glow: ResMut<Glow>,
+    mut images: ResMut<Assets<Image>>,
     mut rng: ResMut<Rng>,
     party: Query<&Transform, (With<Player>, Without<Downed>)>,
     braziers: Query<(Entity, &Transform), With<Brazier>>,
@@ -75,6 +76,7 @@ fn spawn(
         return;
     }
     let pos = center + rng.unit_vec() * rng.range(450.0, 750.0);
+    let (image, size) = glow.halo(60.0, &mut images);
     commands
         .spawn((
             Brazier,
@@ -87,7 +89,7 @@ fn spawn(
         .with_children(|c| {
             c.spawn((
                 Flicker(rng.f32() * 6.0),
-                Sprite { image: glow.soft.clone(), color: Color::srgba(1.0, 0.65, 0.3, 0.3), custom_size: Some(Vec2::splat(120.0)), ..default() },
+                Sprite { image, color: Color::srgba(1.0, 0.65, 0.3, 0.3), custom_size: Some(size), ..default() },
                 Transform::from_xyz(0.0, 6.0, -0.5),
             ));
         });

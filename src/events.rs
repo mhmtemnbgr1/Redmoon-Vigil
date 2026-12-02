@@ -123,7 +123,8 @@ fn spawn_shrine(
     time: Res<Time>,
     mut b: ResMut<Blessings>,
     art: Res<ShrineArt>,
-    glow: Res<Glow>,
+    mut glow: ResMut<Glow>,
+    mut images: ResMut<Assets<Image>>,
     mut rng: ResMut<Rng>,
     party: Query<&Transform, (With<Player>, Without<Downed>)>,
     shrines: Query<(Entity, &Transform), With<Shrine>>,
@@ -142,12 +143,13 @@ fn spawn_shrine(
     }
     b.shrine_timer = SHRINE_EVERY;
     let pos = center + rng.unit_vec() * rng.range(320.0, 520.0);
+    let (image, size) = glow.halo(SHRINE_RADIUS, &mut images);
     commands
         .spawn((Shrine { charge: 0.0 }, GameEntity, art.0.sprite(56.0), Transform::from_translation(pos.extend(4.5))))
         .with_children(|c| {
             c.spawn((
                 ShrineGlow,
-                Sprite { image: glow.halo.clone(), color: Color::srgba(0.75, 0.6, 1.0, 0.35), custom_size: Some(Vec2::splat(SHRINE_RADIUS * 2.0)), ..default() },
+                Sprite { image, color: Color::srgba(0.75, 0.6, 1.0, 0.35), custom_size: Some(size), ..default() },
                 Transform::from_xyz(0.0, -14.0, -0.5),
             ));
         });

@@ -47,7 +47,6 @@ pub struct EnemyHazard {
     /// Yavaşlatma süresi (sn), 0 = yok
     pub slow: f32,
     color: Color,
-    material: Handle<ColorMaterial>,
 }
 
 impl EnemyHazard {
@@ -572,59 +571,29 @@ fn frost_warning(fuse: f32) -> f32 {
     0.08 + 0.12 * ((fuse * 6.0).sin() * 0.5 + 0.5)
 }
 
-/// Kenarlar zemin pikseli (2 dünya birimi) adımlarıyla çizilir. Halka bir hücre,
-/// yani 2 dünya px kalındır; düzgün daire üçgenlemesinin ara pikselleri oluşmaz.
-fn frost_mesh(radius: f32, ring: bool) -> Mesh {
-    let step = crate::ground::SCALE;
-    let n = (radius / step).ceil() as i32;
-    let mut positions = Vec::new();
-    let mut indices = Vec::new();
-    for y in -n..n {
-        let mut start = None;
-        for x in -n..=n {
-            let d = Vec2::new(x as f32 + 0.5, y as f32 + 0.5).length_squared() * step * step;
-            let filled = x < n && d <= radius * radius && (!ring || d > (radius - step).max(0.0).powi(2));
-            if filled && start.is_none() { start = Some(x); }
-            if !filled && let Some(left) = start.take() {
-                let (l, r, b, t) = (left as f32 * step, x as f32 * step, y as f32 * step, (y + 1) as f32 * step);
-                let i = positions.len() as u32;
-                positions.extend([[l, b, 0.0], [r, b, 0.0], [r, t, 0.0], [l, t, 0.0]]);
-                indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
-            }
-        }
-    }
-    let uvs = vec![[0.0, 0.0]; positions.len()];
-    Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(bevy::mesh::Indices::U32(indices))
-}
-
 fn spawn_hazards(
     mut commands: Commands,
     mut reader: MessageReader<HazardMsg>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut glow: ResMut<crate::glow::Glow>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     for h in reader.read() {
         let frost = h.slow > 0.0;
-        let material = materials.add(h.color.with_alpha(if frost { frost_warning(h.fuse) } else { 0.15 }));
-        let mesh = if frost { frost_mesh(h.radius, false) } else { Mesh::from(Circle::new(1.0)) };
+        let (image, size) = glow.halo(h.radius, &mut images);
+        // Önceki buz alanlarının fizik merkezi korunur. Diğer alanlarda da yalnız
+        // Sprite'ın GlobalTransform'u pixel_grid tarafından yuvarlanır.
         let pos = if frost { (h.pos / crate::ground::SCALE).round() * crate::ground::SCALE } else { h.pos };
-        let mut entity = commands.spawn((
-            EnemyHazard { radius: h.radius, damage: h.damage, fuse: h.fuse, linger: h.linger, slow: h.slow, color: h.color, material: material.clone() },
+        commands.spawn((
+            EnemyHazard { radius: h.radius, damage: h.damage, fuse: h.fuse, linger: h.linger, slow: h.slow, color: h.color },
             GameEntity,
-            Mesh2d(meshes.add(mesh)),
-            MeshMaterial2d(material),
-            Transform::from_translation(pos.extend(2.0)).with_scale(Vec3::splat(if frost { 1.0 } else { h.radius })),
+            Sprite {
+                image,
+                color: h.color.with_alpha(if frost { frost_warning(h.fuse) } else { 0.15 }),
+                custom_size: Some(size),
+                ..default()
+            },
+            Transform::from_translation(pos.extend(2.0)),
         ));
-        if frost {
-            let border = meshes.add(frost_mesh(h.radius, true));
-            let dark = materials.add(Color::srgba(0.08, 0.12, 0.25, 0.65));
-            entity.with_children(|c| {
-                c.spawn((Mesh2d(border), MeshMaterial2d(dark), Transform::from_xyz(0.0, 0.0, 0.01)));
-            });
-        }
     }
 }
 
@@ -633,11 +602,10 @@ fn tick_hazards(
     mut commands: Commands,
     time: Res<Time>,
     mut bursts: MessageWriter<BurstMsg>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-    mut q: Query<(Entity, &mut EnemyHazard, &Transform)>,
+    mut q: Query<(Entity, &mut EnemyHazard, &Transform, &mut Sprite)>,
 ) {
     let dt = time.delta_secs();
-    for (e, mut h, t) in &mut q {
+    for (e, mut h, t, mut sprite) in &mut q {
         let alpha = if h.fuse > 0.0 {
             h.fuse -= dt;
             if h.fuse <= 0.0 {
@@ -658,9 +626,7 @@ fn tick_hazards(
             let active_alpha = if h.slow > 0.0 { 0.2 } else { 0.6 };
             if h.linger > 0.0 { active_alpha } else { active_alpha * (1.0 + h.linger / 0.3) }
         };
-        if let Some(mut m) = materials.get_mut(&h.material) {
-            m.color = h.color.with_alpha(alpha.clamp(0.0, 1.0));
-        }
+        sprite.color = h.color.with_alpha(alpha.clamp(0.0, 1.0));
     }
 }
 
@@ -670,7 +636,7 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn buz_uyarisi_sekiz_yirmi_yuzde_araliginda_ve_halka_dunya_izgarasinda() {
+    fn buz_uyarisi_sekiz_yirmi_yuzde_araliginda() {
         let mut low = 1.0_f32;
         let mut high = 0.0_f32;
         for i in 0..10000 {
@@ -680,19 +646,59 @@ mod tests {
             high = high.max(alpha);
         }
         assert!(low < 0.081 && high > 0.199);
-        let mesh = frost_mesh(90.0, true);
-        let Some(bevy::mesh::VertexAttributeValues::Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { panic!("halka köşeleri") };
-        assert!(!vertices.is_empty());
-        assert!(vertices.iter().all(|p| p[0] % 2.0 == 0.0 && p[1] % 2.0 == 0.0));
-        assert!(vertices.iter().all(|p| Vec2::new(p[0], p[1]).length() > 85.0));
+    }
+
+    #[test]
+    fn kirmizi_uyarinin_fizigi_suresi_ve_rengi_degismez() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .init_resource::<Assets<Image>>()
+            .add_plugins(crate::glow::GlowPlugin)
+            .add_message::<HazardMsg>()
+            .add_message::<BurstMsg>()
+            .add_systems(Update, (spawn_hazards, tick_hazards).chain());
+        let pos = Vec2::new(0.37, -0.91);
+        app.world_mut().write_message(HazardMsg {
+            pos, radius: 170.0, damage: 37.0, fuse: 1.0, linger: 0.2, slow: 0.0, color: DANGER,
+        });
+        app.update();
+        let mut visual = None;
+        for dt in [0.0, 0.4, 0.6, 0.1] {
+            app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(dt));
+            app.update();
+            let world = app.world_mut();
+            let (h, t, sprite) = world.query::<(&EnemyHazard, &Transform, &Sprite)>().single(world).unwrap();
+            assert_eq!(t.translation.truncate(), pos);
+            assert_eq!(h.radius, 170.0);
+            assert_eq!(h.damage, 37.0);
+            assert_eq!(h.slow, 0.0);
+            assert_eq!(sprite.color.with_alpha(1.0), DANGER);
+            let current = (sprite.image.clone(), sprite.custom_size, t.scale);
+            assert_eq!(current.1, Some(Vec2::splat(340.0)));
+            assert_eq!(current.2, Vec3::ONE);
+            if let Some(ref original) = visual { assert_eq!(&current, original); }
+            visual = Some(current);
+        }
+        let world = app.world_mut();
+        let h = world.query::<&EnemyHazard>().single(world).unwrap();
+        assert!(h.active());
+        assert!((h.linger - 0.1).abs() < 0.0001);
+        let bursts: Vec<_> = world.resource_mut::<Messages<BurstMsg>>().drain().collect();
+        assert_eq!(bursts.len(), 1);
+        assert_eq!(bursts[0].fx, Fx::BlastFire);
+        assert_eq!(bursts[0].pos, pos);
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.41));
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(world.query::<&EnemyHazard>().iter(world).count(), 0);
     }
 
     #[test]
     fn lic_buz_alani_sprite_altinda_saydam_kalir_ve_patlama_gonderir() {
         let mut app = App::new();
         app.insert_resource(Time::<()>::default())
-            .init_resource::<Assets<Mesh>>()
-            .init_resource::<Assets<ColorMaterial>>()
+            .init_resource::<Assets<Image>>()
+            .add_plugins(crate::glow::GlowPlugin)
             .add_message::<HazardMsg>()
             .add_message::<BurstMsg>()
             .add_systems(Update, (spawn_hazards, tick_hazards).chain());
@@ -708,12 +714,11 @@ mod tests {
         app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.1));
         app.update();
         let world = app.world_mut();
-        let (h, t) = world.query::<(&EnemyHazard, &Transform)>().single(world).unwrap();
+        let (h, t, sprite) = world.query::<(&EnemyHazard, &Transform, &Sprite)>().single(world).unwrap();
         assert!(h.active());
         assert_eq!(h.radius, 90.0);
         assert_eq!(h.slow, 2.0);
         assert!(t.translation.z < 9.5);
-        let material = world.resource::<Assets<ColorMaterial>>().get(&h.material).unwrap();
-        assert_eq!(material.color.alpha(), 0.2);
+        assert_eq!(sprite.color.alpha(), 0.2);
     }
 }

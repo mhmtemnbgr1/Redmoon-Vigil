@@ -69,7 +69,7 @@ fn dash(
     time: Res<Time>,
     inputs: Res<Inputs>,
     clock: Res<crate::RunClock>,
-    glow: Res<crate::glow::Glow>,
+    mut images: ResMut<Assets<Image>>,
     mut puffs: MessageWriter<crate::vfx::SpawnPuff>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
     mut q: Query<(&Player, &mut PlayerState, &mut Dash, &mut Transform, &mut Sprite, &Anchor), Without<Downed>>,
@@ -106,17 +106,17 @@ fn dash(
             puffs.write(crate::vfx::SpawnPuff { pos: start - d.dir * 10.0 + Vec2::new(0.0, -14.0), size: 56.0 });
             // Yol boyunca ışık çizgisi
             let length = DASH_SPEED * DASH_TIME;
+            let (image, size) = crate::glow::streak(length, d.dir, &mut images);
             commands.spawn((
                 Streak(STREAK_LIFE),
                 GameEntity,
                 Sprite {
-                    image: glow.soft.clone(),
+                    image,
                     color: Color::srgba(0.75, 0.92, 1.0, 0.95 * crate::fx::alpha()),
-                    custom_size: Some(Vec2::new(length + 60.0, 40.0)),
+                    custom_size: Some(size),
                     ..default()
                 },
-                Transform::from_translation((start + d.dir * length * 0.5).extend(t.translation.z - 0.6))
-                    .with_rotation(Quat::from_rotation_z(d.dir.to_angle())),
+                Transform::from_translation((start + d.dir * length * 0.5).extend(t.translation.z - 0.6)),
             ));
         }
         if d.t <= 0.0 {
@@ -160,8 +160,8 @@ fn fade_trail(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mu
     }
 }
 
-fn fade_streaks(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Streak, &mut Sprite, &mut Transform)>) {
-    for (e, mut st, mut s, mut t) in &mut q {
+fn fade_streaks(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Streak, &mut Sprite)>) {
+    for (e, mut st, mut s) in &mut q {
         st.0 -= time.delta_secs();
         if st.0 <= 0.0 {
             commands.entity(e).despawn();
@@ -169,8 +169,6 @@ fn fade_streaks(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &
         }
         let k = st.0 / STREAK_LIFE;
         s.color.set_alpha(0.95 * k * crate::fx::alpha());
-        // Sönerken incelir
-        t.scale.y = 0.4 + 0.6 * k;
     }
 }
 
