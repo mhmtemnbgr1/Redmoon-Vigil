@@ -70,7 +70,7 @@ impl Fx {
             Fx::Skull => (e(0, 23), 28.0, 0.0, 0.0),
             Fx::Fireball => (e(1, 24), 24.0, 0.0, 0.0),
             Fx::Flame => (e(1, 21), 28.0, 0.0, 0.0),
-            Fx::Web => (e(0, 24), 22.0, 0.0, 4.0),
+            Fx::Web => (e(0, 24), 22.0, 0.0, 0.0),
             Fx::Blood => (e(5, 24), 22.0, 0.0, 0.0),
             Fx::Ice => (e(2, 21), 26.0, 0.0, 6.0),
             Fx::Shadow => (e(3, 24), 24.0, 0.0, 0.0),
@@ -89,7 +89,7 @@ impl Fx {
     }
 
     pub(crate) fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFire | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark)
+        matches!(self, Fx::Ice | Fx::BlastFire | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark | Fx::Web | Fx::Spark)
     }
 }
 
@@ -141,7 +141,13 @@ impl FxLook {
     /// Dünya pikseli kullanan efektler tam 2× çizilir; diğerleri tam sayı katına yuvarlanır.
     fn make(&self, fx: Fx, size: f32) -> ((Sprite, Anchor), Anim2) {
         match self {
-            FxLook::Cell(art) => ((art.sprite(size), Anchor::CENTER), Anim2::new(art, 0.0)),
+            FxLook::Cell(art) => {
+                let mut sprite = art.sprite(size);
+                if fx.world_pixels() {
+                    sprite.custom_size = Some(art.rect.size() * crate::ground::SCALE);
+                }
+                ((sprite, Anchor::CENTER), Anim2::new(art, 0.0))
+            }
             FxLook::Sheet(clip) => {
                 let biggest = clip.info.frame[0].max(clip.info.frame[1]) as f32;
                 // Çok büyütülünce pikseller kaba durur: en fazla 4 kat
@@ -177,7 +183,8 @@ impl FxArt {
             }
         }
         let (sprite, anim, rot, spin) = self.sprite(fx, 1.0);
-        (sprite, anim, Quat::from_rotation_z(dir.to_angle() + rot), spin)
+        let rotation = if fx == Fx::Web { Quat::IDENTITY } else { Quat::from_rotation_z(dir.to_angle() + rot) };
+        (sprite, anim, rotation, spin)
     }
 }
 
@@ -382,6 +389,34 @@ mod tests {
         assert!(!clip(Fx::BlastDark).info.looping);
         assert_eq!(clip(Fx::BlastDark).info.frames, 7);
         sabit_patlama(Fx::BlastDark, Vec2::new(46.0, 48.0));
+    }
+
+    #[test]
+    fn dawnlike_ag_ve_isabet_kivilcimi_istek_boyutundan_bagimsiz_iki_kat_kalir() {
+        let mut app = App::new();
+        let cell = || FxLook::Cell(Art { frames: default(), rect: Rect::new(0.0, 0.0, 16.0, 16.0) });
+        app.insert_resource(Time::<()>::default())
+            .insert_resource(FxArt(HashMap::from([(Fx::Spark, cell()), (Fx::Web, cell())])))
+            .add_message::<BurstMsg>()
+            .add_systems(Update, (spawn_bursts, tick_bursts).chain());
+        for size in [26.0, 48.0, 56.0] {
+            app.world_mut().write_message(BurstMsg { fx: Fx::Spark, pos: Vec2::ZERO, size });
+        }
+        for _ in 0..4 {
+            app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.04));
+            app.update();
+            let world = app.world_mut();
+            assert_eq!(world.query::<&Burst>().iter(world).count(), 3);
+            for (sprite, transform) in world.query::<(&Sprite, &Transform)>().iter(world) {
+                assert_eq!(sprite.custom_size, Some(Vec2::splat(32.0)));
+                assert_eq!(transform.scale, Vec3::ONE);
+            }
+        }
+        let art = app.world().resource::<FxArt>();
+        let ((sprite, _), _, rotation, spin) = art.projectile(Fx::Web, Vec2::new(1.0, 2.0));
+        assert_eq!(sprite.custom_size, Some(Vec2::splat(32.0)));
+        assert_eq!(rotation, Quat::IDENTITY);
+        assert_eq!(spin, 0.0);
     }
 
     #[test]
