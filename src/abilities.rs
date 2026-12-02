@@ -575,6 +575,11 @@ fn frost_warning(fuse: f32) -> f32 {
     0.08 + 0.12 * ((fuse * 6.0).sin() * 0.5 + 0.5)
 }
 
+fn fire_warning(fuse: f32, overlapping: usize) -> f32 {
+    // Tam opak kenarlar bile üst üste %40'ı geçmesin: 1 - (1 - alfa)^n <= 0,40.
+    frost_warning(fuse).min(1.0 - 0.6_f32.powf(1.0 / overlapping.max(1) as f32))
+}
+
 fn spawn_hazards(
     mut commands: Commands,
     mut reader: MessageReader<HazardMsg>,
@@ -592,7 +597,7 @@ fn spawn_hazards(
             GameEntity,
             Sprite {
                 image,
-                color: h.color.with_alpha(if frost { frost_warning(h.fuse) } else { 0.15 }),
+                color: h.color.with_alpha(if frost { frost_warning(h.fuse) } else if h.color == SHADOW { 0.15 } else { 0.08 }),
                 custom_size: Some(size),
                 ..default()
             },
@@ -609,6 +614,10 @@ fn tick_hazards(
     mut q: Query<(Entity, &mut EnemyHazard, &Transform, &mut Sprite)>,
 ) {
     let dt = time.delta_secs();
+    let fire_disks: Vec<_> = q.iter()
+        .filter(|(_, h, _, _)| h.fuse > 0.0 && h.slow == 0.0 && h.color != SHADOW)
+        .map(|(_, h, t, _)| (t.translation.truncate(), h.radius.ceil()))
+        .collect();
     for (e, mut h, t, mut sprite) in &mut q {
         let alpha = if h.fuse > 0.0 {
             h.fuse -= dt;
@@ -618,8 +627,16 @@ fn tick_hazards(
                 bursts.write(BurstMsg { fx, pos: t.translation.truncate(), size: h.radius * 1.6 });
             }
             // Patlamaya yaklaştıkça yanıp söner
-            let warning = 0.15 + 0.25 * (1.0 - (h.fuse * 6.0).sin().abs() * 0.5);
-            if h.slow > 0.0 { frost_warning(h.fuse) } else { warning }
+            if h.slow > 0.0 {
+                frost_warning(h.fuse)
+            } else if h.color == SHADOW {
+                0.15 + 0.25 * (1.0 - (h.fuse * 6.0).sin().abs() * 0.5)
+            } else {
+                let overlapping = fire_disks.iter().filter(|(pos, radius)| {
+                    pos.distance_squared(t.translation.truncate()) <= (radius + h.radius.ceil()).powi(2)
+                }).count();
+                fire_warning(h.fuse, overlapping)
+            }
         } else {
             h.linger -= dt;
             if h.linger <= -0.3 {
@@ -650,6 +667,44 @@ mod tests {
             high = high.max(alpha);
         }
         assert!(low < 0.081 && high > 0.199);
+    }
+
+    #[test]
+    fn uc_ates_uyarisinin_kenari_dahil_toplam_ortmesi_yuzde_kirki_gecmez() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .init_resource::<Assets<Image>>()
+            .add_plugins(crate::glow::GlowPlugin)
+            .add_message::<HazardMsg>()
+            .add_message::<BurstMsg>()
+            .add_systems(Update, (spawn_hazards, tick_hazards).chain());
+        for pos in [Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, Vec2::splat(1000.0)] {
+            app.world_mut().write_message(HazardMsg {
+                pos, radius: 90.0, damage: 10.0, fuse: TAU / 24.0, linger: 0.2, slow: 0.0, color: DANGER,
+            });
+        }
+        app.update();
+        for i in 0..1000 {
+            // Farklı fazlarda gerçek sprite alfa değerlerini ve doku tonlarını sınar.
+            let fuse = 0.01 + i as f32 * 0.01;
+            let world = app.world_mut();
+            for mut h in world.query::<&mut EnemyHazard>().iter_mut(world) { h.fuse = fuse; }
+            app.update();
+            let world = app.world_mut();
+            for (t, sprite) in world.query::<(&Transform, &Sprite)>().iter(world) {
+                let alpha = sprite.color.alpha();
+                assert!((0.08..=0.20).contains(&alpha));
+                if t.translation.truncate() == Vec2::ZERO {
+                    let image = world.resource::<Assets<Image>>().get(&sprite.image).unwrap();
+                    for rgba in image.data.as_ref().unwrap().chunks_exact(4) {
+                        let effective = alpha * rgba[3] as f32 / 255.0;
+                        assert!(1.0 - (1.0 - effective).powi(3) <= 0.400001);
+                    }
+                } else {
+                    assert_eq!(alpha, frost_warning(fuse));
+                }
+            }
+        }
     }
 
     #[test]
