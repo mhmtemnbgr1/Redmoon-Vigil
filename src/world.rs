@@ -52,7 +52,7 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Starting), spawn_world)
-            .add_systems(PostUpdate, (follow_ground, wrap_decor))
+            .add_systems(PostUpdate, (follow_ground, wrap_decor).before(bevy::transform::TransformSystems::Propagate))
             .add_systems(Update, (split_loaded_bones, animate_props, fade_canopies.run_if(in_state(GameState::Playing))))
             .add_systems(
                 Update,

@@ -199,9 +199,8 @@ pub fn nearest(points: &[(Entity, Vec2)], pos: Vec2) -> Option<(Entity, Vec2)> {
 /// Oyuncu sayısına göre kamera yakınlaştırması (kalabalıkta biraz uzaklaşır)
 fn zoom_for(players: usize) -> f32 {
     match players {
-        0 | 1 => 0.7,
-        2 => 0.85,
-        _ => 0.95,
+        0 | 1 => crate::CAMERA_ZOOM,
+        _ => 1.0,
     }
 }
 
@@ -338,20 +337,18 @@ fn leash(
 }
 
 fn camera_follow(
-    players: Query<&Transform, (With<Player>, Without<Downed>)>,
+    players: Query<(&Transform, Has<Downed>), With<Player>>,
     mut cam: Query<(&mut Transform, &mut Projection), (With<Camera2d>, Without<Player>)>,
 ) {
     let Ok((mut c, mut proj)) = cam.single_mut() else { return };
     let n = players.iter().count();
-    if let Some(p) = centroid(players.iter().map(|t| t.translation.truncate())) {
+    if let Some(p) = centroid(players.iter().filter(|(_, down)| !down).map(|(t, _)| t.translation.truncate())) {
+        let p = crate::pixel_grid::snap(p, zoom_for(n));
         c.translation.x = p.x;
         c.translation.y = p.y;
     }
     if let Projection::Orthographic(o) = &mut *proj {
-        let target = zoom_for(n);
-        if (o.scale - target).abs() > 0.001 {
-            o.scale += (target - o.scale) * 0.05;
-        }
+        o.scale = zoom_for(n);
     }
 }
 
@@ -499,5 +496,31 @@ fn update_bars(
         *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
         t.translation.x = p.translation.x;
         t.translation.y = p.translation.y + 34.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kamera_oyuncu_sayisina_gore_aninda_tam_olcege_ve_izgaraya_gecer() {
+        for n in 1..=3 {
+            let mut app = App::new();
+            app.add_systems(Update, camera_follow);
+            let camera = app.world_mut().spawn((Camera2d, Transform::default(),
+                Projection::Orthographic(OrthographicProjection { scale: 0.7, ..OrthographicProjection::default_2d() }),
+            )).id();
+            for i in 0..n {
+                app.world_mut().spawn((Player { id: i as u8, device: Device::Bot(i as u8) },
+                    Transform::from_xyz(10.19 + i as f32, -5.27, 10.0)));
+            }
+            app.update();
+            let zoom = if n == 1 { 2.0 / 3.0 } else { 1.0 };
+            let Projection::Orthographic(projection) = app.world().get::<Projection>(camera).unwrap() else { panic!("kamera") };
+            assert_eq!(projection.scale, zoom);
+            let pos = app.world().get::<Transform>(camera).unwrap().translation.truncate();
+            assert_eq!(pos, crate::pixel_grid::snap(Vec2::new(10.19 + (n - 1) as f32 * 0.5, -5.27), zoom));
+        }
     }
 }

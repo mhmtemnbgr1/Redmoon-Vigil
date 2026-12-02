@@ -27,6 +27,7 @@ mod levelup;
 mod lobby;
 mod menu;
 mod pickups;
+mod pixel_grid;
 mod player;
 mod props;
 mod rng;
@@ -170,6 +171,7 @@ fn main() {
         .add_systems(OnEnter(GameState::Starting), start_run)
         .add_systems(OnEnter(GameState::MainMenu), cleanup_run)
         .add_systems(Update, tick_clock.in_set(GameSet::Input))
+        .add_systems(PostUpdate, pixel_grid::snap_sprites.after(bevy::transform::TransformSystems::Propagate))
         .run();
 }
 
@@ -190,7 +192,7 @@ fn asset_root() -> String {
 }
 
 /// Kamera yakınlaştırması: 1'den küçük = daha yakın, karakterler daha büyük görünür.
-const CAMERA_ZOOM: f32 = 0.7;
+const CAMERA_ZOOM: f32 = 2.0 / 3.0;
 
 /// Pencere simgesi (64x64 ham RGBA, assets/icon.png'den üretildi)
 const ICON_RGBA: &[u8] = include_bytes!("icon_64.rgba");
@@ -218,6 +220,7 @@ fn set_window_icon(
 fn setup_camera(mut commands: Commands) {
     commands.spawn((
         Camera2d,
+        Msaa::Off,
         Projection::Orthographic(OrthographicProjection { scale: CAMERA_ZOOM, ..OrthographicProjection::default_2d() }),
     ));
 }
