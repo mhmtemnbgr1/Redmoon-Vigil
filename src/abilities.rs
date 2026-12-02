@@ -568,6 +568,38 @@ fn release(
 }
 
 /// Tehlikeli alan isteklerini çizer.
+fn frost_warning(fuse: f32) -> f32 {
+    0.08 + 0.12 * ((fuse * 6.0).sin() * 0.5 + 0.5)
+}
+
+/// Kenarlar zemin pikseli (2 dünya birimi) adımlarıyla çizilir. Halka bir hücre,
+/// yani 2 dünya px kalındır; düzgün daire üçgenlemesinin ara pikselleri oluşmaz.
+fn frost_mesh(radius: f32, ring: bool) -> Mesh {
+    let step = crate::ground::SCALE;
+    let n = (radius / step).ceil() as i32;
+    let mut positions = Vec::new();
+    let mut indices = Vec::new();
+    for y in -n..n {
+        let mut start = None;
+        for x in -n..=n {
+            let d = Vec2::new(x as f32 + 0.5, y as f32 + 0.5).length_squared() * step * step;
+            let filled = x < n && d <= radius * radius && (!ring || d > (radius - step).max(0.0).powi(2));
+            if filled && start.is_none() { start = Some(x); }
+            if !filled && let Some(left) = start.take() {
+                let (l, r, b, t) = (left as f32 * step, x as f32 * step, y as f32 * step, (y + 1) as f32 * step);
+                let i = positions.len() as u32;
+                positions.extend([[l, b, 0.0], [r, b, 0.0], [r, t, 0.0], [l, t, 0.0]]);
+                indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+            }
+        }
+    }
+    let uvs = vec![[0.0, 0.0]; positions.len()];
+    Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(bevy::mesh::Indices::U32(indices))
+}
+
 fn spawn_hazards(
     mut commands: Commands,
     mut reader: MessageReader<HazardMsg>,
@@ -575,14 +607,24 @@ fn spawn_hazards(
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     for h in reader.read() {
-        let material = materials.add(h.color.with_alpha(0.15));
-        commands.spawn((
+        let frost = h.slow > 0.0;
+        let material = materials.add(h.color.with_alpha(if frost { frost_warning(h.fuse) } else { 0.15 }));
+        let mesh = if frost { frost_mesh(h.radius, false) } else { Mesh::from(Circle::new(1.0)) };
+        let pos = if frost { (h.pos / crate::ground::SCALE).round() * crate::ground::SCALE } else { h.pos };
+        let mut entity = commands.spawn((
             EnemyHazard { radius: h.radius, damage: h.damage, fuse: h.fuse, linger: h.linger, slow: h.slow, color: h.color, material: material.clone() },
             GameEntity,
-            Mesh2d(meshes.add(Circle::new(1.0))),
+            Mesh2d(meshes.add(mesh)),
             MeshMaterial2d(material),
-            Transform::from_translation(h.pos.extend(2.0)).with_scale(Vec3::splat(h.radius)),
+            Transform::from_translation(pos.extend(2.0)).with_scale(Vec3::splat(if frost { 1.0 } else { h.radius })),
         ));
+        if frost {
+            let border = meshes.add(frost_mesh(h.radius, true));
+            let dark = materials.add(Color::srgba(0.08, 0.12, 0.25, 0.65));
+            entity.with_children(|c| {
+                c.spawn((Mesh2d(border), MeshMaterial2d(dark), Transform::from_xyz(0.0, 0.0, 0.01)));
+            });
+        }
     }
 }
 
@@ -605,7 +647,7 @@ fn tick_hazards(
             }
             // Patlamaya yaklaştıkça yanıp söner
             let warning = 0.15 + 0.25 * (1.0 - (h.fuse * 6.0).sin().abs() * 0.5);
-            if h.slow > 0.0 { warning * 0.5 } else { warning }
+            if h.slow > 0.0 { frost_warning(h.fuse) } else { warning }
         } else {
             h.linger -= dt;
             if h.linger <= -0.3 {
@@ -626,6 +668,24 @@ fn tick_hazards(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn buz_uyarisi_sekiz_yirmi_yuzde_araliginda_ve_halka_dunya_izgarasinda() {
+        let mut low = 1.0_f32;
+        let mut high = 0.0_f32;
+        for i in 0..10000 {
+            let alpha = frost_warning(i as f32 * 0.001);
+            assert!((0.08..=0.20).contains(&alpha));
+            low = low.min(alpha);
+            high = high.max(alpha);
+        }
+        assert!(low < 0.081 && high > 0.199);
+        let mesh = frost_mesh(90.0, true);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { panic!("halka köşeleri") };
+        assert!(!vertices.is_empty());
+        assert!(vertices.iter().all(|p| p[0] % 2.0 == 0.0 && p[1] % 2.0 == 0.0));
+        assert!(vertices.iter().all(|p| Vec2::new(p[0], p[1]).length() > 85.0));
+    }
 
     #[test]
     fn lic_buz_alani_sprite_altinda_saydam_kalir_ve_patlama_gonderir() {
