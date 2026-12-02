@@ -476,9 +476,10 @@ fn fire_weapons(
                     let dir = (target - ppos).normalize_or(Vec2::X);
                     let ((bolt, anchor), anim, rotation, _) = fx.projectile(crate::fx::Fx::MagicBolt, dir);
                     let id = spawn_projectile(&mut commands, ppos, dir, &w, 10.0, bolt, 0.0, pid, WeaponKind::MagicBolt);
-                    // Alan yükseltmesi hasar yarıçapını etkiler; Pixlender görseli sabit 2× kalır.
+                    // Kahraman z=10: mermi çıkışta da büyücünün önünde, sabit 2× çizilir.
+                    // Alan yükseltmesi yalnız hasar yarıçapını etkiler.
                     commands.entity(id).insert((anchor, anim,
-                        Transform::from_translation(ppos.extend(8.0)).with_rotation(rotation)));
+                        Transform::from_translation(ppos.extend(10.5)).with_rotation(rotation)));
                 }
             }
             WeaponKind::Knife => {
@@ -934,5 +935,57 @@ fn flasks(
             Sprite { image, color: POOL_COLOR.with_alpha(0.0), custom_size: Some(size), ..default() },
             Transform::from_translation(f.to.extend(0.8)),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buyucu_mermisi_cikista_ve_ucarken_kahramanin_onunde_sabit_olcekte_kalir() {
+        let mut app = App::new();
+        let art = || Art { frames: default(), rect: Rect::new(0.0, 0.0, 16.0, 16.0) };
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default(),
+                bevy::image::ImagePlugin::default_nearest()))
+            .init_asset::<TextureAtlasLayout>()
+            .insert_resource(State::new(GameState::Playing))
+            .insert_resource(WeaponArt { dagger: art(), axe: art(), boomerang: art(), flask: art() })
+            .init_resource::<EnemyGrid>()
+            .insert_resource(crate::rng::Rng::new(37))
+            .add_message::<DamageMsg>()
+            .add_plugins((crate::fx::FxPlugin, crate::glow::GlowPlugin))
+            .add_systems(Update, fire_weapons);
+        let hero = &crate::heroes::HEROES[1];
+        let mut inventory = Inventory::starting(hero.weapon, 1);
+        inventory.weapons[0].timer = 0.0;
+        let stats = Stats { area: 3.0, ..hero.base_stats() };
+        let player = app.world_mut().spawn((
+            Player { id: 0, device: crate::input::Device::Bot(0) },
+            PlayerState::default(), stats, inventory, Transform::from_xyz(0.0, 0.0, 10.0),
+        )).id();
+        app.world_mut().spawn((
+            Enemy { hp: 100.0, damage: 1.0, speed: 0.0, radius: 10.0, xp: 1,
+                kb_resist: 0.0, base_color: Color::WHITE },
+            Transform::from_xyz(100.0, 100.0, 5.0),
+        ));
+        app.update();
+        let world = app.world_mut();
+        let hero_z = world.get::<Transform>(player).unwrap().translation.z;
+        let (projectile, transform, sprite) = world.query::<(&Projectile, &Transform, &Sprite)>().single(world).unwrap();
+        assert_eq!(projectile.weapon, WeaponKind::MagicBolt);
+        assert!(projectile.radius > 10.0, "alan yükseltmesi hasar yarıçapını artırır");
+        assert!(transform.translation.z > hero_z);
+        assert_eq!(transform.rotation, Quat::IDENTITY);
+        assert_eq!(transform.scale, Vec3::ONE);
+        assert_eq!(sprite.custom_size, Some(Vec2::new(64.0, 36.0)));
+        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 42);
+        world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(0.1));
+        use bevy::ecs::system::RunSystemOnce;
+        world.run_system_once(move_projectiles).unwrap();
+        let transform = world.query_filtered::<&Transform, With<Projectile>>().single(world).unwrap();
+        assert!(transform.translation.truncate().length() > 0.0);
+        assert!(transform.translation.z > hero_z);
+        assert_eq!(transform.scale, Vec3::ONE);
     }
 }

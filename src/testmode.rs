@@ -64,7 +64,7 @@ fn new_fx_shots(
     server: Res<AssetServer>,
     cameras: Query<&Transform, With<Camera2d>>,
     sprites: Query<(&Sprite, &Transform), With<crate::sprites::Anim2>>,
-    mut captured: Local<[bool; 4]>,
+    mut captured: Local<[bool; 6]>,
 ) {
     if captured.iter().all(|done| *done) { return; }
     let Ok(camera) = cameras.single() else { return };
@@ -78,6 +78,8 @@ fn new_fx_shots(
             "buyu_mermisi_16_three_quarter_3b" => (1, "buyu_mermisi"),
             "karanlik_patlama_24_three_quarter_3b" => (2, "karanlik_patlama"),
             "alevli_kafatasi_14_three_quarter_3b" => (3, "alevli_kafatasi"),
+            "alev_13_three_quarter_3b" => (4, "alev"),
+            "kivilcim_12_three_quarter_3b" => (5, "kivilcim"),
             _ => continue,
         };
         // Patlamanın ilk karesi yalnızca küçük bir kıvılcım; açılmış hâlini yakala.
@@ -283,6 +285,7 @@ fn pause_shot(
 /// VAMPIR_BOSS=1: koşu başlayınca saati boss'tan 6 sn öncesine al, fotoğrafları boss dövüşüne kaydır.
 fn boss_jump(
     mut clock: ResMut<RunClock>,
+    mut spawner: ResMut<crate::enemy::Spawner>,
     mut players: Query<&mut crate::player::PlayerState, With<crate::player::Player>>,
     sel: Res<Selection>,
     mut test: ResMut<TestMode>,
@@ -292,6 +295,8 @@ fn boss_jump(
         return;
     }
     *done = true;
+    // 30 sn'lik boss testinde uzaktan saldıranın mermisi de görülebilsin.
+    spawner.ranged_timer = 1.0;
     let t0 = sel.stage().boss_minute as f32 * 60.0 - 6.0;
     clock.elapsed = t0;
     // VAMPIR_LEN verilmişse boss'tan sonra o kadar sürer (sonsuz modu görmek için)

@@ -159,12 +159,14 @@ pub static SHEETS: &[SheetInfo] = &[
     SheetInfo { key: "efektler/ates_topu_16_three_quarter_3b", frame: [30, 23], pivot: [15.0, 12.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 16.0, effect: true },
     SheetInfo { key: "efektler/karanlik_mermi_16_three_quarter_3b", frame: [30, 22], pivot: [15.0, 10.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 16.0, effect: true },
     SheetInfo { key: "efektler/ok_14_three_quarter_3b", frame: [29, 19], pivot: [14.0, 10.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 14.0, effect: true },
-    SheetInfo { key: "efektler/kan_kuresi_12_three_quarter_3b", frame: [16, 10], pivot: [8.0, 5.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 12.0, effect: true },
-    SheetInfo { key: "efektler/buyu_mermisi_16_three_quarter_3b", frame: [33, 20], pivot: [16.0, 11.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 16.0, effect: true },
-    SheetInfo { key: "efektler/karanlik_patlama_24_three_quarter_3b", frame: [23, 24], pivot: [12.0, 12.0], frames: 7, dirs: 1, durations: &[0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667], looping: false, res: 24.0, effect: true },
-    SheetInfo { key: "efektler/alevli_kafatasi_14_three_quarter_3b", frame: [30, 29], pivot: [14.0, 15.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 14.0, effect: true },
+    SheetInfo { key: "efektler/kan_kuresi_12_three_quarter_3b", frame: [14, 10], pivot: [7.0, 5.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 12.0, effect: true },
+    SheetInfo { key: "efektler/buyu_mermisi_16_three_quarter_3b", frame: [32, 18], pivot: [16.0, 9.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 16.0, effect: true },
+    SheetInfo { key: "efektler/karanlik_patlama_24_three_quarter_3b", frame: [24, 23], pivot: [11.0, 11.0], frames: 7, dirs: 1, durations: &[0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667], looping: false, res: 24.0, effect: true },
+    SheetInfo { key: "efektler/alevli_kafatasi_14_three_quarter_3b", frame: [27, 26], pivot: [13.0, 14.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 14.0, effect: true },
     SheetInfo { key: "efektler/kemik_14_three_quarter_3b", frame: [13, 13], pivot: [6.0, 6.0], frames: 8, dirs: 1, durations: &[0.0654, 0.0654, 0.0654, 0.0654, 0.0654, 0.0654, 0.0654, 0.0654], looping: true, res: 14.0, effect: true },
     SheetInfo { key: "efektler/ag_12_three_quarter_3b", frame: [15, 15], pivot: [7.0, 7.0], frames: 4, dirs: 1, durations: &[0.1667, 0.1667, 0.1667, 0.1667], looping: true, res: 12.0, effect: true },
+    SheetInfo { key: "efektler/alev_13_three_quarter_3b", frame: [30, 23], pivot: [15.0, 11.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 13.0, effect: true },
+    SheetInfo { key: "efektler/kivilcim_12_three_quarter_3b", frame: [12, 14], pivot: [4.0, 9.0], frames: 5, dirs: 1, durations: &[0.0556, 0.0556, 0.0556, 0.0556, 0.0556], looping: false, res: 12.0, effect: true },
 ];
 
 /// Anahtarla sayfa bilgisini bulur

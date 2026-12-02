@@ -234,6 +234,7 @@ fn bolt_look(kind: EnemyKind) -> crate::fx::Fx {
     match kind {
         EnemyKind::Archer => crate::fx::Fx::Arrow,
         EnemyKind::Necromancer => crate::fx::Fx::Skull,
+        EnemyKind::FireImp => crate::fx::Fx::Flame,
         _ => crate::fx::Fx::Fireball,
     }
 }
@@ -252,7 +253,7 @@ pub struct HitFlash(pub f32);
 pub struct Spawner {
     timer: f32,
     /// Uzaktan saldıran düşmanların ayrı (seyrek) zamanlayıcısı
-    ranged_timer: f32,
+    pub(crate) ranged_timer: f32,
     last_minute: i32,
     /// Bu koşuda gelen boss sayısı
     pub bosses: u32,

@@ -25,7 +25,7 @@ pub fn alpha() -> f32 {
 /// Mermi / efekt görünümleri
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Fx {
-    /// Oyuncunun Sihirli Ok'u: kuyruklu mavi küre
+    /// Oyuncunun Sihirli Ok'u: kuyruklu büyü mermisi
     MagicBolt,
     /// Okçu oku
     Arrow,
@@ -35,7 +35,7 @@ pub enum Fx {
     Skull,
     /// Ateş iblisi, iblis, ejderha: ateş topu
     Fireball,
-    /// Ejderha nefesi: alev
+    /// Ateş iblisinin alev mermisi
     Flame,
     /// Örümcek ağı
     Web,
@@ -89,7 +89,7 @@ impl Fx {
     }
 
     pub(crate) fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFire | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark | Fx::Web | Fx::Spark | Fx::Bone)
+        matches!(self, Fx::Ice | Fx::BlastFire | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark | Fx::Web | Fx::Spark | Fx::Bone | Fx::Flame)
     }
 }
 
@@ -117,6 +117,8 @@ fn sheet_of(fx: Fx) -> Option<&'static str> {
     match fx {
         Fx::Bone => Some("efektler/kemik_14_three_quarter_3b"),
         Fx::Web => Some("efektler/ag_12_three_quarter_3b"),
+        Fx::Flame => Some("efektler/alev_13_three_quarter_3b"),
+        Fx::Spark => Some("efektler/kivilcim_12_three_quarter_3b"),
         Fx::Arrow => Some("efektler/ok_14_three_quarter_3b"),
         Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
         Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
@@ -129,7 +131,6 @@ fn sheet_of(fx: Fx) -> Option<&'static str> {
         Fx::BlastFrost => Some("efektler/buz_patlama_24_three_quarter_3b"),
         Fx::Holy => Some("efektler/iyilesme_alani_yesil_24_three_quarter_3b"),
         Fx::Bolt => Some("efektler/yildirim_288_three_quarter_3b"),
-        _ => None,
     }
 }
 
@@ -177,7 +178,7 @@ impl FxArt {
 
     /// Sabit ölçekli mermilerde pikseli döndürmek yerine sekiz yönden birini seçer.
     pub fn projectile(&self, fx: Fx, dir: Vec2) -> ((Sprite, Anchor), Anim2, Quat, f32) {
-        if matches!(fx, Fx::Ice | Fx::Blood | Fx::MagicBolt | Fx::Skull) {
+        if matches!(fx, Fx::Ice | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::Flame) {
             if let FxLook::Sheet(clip) = &self.0[&fx] {
                 // Sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7; dünya y ekseni yukarı.
                 let row = (-(dir.to_angle() / (PI / 4.0)).round() as i32).rem_euclid(8) as u32;
@@ -202,7 +203,7 @@ struct Burst {
     size: f32,
     /// Büyüyerek söner; sabit piksel ölçekli efektler büyümez.
     grow: bool,
-    /// Ateşin sönüşünü sayfanın kareleri çizer; zeminle alfa karışımı yapılmaz.
+    /// Ateşin ve kıvılcımın sönüşünü sayfanın kareleri çizer.
     fade: bool,
 }
 
@@ -261,12 +262,12 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
             Fx::Holy => 0.6,
             // 5 kare, 18 fps
             Fx::Bolt => 0.3,
-            Fx::BlastFire | Fx::BlastDark => crate::sheets::sheet(sheet_of(msg.fx).unwrap()).durations.iter().sum(),
+            Fx::BlastFire | Fx::BlastDark | Fx::Spark => crate::sheets::sheet(sheet_of(msg.fx).unwrap()).durations.iter().sum(),
             f if f.big() => 0.45,
             _ => 0.22,
         };
         commands.spawn((
-            Burst { life, max: life, size: msg.size, grow: msg.fx != Fx::Bolt && !msg.fx.world_pixels(), fade: msg.fx != Fx::BlastFire },
+            Burst { life, max: life, size: msg.size, grow: msg.fx != Fx::Bolt && !msg.fx.world_pixels(), fade: !matches!(msg.fx, Fx::BlastFire | Fx::Spark) },
             GameEntity,
             sprite,
             anim,
@@ -320,6 +321,8 @@ mod tests {
         for (fx, source) in [
             (Fx::Bone, include_str!("../assets/chars/efektler/kemik_14_three_quarter_3b.json")),
             (Fx::Web, include_str!("../assets/chars/efektler/ag_12_three_quarter_3b.json")),
+            (Fx::Flame, include_str!("../assets/chars/efektler/alev_13_three_quarter_3b.json")),
+            (Fx::Spark, include_str!("../assets/chars/efektler/kivilcim_12_three_quarter_3b.json")),
             (Fx::Ice, include_str!("../assets/chars/efektler/buz_kristali_12_three_quarter_3b.json")),
             (Fx::Bolt, include_str!("../assets/chars/efektler/yildirim_288_three_quarter_3b.json")),
             (Fx::BlastFrost, include_str!("../assets/chars/efektler/buz_patlama_24_three_quarter_3b.json")),
@@ -362,7 +365,7 @@ mod tests {
 
     #[test]
     fn yeni_mermiler_sekiz_yonde_pivotta_donmeden_iki_kat_cizilir() {
-        for fx in [Fx::Blood, Fx::MagicBolt, Fx::Skull] {
+        for fx in [Fx::Blood, Fx::MagicBolt, Fx::Skull, Fx::Flame] {
             let clip = clip(fx);
             let art = FxArt(HashMap::from([(fx, FxLook::Sheet(clip.clone()))]));
             for row in 0..8 {
@@ -434,35 +437,42 @@ mod tests {
     fn karanlik_patlama_buyumeden_iki_kat_kalir() {
         assert!(!clip(Fx::BlastDark).info.looping);
         assert_eq!(clip(Fx::BlastDark).info.frames, 7);
-        sabit_patlama(Fx::BlastDark, Vec2::new(46.0, 48.0));
+        sabit_patlama(Fx::BlastDark, Vec2::new(48.0, 46.0));
     }
 
     #[test]
-    fn dawnlike_ag_ve_isabet_kivilcimi_istek_boyutundan_bagimsiz_iki_kat_kalir() {
+    fn kivilcim_bes_kareyi_bir_kez_iki_kat_oynatir_sonra_silinir_ve_siniri_korur() {
+        let clip = clip(Fx::Spark);
+        assert_eq!(clip.info.frames, 5);
+        assert!(!clip.info.looping);
         let mut app = App::new();
-        let cell = || FxLook::Cell(Art { frames: default(), rect: Rect::new(0.0, 0.0, 16.0, 16.0) });
         app.insert_resource(Time::<()>::default())
-            .insert_resource(FxArt(HashMap::from([(Fx::Spark, cell()), (Fx::Web, cell())])))
+            .insert_resource(State::new(GameState::Playing))
+            .insert_resource(FxArt(HashMap::from([(Fx::Spark, FxLook::Sheet(clip.clone()))])))
             .add_message::<BurstMsg>()
-            .add_systems(Update, (spawn_bursts, tick_bursts).chain());
-        for size in [26.0, 48.0, 56.0] {
+            .add_plugins(crate::sprites::SpritesPlugin)
+            .add_systems(Update, spawn_bursts.before(crate::GameSet::Movement))
+            .add_systems(PostUpdate, tick_bursts);
+        for i in 0..MAX_SPARKS * 3 {
+            let size = [26.0, 48.0, 56.0][i % 3];
             app.world_mut().write_message(BurstMsg { fx: Fx::Spark, pos: Vec2::ZERO, size });
         }
-        for _ in 0..4 {
-            app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.04));
+        for frame in 0..5 {
             app.update();
             let world = app.world_mut();
-            assert_eq!(world.query::<&Burst>().iter(world).count(), 3);
-            for (sprite, transform) in world.query::<(&Sprite, &Transform)>().iter(world) {
-                assert_eq!(sprite.custom_size, Some(Vec2::splat(32.0)));
+            assert_eq!(world.query::<&Burst>().iter(world).count(), MAX_SPARKS);
+            for (sprite, anchor, transform, burst) in world.query::<(&Sprite, &Anchor, &Transform, &Burst)>().iter(world) {
+                assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, frame);
+                assert_eq!(sprite.custom_size, Some(Vec2::new(24.0, 28.0)));
+                assert_eq!(*anchor, clip.anchor());
                 assert_eq!(transform.scale, Vec3::ONE);
+                assert_eq!(sprite.color.alpha(), alpha());
+                assert!((burst.max - clip.info.durations.iter().sum::<f32>()).abs() < 0.000001);
             }
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(clip.info.durations[frame] + 0.000001));
         }
-        let art = app.world().resource::<FxArt>();
-        let ((sprite, _), _, rotation, spin) = art.projectile(Fx::Web, Vec2::new(1.0, 2.0));
-        assert_eq!(sprite.custom_size, Some(Vec2::splat(32.0)));
-        assert_eq!(rotation, Quat::IDENTITY);
-        assert_eq!(spin, 0.0);
+        app.update();
+        assert_eq!(app.world_mut().query::<&Burst>().iter(app.world()).count(), 0);
     }
 
     #[test]

@@ -1,0 +1,137 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "effect",
+ "effect": "kivilcim",
+ "effect_kind": "impact",
+ "render": "3b",
+ "animation": "kivilcim",
+ "source": "efekt",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 12,
+ "voxel_size": 0.083333,
+ "fps": 18.0,
+ "frames": 5,
+ "durations": [
+  0.0556,
+  0.0556,
+  0.0556,
+  0.0556,
+  0.0556
+ ],
+ "times": [
+  0.0,
+  0.0556,
+  0.1111,
+  0.1667,
+  0.2222
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  12,
+  14
+ ],
+ "pivot": [
+  4,
+  9
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 1000,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ],
+  "2": [
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ],
+   [
+    222,
+    238,
+    214
+   ]
+  ],
+  "3": [
+   [
+    68,
+    36,
+    52
+   ],
+   [
+    133,
+    76,
+    48
+   ],
+   [
+    210,
+    125,
+    44
+   ],
+   [
+    218,
+    212,
+    94
+   ]
+  ]
+ },
+ "materials": {
+  "1": "flash",
+  "2": "ray",
+  "3": "spark"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "174ebd45b7f3",
+  "settings": "f0111d409a12"
+ }
+}
