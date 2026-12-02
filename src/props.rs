@@ -25,6 +25,14 @@ pub struct PropInfo {
     pub footprint: f32,
 }
 
+impl PropInfo {
+    /// Kaynak sayfada kafatası x=0..9, çapraz kemik x=10..son; x=9 saydamdır.
+    /// Yükleme zamanlamasından bağımsız olarak tekil parçalar çizilir.
+    pub fn bone_split(&self) -> Option<(f32, f32)> {
+        matches!(self.name, "kemikler" | "kemikler_zindan").then_some((9.0, 10.0))
+    }
+}
+
 /// Adıyla dekor; yoksa derleme sonrası ilk karede açıkça söyler
 pub fn prop(name: &str) -> &'static PropInfo {
     PROPS.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("dekor yok: {name}"))
