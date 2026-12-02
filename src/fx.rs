@@ -306,6 +306,9 @@ mod tests {
             .register_asset_loader(bevy::image::ImageLoader::new(bevy::image::CompressedImageFormats::NONE));
         let mut loaded = Vec::new();
         for (fx, source) in [
+            (Fx::Ice, include_str!("../assets/chars/efektler/buz_kristali_12_three_quarter_3b.json")),
+            (Fx::Bolt, include_str!("../assets/chars/efektler/yildirim_288_three_quarter_3b.json")),
+            (Fx::BlastFrost, include_str!("../assets/chars/efektler/buz_patlama_24_three_quarter_3b.json")),
             (Fx::Skull, include_str!("../assets/chars/efektler/alevli_kafatasi_14_three_quarter_3b.json")),
             (Fx::Blood, include_str!("../assets/chars/efektler/kan_kuresi_12_three_quarter_3b.json")),
             (Fx::MagicBolt, include_str!("../assets/chars/efektler/buyu_mermisi_16_three_quarter_3b.json")),
@@ -383,8 +386,8 @@ mod tests {
         let look = FxLook::Sheet(clip(Fx::Bolt));
         for size in [1.0, 560.0, 2000.0] {
             let ((sprite, anchor), _) = look.make(Fx::Bolt, size);
-            assert_eq!(sprite.custom_size, Some(Vec2::new(142.0, 570.0)));
-            assert_eq!(anchor.0, Vec2::new(18.0 / 71.0 - 0.5, 0.5 - 280.0 / 285.0));
+            assert_eq!(sprite.custom_size, Some(Vec2::new(178.0, 570.0)));
+            assert_eq!(anchor.0, Vec2::new(20.0 / 89.0 - 0.5, 0.5 - 280.0 / 285.0));
         }
     }
 
@@ -395,7 +398,7 @@ mod tests {
         for row in 0..8 {
             let dir = Vec2::from_angle(-(row as f32) * PI / 4.0);
             let ((sprite, _), _, rotation, spin) = art.projectile(Fx::Ice, dir);
-            assert_eq!(sprite.custom_size, Some(Vec2::new(34.0, 18.0)));
+            assert_eq!(sprite.custom_size, Some(Vec2::new(38.0, 22.0)));
             assert_eq!(sprite.texture_atlas.unwrap().index, clip.row_index(row, 0));
             assert_eq!(rotation, Quat::IDENTITY);
             assert_eq!(spin, 0.0);
@@ -404,7 +407,7 @@ mod tests {
 
     #[test]
     fn buz_patlamasi_alan_buyuklugunden_ve_zamandan_bagimsiz_iki_kat_kalir() {
-        sabit_patlama(Fx::BlastFrost, Vec2::new(58.0, 52.0));
+        sabit_patlama(Fx::BlastFrost, Vec2::new(54.0, 50.0));
     }
 
     #[test]
