@@ -141,6 +141,8 @@ const PAIR_DISTANCE: f32 = 140.0;
 const MAX_RUBBLE: usize = 6;
 const MAX_DUNGEON_BONES: usize = 6;
 const BONE_Y_MAX: f32 = 14.0;
+const MAX_BONE_PARTS: usize = 3;
+const BONE_GAP_MAX: f32 = DECOR_GAP + 5.0 * PROP_SCALE;
 
 struct Spot {
     index: usize,
@@ -150,6 +152,7 @@ struct Spot {
     pair_limited: bool,
     rubble: bool,
     dungeon_bones: bool,
+    bones: bool,
 }
 
 /// Sarılan alanın karşı kenarları da komşudur: kamera ilerlerken kutular çakışmaz.
@@ -168,6 +171,10 @@ fn near_pair(a: Vec2, b: Vec2) -> bool {
 
 fn can_place(spot: &Spot, placed: &[Spot]) -> bool {
     if placed.iter().any(|p| frame_gap(spot.bounds, p.bounds).max_element() < DECOR_GAP) {
+        return false;
+    }
+    // Kemik kümeleri iki eksende de ayrılır: yan yana kümeler uzun bir sıra oluşturmaz.
+    if spot.bones && placed.iter().any(|p| p.bones && frame_gap(spot.bounds, p.bounds).min_element() < DECOR_GAP) {
         return false;
     }
     // Bütün sarılan alanda altı moloz: herhangi bir kamera kadrajında da en fazla altı.
@@ -212,7 +219,7 @@ fn arrange(props: &[Piece], scatter: &[Piece], big_count: usize, small_count: us
             let index = if rng.f32() < 0.75 { main } else { rng.index(props.len()) };
             let piece = &props[index];
             let pos = (pos / PROP_SCALE).round() * PROP_SCALE;
-            let spot = Spot { index, small: false, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble(), dungeon_bones: piece.dungeon_bones() };
+            let spot = Spot { index, small: false, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble(), dungeon_bones: piece.dungeon_bones(), bones: piece.bones() };
             if pos.length() >= 150.0 && can_place(&spot, &placed) {
                 placed.push(spot);
                 big += 1;
@@ -228,7 +235,7 @@ fn arrange(props: &[Piece], scatter: &[Piece], big_count: usize, small_count: us
         let pos = (pos / PROP_SCALE).round() * PROP_SCALE;
         let index = rng.index(scatter.len());
         let piece = &scatter[index];
-        let spot = Spot { index, small: true, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble(), dungeon_bones: piece.dungeon_bones() };
+        let spot = Spot { index, small: true, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble(), dungeon_bones: piece.dungeon_bones(), bones: piece.bones() };
         if pos.length() >= 100.0 && can_place(&spot, &placed) {
             placed.push(spot);
             small += 1;
@@ -265,8 +272,11 @@ impl Piece {
             Self::Tile { size, .. } => Rect::from_center_size(Vec2::ZERO, Vec2::splat(*size)),
             Self::Prop { info, .. } if self.bones() => Rect::from_center_size(
                 Vec2::ZERO,
-                Vec2::new(info.frame[0] as f32 * PROP_SCALE * 3.0 + 8.0,
-                    info.frame[1] as f32 * PROP_SCALE + 2.0 * BONE_Y_MAX + PROP_SCALE),
+                // En çok üç parça, iki yatay boşluk, iki dikey adım ve merkez yuvarlaması.
+                Vec2::new(info.frame[0] as f32 * PROP_SCALE * MAX_BONE_PARTS as f32
+                        + (MAX_BONE_PARTS - 1) as f32 * BONE_GAP_MAX + PROP_SCALE,
+                    info.frame[1] as f32 * PROP_SCALE
+                        + (MAX_BONE_PARTS - 1) as f32 * BONE_Y_MAX + PROP_SCALE),
             ),
             Self::Prop { info, .. } => {
                 let [w, h] = info.frame.map(|v| v as f32);
@@ -424,7 +434,7 @@ fn split_loaded_bones(mut commands: Commands, images: Res<Assets<Image>>, pendin
 fn bone_layout(frame: [u32; 2], cut: (f32, f32), rng: &mut Rng) -> Vec<(Rect, Vec2)> {
     let [w, h] = frame.map(|v| v as f32);
     let rects = [Rect::new(0.0, 0.0, cut.0, h), Rect::new(cut.1, 0.0, w, h)];
-    let n = 1 + rng.index(3);
+    let n = 1 + rng.index(MAX_BONE_PARTS);
     let first = rng.index(2);
     let order = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
     let mut parts = vec![(rects[first], Vec2::ZERO)];
@@ -625,7 +635,7 @@ mod tests {
             let spot = |y| {
                 let pos = Vec2::new(0.0, y);
                 Spot { index: 0, small: false, pos, bounds: piece.bounds(pos),
-                    pair_limited: false, rubble: false, dungeon_bones: false }
+                    pair_limited: false, rubble: false, dungeon_bones: false, bones: false }
             };
             assert!(!can_place(&spot(bounds.height() + 3.0), &[spot(0.0)]));
             assert!(can_place(&spot(bounds.height() + 4.0), &[spot(0.0)]));
@@ -664,7 +674,7 @@ mod tests {
         let piece = &fake_pieces(&[("kafes", 1)])[0];
         let spot = |x| {
             let pos = Vec2::new(x, 0.0);
-            Spot { index: 0, small: false, pos, bounds: piece.bounds(pos), pair_limited: true, rubble: false, dungeon_bones: false }
+            Spot { index: 0, small: false, pos, bounds: piece.bounds(pos), pair_limited: true, rubble: false, dungeon_bones: false, bones: false }
         };
         assert!(!can_place(&spot(1198.0), &[spot(-1198.0)]));
         let pair = [spot(0.0), spot(100.0)];
@@ -717,6 +727,50 @@ mod tests {
             assert!(horizontal.len() >= 4, "yatay aralık değişmeli");
             assert!(vertical.iter().any(|y| *y > 0.0) && vertical.iter().any(|y| *y < 0.0));
             assert!(vertical.len() >= 8, "dikey adımın hem yönü hem boyu değişmeli");
+        }
+    }
+
+    #[test]
+    fn kemik_kumeleri_iki_eksende_ayrilir_ve_ayni_satirda_uc_parcayi_gecmez() {
+        for stage in &crate::stages::STAGES[1..] {
+            let props = fake_pieces(stage.props);
+            let scatter = fake_pieces(stage.small_props);
+            let cuts: Vec<_> = scatter.iter().map(|piece| {
+                if !piece.bones() { return None; }
+                let Piece::Prop { info, .. } = piece else { unreachable!() };
+                let source = std::fs::read(format!("{}/assets/dekor/{}.png", env!("CARGO_MANIFEST_DIR"), info.key)).unwrap();
+                let image = Image::from_buffer(&source, bevy::image::ImageType::Extension("png"),
+                    bevy::image::CompressedImageFormats::NONE, true, bevy::image::ImageSampler::nearest(),
+                    bevy::asset::RenderAssetUsages::default()).unwrap();
+                Some((info.frame, bone_cut(&image, info.frame).unwrap()))
+            }).collect();
+            for seed in 0..128 {
+                let mut rng = Rng::new(seed);
+                let layout = arrange(&props, &scatter, stage.decor_count, stage.scatter_count, &mut rng);
+                assert_eq!(layout.iter().filter(|s| s.small).count(), stage.scatter_count);
+                let groups: Vec<_> = layout.iter().filter(|s| s.bones).collect();
+                assert!(!groups.is_empty());
+                let mut parts = Vec::new();
+                for (i, group) in groups.iter().enumerate() {
+                    for other in &groups[i + 1..] {
+                        assert!(frame_gap(group.bounds, other.bounds).min_element() >= DECOR_GAP,
+                            "{} / {seed}: kümeler iki eksende ayrılmalı", stage.name);
+                    }
+                    let (frame, cut) = cuts[group.index].unwrap();
+                    let pieces = bone_layout(frame, cut, &mut rng);
+                    assert!(pieces.len() <= 3);
+                    for (rect, offset) in pieces {
+                        let pos = group.pos + offset;
+                        let bounds = Rect::from_center_size(pos, rect.size() * PROP_SCALE);
+                        assert!(group.bounds.contains(bounds.min) && group.bounds.contains(bounds.max));
+                        parts.push(pos);
+                    }
+                }
+                for pos in &parts {
+                    assert!(parts.iter().filter(|other| wrapped_delta(*pos, **other).y.abs() <= 4.0).count() <= 3,
+                        "{} / {seed}: aynı satırda üçten çok kemik", stage.name);
+                }
+            }
         }
     }
 
