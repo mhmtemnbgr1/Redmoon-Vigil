@@ -37,7 +37,7 @@ pub struct StageDef {
     pub props: &'static [(&'static str, u32)],
     /// Küçük Pixlender dekoru (ot, kemik...); doluysa `scatter` yerine serpilir
     pub small_props: &'static [(&'static str, u32)],
-    /// Kodla üretilen piksel sanatı zemin (bkz. ground.rs)
+    /// Pixlender zemin paketi (bkz. ground.rs)
     pub ground_style: GroundStyle,
     pub waves: &'static [Wave],
     /// Sürü olayında düz geçen düşman
@@ -103,15 +103,6 @@ pub const STAGES: [StageDef; 3] = [
         small_props: &[("ot", 3), ("uzun_ot", 2)],
         ground_style: GroundStyle {
             kind: GroundKind::Grass,
-            shades: [
-                Color::srgb(0.10, 0.15, 0.09),
-                Color::srgb(0.12, 0.185, 0.105),
-                Color::srgb(0.145, 0.215, 0.12),
-                Color::srgb(0.17, 0.25, 0.135),
-            ],
-            accent: Color::srgb(0.22, 0.33, 0.16),
-            dark: Color::srgb(0.07, 0.11, 0.07),
-            rare: Color::srgb(0.78, 0.72, 0.42),
         },
         waves: &[
             Wave { from_minute: 0, min_alive: 14, interval: 1.0, kinds: &[Bat] },
@@ -149,15 +140,6 @@ pub const STAGES: [StageDef; 3] = [
         small_props: &[("kemikler", 2), ("mezar_kaya", 2)],
         ground_style: GroundStyle {
             kind: GroundKind::Grave,
-            shades: [
-                Color::srgb(0.085, 0.09, 0.12),
-                Color::srgb(0.105, 0.11, 0.145),
-                Color::srgb(0.125, 0.13, 0.17),
-                Color::srgb(0.15, 0.155, 0.195),
-            ],
-            accent: Color::srgb(0.25, 0.24, 0.2),
-            dark: Color::srgb(0.05, 0.05, 0.07),
-            rare: Color::srgb(0.32, 0.33, 0.38),
         },
         waves: &[
             Wave { from_minute: 0, min_alive: 18, interval: 1.0, kinds: &[Zombie] },
@@ -195,15 +177,6 @@ pub const STAGES: [StageDef; 3] = [
         small_props: &[("kemikler_zindan", 2), ("moloz", 1)],
         ground_style: GroundStyle {
             kind: GroundKind::Stone,
-            shades: [
-                Color::srgb(0.15, 0.11, 0.12),
-                Color::srgb(0.19, 0.14, 0.15),
-                Color::srgb(0.23, 0.17, 0.17),
-                Color::srgb(0.27, 0.2, 0.2),
-            ],
-            accent: Color::srgb(0.32, 0.13, 0.12),
-            dark: Color::srgb(0.07, 0.05, 0.06),
-            rare: Color::srgb(0.35, 0.28, 0.26),
         },
         waves: &[
             Wave { from_minute: 0, min_alive: 12, interval: 1.0, kinds: &[Imp] },

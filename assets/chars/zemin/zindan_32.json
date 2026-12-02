@@ -1,0 +1,153 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "tile",
+ "tile": "zindan",
+ "tile_meta": {
+  "mode": "variants",
+  "tile_size": [
+   32,
+   32
+  ],
+  "variants": 8,
+  "weights": [
+   45,
+   8,
+   8,
+   8,
+   8,
+   8,
+   8,
+   7
+  ],
+  "seamless": true,
+  "autotile": null
+ },
+ "animation": "zindan",
+ "source": "zemin",
+ "view": "top",
+ "pitch": 90.0,
+ "resolution": 32,
+ "voxel_size": 0.03125,
+ "fps": 1.0,
+ "frames": 1,
+ "durations": [
+  1.0
+ ],
+ "times": [
+  0.0
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "v0",
+  "v1",
+  "v2",
+  "v3",
+  "v4",
+  "v5",
+  "v6",
+  "v7"
+ ],
+ "frame_size": [
+  32,
+  32
+ ],
+ "pivot": [
+  16,
+  16
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "v0": [
+   0.0,
+   0.0
+  ],
+  "v1": [
+   0.0,
+   0.0
+  ],
+  "v2": [
+   0.0,
+   0.0
+  ],
+  "v3": [
+   0.0,
+   0.0
+  ],
+  "v4": [
+   0.0,
+   0.0
+  ],
+  "v5": [
+   0.0,
+   0.0
+  ],
+  "v6": [
+   0.0,
+   0.0
+  ],
+  "v7": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike_zemin",
+ "light": {
+  "edge_step": 2,
+  "outline": false
+ },
+ "ramps": {
+  "1": [
+   [
+    9,
+    4,
+    7
+   ],
+   [
+    46,
+    31,
+    36
+   ],
+   [
+    64,
+    46,
+    50
+   ],
+   [
+    85,
+    64,
+    67
+   ]
+  ],
+  "2": [
+   [
+    16,
+    2,
+    3
+   ],
+   [
+    57,
+    20,
+    21
+   ],
+   [
+    82,
+    36,
+    35
+   ],
+   [
+    104,
+    51,
+    46
+   ]
+  ]
+ },
+ "materials": {
+  "1": "stone",
+  "2": "accent"
+ },
+ "generator": {
+  "code": "1d66c847b0ff",
+  "settings": "f6a6c168c2ef"
+ }
+}

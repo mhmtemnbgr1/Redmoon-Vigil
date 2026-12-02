@@ -385,7 +385,7 @@ fn contact_damage(
         });
         // Düşman mermileri
         for (be, bt, bolt) in &bolts {
-            if bt.translation.truncate().distance_squared(pos) < (PLAYER_RADIUS + 7.0).powi(2) {
+            if bt.translation.truncate().distance_squared(pos) < bolt.hit_radius.powi(2) {
                 total += bolt.damage;
                 state.slow = state.slow.max(bolt.slow);
                 commands.entity(be).despawn();

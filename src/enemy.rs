@@ -218,6 +218,8 @@ const RANGED_COOLDOWN: f32 = 2.2;
 /// Düşman mermisi (oyuncuya değince hasar verir; bkz. player::contact_damage)
 #[derive(Component)]
 pub struct EnemyBolt {
+    /// Oyuncu merkeziyle çarpışma eşiği; oyuncunun yarıçapı buna dahildir.
+    pub hit_radius: f32,
     pub vel: Vec2,
     pub damage: f32,
     pub life: f32,
@@ -711,7 +713,7 @@ mod tests {
         world.insert_resource(time);
         world.init_resource::<Messages<crate::abilities::HazardMsg>>();
         let id = world.spawn((
-            EnemyBolt { vel: Vec2::X * 160.0, damage: 10.0, life: 4.0, pulse: false, slow: 0.0, pool: None },
+            EnemyBolt { hit_radius: crate::player::PLAYER_RADIUS + 7.0, vel: Vec2::X * 160.0, damage: 10.0, life: 4.0, pulse: false, slow: 0.0, pool: None },
             Transform::default(),
         )).id();
         for i in 1..=10 {

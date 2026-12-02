@@ -1,6 +1,6 @@
 //! Sonsuz zemin ve dekor (rapor bölüm 12).
 //!
-//! Zemin: bölümün kodla üretilen piksel sanatı dokusu (bkz. ground.rs), tek bir döşemeli
+//! Zemin: bölümün Pixlender karolarından hazırlanan dokusu (bkz. ground.rs), tek bir döşemeli
 //! sprite olarak kamerayı izler. Doku kendini dikişsiz tekrar ettiği için sonsuz görünür.
 //!
 //! Dekor iki katmandır, ikisi de kamera etrafında sarılır:
@@ -27,7 +27,7 @@ const PROP: f32 = 48.0;
 const TREE: f32 = 64.0;
 const SMALL: f32 = 32.0;
 const DECOR_AREA: Vec2 = Vec2::new(2400.0, 1600.0);
-/// Zemin döşemesinin bir karesi ekranda kaç piksel
+/// Büyük dokunun dünya birimi cinsinden tekrar aralığı
 const TILE_PX: f32 = SIZE as f32 * SCALE;
 
 /// Kamerayı izleyen zemin
@@ -513,9 +513,16 @@ fn animate_props(time: Res<Time>, mut q: Query<(&mut PropAnim, &mut Sprite)>) {
 }
 
 /// Zemin kamerayı döşeme adımlarıyla izler: doku hep aynı dünya konumunda kalır
-fn follow_ground(cam: Query<&Transform, With<Camera2d>>, mut ground: Query<&mut Transform, (With<Ground>, Without<Camera2d>)>) {
-    let Ok(c) = cam.single() else { return };
-    for mut t in &mut ground {
+fn follow_ground(
+    cam: Query<(&Transform, &Projection), With<Camera2d>>,
+    mut ground: Query<(&mut Transform, &mut Sprite), (With<Ground>, Without<Camera2d>)>,
+) {
+    let Ok((c, Projection::Orthographic(projection))) = cam.single() else { return };
+    // Çift sayıda tam doku: boyut değişse bile dünya hücrelerinin fazı korunur.
+    // Her yanda bir tekrar payı kamera adımında ve pencere büyütülünce boşluğu önler.
+    let size = ((projection.area.size() / (2.0 * TILE_PX)).ceil() + Vec2::ONE) * (2.0 * TILE_PX);
+    for (mut t, mut sprite) in &mut ground {
+        if sprite.custom_size != Some(size) { sprite.custom_size = Some(size); }
         t.translation.x = (c.translation.x / TILE_PX).round() * TILE_PX;
         t.translation.y = (c.translation.y / TILE_PX).round() * TILE_PX;
     }

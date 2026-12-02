@@ -127,7 +127,7 @@ pub fn bolt_ex(
 ) {
     let (sprite, anim, rotation, spin) = fx.projectile(look, dir);
     let mut e = commands.spawn((
-        EnemyBolt { vel: dir * speed, damage, life, pulse: !look.world_pixels(), slow, pool },
+        EnemyBolt { hit_radius: if look == Fx::Web { 24.0 } else { crate::player::PLAYER_RADIUS + 7.0 }, vel: dir * speed, damage, life, pulse: !look.world_pixels(), slow, pool },
         GameEntity,
         sprite,
         anim,

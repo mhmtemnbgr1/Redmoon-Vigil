@@ -1,20 +1,15 @@
-//! Bölüm zeminleri: kodla üretilen, kendini tekrar ederek döşenebilen piksel sanatı dokular.
-//!
-//! Doku 256x256 pikseldir ve ekranda 2 kat büyütülür (karakterlerle aynı piksel yoğunluğu).
-//! Gürültü periyodik olduğu için kenarlar birbirine dikişsiz bağlanır. Renkler birkaç tonla
-//! sınırlıdır ve geçişler noktalı (dither) yapılır: bulanık değil, elle çizilmiş gibi görünür.
-//!
-//! - Çimen: yumuşak ton dalgaları, tek tek ot sapları, nadir küçük çiçekler.
-//! - Mezarlık toprağı: soğuk ve koyu toprak, kuru ot öbekleri, çakıllar.
-//! - Taş döşeme: kayık sıralı taş bloklar, harç çizgileri, çatlaklar, bazı kızıl taşlar.
+//! Pixlender karolarından sabit tohumla hazırlanan 32×32 karoluk zemin dokusu.
+//! JSON ve PNG çalışma anında okunur; paket değişimi yeniden derleme gerektirmez.
 
 use bevy::asset::RenderAssetUsages;
+use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use serde::Deserialize;
 
-pub const SIZE: u32 = 256;
-/// Ekranda bir doku pikseli kaç piksel
 pub const SCALE: f32 = 2.0;
+const TILES: usize = 32;
+pub const SIZE: u32 = TILES as u32 * 32;
 
 #[derive(Clone, Copy)]
 pub enum GroundKind {
@@ -26,202 +21,165 @@ pub enum GroundKind {
 #[derive(Clone, Copy)]
 pub struct GroundStyle {
     pub kind: GroundKind,
-    /// Koyudan açığa dört ana ton
-    pub shades: [Color; 4],
-    /// Ayrıntı rengi (ot sapı, kuru ot, kızıl taş)
-    pub accent: Color,
-    /// Koyu ayrıntı (sapın dibi, harç, çatlak)
-    pub dark: Color,
-    /// Nadir küçük renk (çiçek, çakıl)
-    pub rare: Color,
 }
 
-fn rgb(c: Color) -> [u8; 3] {
-    let s = c.to_srgba();
-    [(s.red * 255.0) as u8, (s.green * 255.0) as u8, (s.blue * 255.0) as u8]
+#[derive(Deserialize)]
+struct TileSheet {
+    tile_meta: TileMeta,
+}
+
+#[derive(Deserialize)]
+struct TileMeta {
+    tile_size: [u32; 2],
+    variants: usize,
+    weights: Vec<u32>,
+    seamless: bool,
 }
 
 fn hash(x: i32, y: i32, seed: u32) -> u32 {
-    let mut v = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841) ^ seed.wrapping_mul(0xCB1A_B31F);
+    let mut v = (x as u32).wrapping_mul(0x8DA6_B343)
+        ^ (y as u32).wrapping_mul(0xD816_3841)
+        ^ seed.wrapping_mul(0xCB1A_B31F);
     v ^= v >> 13;
     v = v.wrapping_mul(0x5BD1_E995);
     v ^= v >> 15;
     v
 }
 
-fn rand(x: i32, y: i32, seed: u32) -> f32 {
-    (hash(x, y, seed) & 0xFFFF) as f32 / 65535.0
-}
-
-/// Periyodik değer gürültüsü: `cell` piksellik ızgara, doku boyunca dikişsiz
-fn noise(x: i32, y: i32, cell: i32, seed: u32) -> f32 {
-    let period = SIZE as i32 / cell;
-    let fx = x as f32 / cell as f32;
-    let fy = y as f32 / cell as f32;
-    let (x0, y0) = (fx.floor() as i32, fy.floor() as i32);
-    let s = |t: f32| t * t * (3.0 - 2.0 * t);
-    let (tx, ty) = (s(fx - x0 as f32), s(fy - y0 as f32));
-    let g = |a: i32, b: i32| rand(a.rem_euclid(period), b.rem_euclid(period), seed);
-    let top = g(x0, y0) + (g(x0 + 1, y0) - g(x0, y0)) * tx;
-    let bottom = g(x0, y0 + 1) + (g(x0 + 1, y0 + 1) - g(x0, y0 + 1)) * tx;
-    top + (bottom - top) * ty
-}
-
-/// 4x4 Bayer matrisi: tonlar arası noktalı geçiş
-const BAYER: [[f32; 4]; 4] = [[0.0, 8.0, 2.0, 10.0], [12.0, 4.0, 14.0, 6.0], [3.0, 11.0, 1.0, 9.0], [15.0, 7.0, 13.0, 5.0]];
-
-fn dither(x: i32, y: i32) -> f32 {
-    BAYER[(y & 3) as usize][(x & 3) as usize] / 16.0 - 0.5
-}
-
-struct Canvas {
-    px: Vec<[u8; 3]>,
-}
-
-impl Canvas {
-    fn set(&mut self, x: i32, y: i32, c: [u8; 3]) {
-        let (x, y) = (x.rem_euclid(SIZE as i32), y.rem_euclid(SIZE as i32));
-        self.px[(y as u32 * SIZE + x as u32) as usize] = c;
+impl TileMeta {
+    fn validate(&self) {
+        assert_eq!(self.tile_size, [32, 32], "Zemin karoları 32×32 olmalı");
+        assert!(self.seamless, "Zemin karoları dikişsiz olmalı");
+        assert_eq!(
+            self.variants,
+            self.weights.len(),
+            "Varyant/ağırlık sayısı uyuşmuyor"
+        );
+        assert!(
+            self.weights.iter().filter(|&&w| w > 0).count() >= 2,
+            "Tekrar sınırı için en az iki ağırlıklı varyant gerekli"
+        );
     }
-}
 
-/// Yumuşak dalgalı, dört tonlu taban (çimen ve toprak için)
-fn base(c: &mut Canvas, st: &GroundStyle, seed: u32) {
-    let shades = st.shades.map(rgb);
-    for y in 0..SIZE as i32 {
-        for x in 0..SIZE as i32 {
-            let v = 0.55 * noise(x, y, 64, seed) + 0.3 * noise(x, y, 32, seed + 1) + 0.15 * noise(x, y, 8, seed + 2);
-            let v = v + dither(x, y) * 0.12;
-            let i = (((v - 0.25) / 0.5) * 4.0).floor().clamp(0.0, 3.0) as usize;
-            c.set(x, y, shades[i]);
-        }
-    }
-}
-
-fn grass(c: &mut Canvas, st: &GroundStyle) {
-    base(c, st, 11);
-    let (accent, dark, rare) = (rgb(st.accent), rgb(st.dark), rgb(st.rare));
-    // Ot sapları: 1 piksel genişlik, 2-3 piksel boy, dibinde koyu piksel; açık bölgelerde daha sık
-    for i in 0..1400 {
-        let x = (hash(i, 0, 21) % SIZE) as i32;
-        let y = (hash(i, 1, 21) % SIZE) as i32;
-        if noise(x, y, 32, 5) < 0.42 {
-            continue;
-        }
-        let h = 2 + (hash(i, 2, 21) % 2) as i32;
-        c.set(x, y + 1, dark);
-        for k in 0..h {
-            c.set(x + if k == h - 1 && i % 3 == 0 { 1 } else { 0 }, y - k, accent);
-        }
-    }
-    // Nadir küçük çiçekler
-    for i in 0..40 {
-        let x = (hash(i, 3, 22) % SIZE) as i32;
-        let y = (hash(i, 4, 22) % SIZE) as i32;
-        c.set(x, y, rare);
-        c.set(x, y + 1, dark);
-    }
-}
-
-fn grave(c: &mut Canvas, st: &GroundStyle) {
-    base(c, st, 31);
-    let (accent, dark, rare) = (rgb(st.accent), rgb(st.dark), rgb(st.rare));
-    // Kuru ot öbekleri: 3-5 sap yan yana
-    for i in 0..170 {
-        let x = (hash(i, 0, 41) % SIZE) as i32;
-        let y = (hash(i, 1, 41) % SIZE) as i32;
-        let n = 3 + (hash(i, 2, 41) % 3) as i32;
-        for k in 0..n {
-            let h = 1 + (hash(i, k + 3, 41) % 3) as i32;
-            for j in 0..h {
-                c.set(x + k, y - j, accent);
+    /// Yalnız dört aynı karodan oluşacak yatay/dikey dizileri ele.
+    /// Sarılan kenarlar da hesaba katılır; seçim kamera ve oyun RNG'sinden bağımsızdır.
+    fn cells(&self) -> Vec<usize> {
+        self.validate();
+        for seed in 0..128 {
+            let mut cells = vec![usize::MAX; TILES * TILES];
+            let mut complete = true;
+            for y in 0..TILES {
+                for x in 0..TILES {
+                    let allowed = |variant: usize| {
+                        [(1, 0), (0, 1)].into_iter().all(|(dx, dy)| {
+                            (0..4).all(|start| {
+                                (0..4).filter(|&i| i != start).any(|i| {
+                                    let nx = (x as i32 + (i - start) * dx).rem_euclid(TILES as i32)
+                                        as usize;
+                                    let ny = (y as i32 + (i - start) * dy).rem_euclid(TILES as i32)
+                                        as usize;
+                                    cells[ny * TILES + nx] != variant
+                                })
+                            })
+                        })
+                    };
+                    let total: u64 = self
+                        .weights
+                        .iter()
+                        .enumerate()
+                        .filter(|(v, _)| allowed(*v))
+                        .map(|(_, w)| *w as u64)
+                        .sum();
+                    if total == 0 {
+                        complete = false;
+                        break;
+                    }
+                    let mut pick = hash(x as i32, y as i32, 0x524D_5638 + seed) as u64 % total;
+                    let variant = self
+                        .weights
+                        .iter()
+                        .enumerate()
+                        .find_map(|(v, &w)| {
+                            if !allowed(v) {
+                                return None;
+                            }
+                            if pick < w as u64 {
+                                Some(v)
+                            } else {
+                                pick -= w as u64;
+                                None
+                            }
+                        })
+                        .unwrap();
+                    cells[y * TILES + x] = variant;
+                }
+                if !complete {
+                    break;
+                }
+            }
+            if complete {
+                return cells;
             }
         }
-    }
-    // Çakıllar: açık üst, koyu alt
-    for i in 0..220 {
-        let x = (hash(i, 5, 42) % SIZE) as i32;
-        let y = (hash(i, 6, 42) % SIZE) as i32;
-        c.set(x, y, rare);
-        if i % 2 == 0 {
-            c.set(x + 1, y, rare);
-        }
-        c.set(x, y + 1, dark);
+        panic!("Zemin ağırlıklarıyla tekrar sınırına uygun döşeme hazırlanamadı");
     }
 }
 
-fn stone(c: &mut Canvas, st: &GroundStyle) {
-    let shades = st.shades.map(rgb);
-    let (accent, dark, rare) = (rgb(st.accent), rgb(st.dark), rgb(st.rare));
-    const BW: i32 = 32;
-    const BH: i32 = 16;
-    for y in 0..SIZE as i32 {
-        let row = y / BH;
-        let off = if row % 2 == 1 { BW / 2 } else { 0 };
-        for x in 0..SIZE as i32 {
-            let bx = (x + off).div_euclid(BW);
-            let (lx, ly) = ((x + off).rem_euclid(BW), y.rem_euclid(BH));
-            // Harç çizgisi
-            if lx == 0 || ly == 0 {
-                c.set(x, y, dark);
-                continue;
-            }
-            // Her blok kendi tonunda; bazı bloklar kızıl
-            let b = rand(bx.rem_euclid(SIZE as i32 / BW), row, 51);
-            let mut i = 1 + (b * 3.0) as i32;
-            let v = noise(x, y, 8, 52) + dither(x, y) * 0.3;
-            if v > 0.72 {
-                i += 1;
-            } else if v < 0.28 {
-                i -= 1;
-            }
-            // Blokların üst ve sol kenarı biraz açık, alt kenarı koyu: hafif kabartma
-            if ly == 1 || lx == 1 {
-                i += 1;
-            } else if ly == BH - 1 {
-                i -= 1;
-            }
-            let color = if b > 0.9 && i >= 1 { accent } else { shades[i.clamp(0, 3) as usize] };
-            c.set(x, y, color);
-        }
-    }
-    // Çatlaklar: kısa kırık çizgiler
-    for i in 0..70 {
-        let mut x = (hash(i, 0, 61) % SIZE) as i32;
-        let mut y = (hash(i, 1, 61) % SIZE) as i32;
-        for k in 0..(4 + (hash(i, 2, 61) % 6) as i32) {
-            c.set(x, y, dark);
-            x += 1;
-            if hash(i, k + 3, 61) % 2 == 0 {
-                y += if hash(i, k + 9, 61) % 2 == 0 { 1 } else { -1 };
-            }
-        }
-    }
-    // Ufak taş kırıntıları
-    for i in 0..120 {
-        let x = (hash(i, 5, 62) % SIZE) as i32;
-        let y = (hash(i, 6, 62) % SIZE) as i32;
-        c.set(x, y, rare);
-    }
+fn load(kind: GroundKind) -> (TileMeta, Image) {
+    let name = match kind {
+        GroundKind::Grass => "orman",
+        GroundKind::Grave => "mezarlik",
+        GroundKind::Stone => "zindan",
+    };
+    let path = std::path::Path::new(&crate::asset_root()).join(format!("chars/zemin/{name}_32"));
+    let json = std::fs::read(path.with_extension("json")).expect("Zemin JSON'u okunamadı");
+    let sheet: TileSheet = serde_json::from_slice(&json).expect("Zemin JSON'u geçersiz");
+    sheet.tile_meta.validate();
+    let png = std::fs::read(path.with_extension("png")).expect("Zemin PNG'si okunamadı");
+    let image = Image::from_buffer(
+        &png,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::nearest(),
+        RenderAssetUsages::default(),
+    )
+    .expect("Zemin PNG'si çözülemedi");
+    assert_eq!(
+        image.size(),
+        UVec2::new(32, 32 * sheet.tile_meta.variants as u32),
+        "Zemin PNG boyutu JSON varyant sayısıyla uyuşmuyor"
+    );
+    (sheet.tile_meta, image)
 }
 
-/// Bölümün zemin dokusunu üretir
 pub fn make(style: &GroundStyle) -> Image {
-    let mut c = Canvas { px: vec![[0, 0, 0]; (SIZE * SIZE) as usize] };
-    match style.kind {
-        GroundKind::Grass => grass(&mut c, style),
-        GroundKind::Grave => grave(&mut c, style),
-        GroundKind::Stone => stone(&mut c, style),
+    let (meta, source) = load(style.kind);
+    let cells = meta.cells();
+    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let variant = cells[y as usize / 32 * TILES + x as usize / 32];
+            let color = source
+                .get_color_at(x % 32, variant as u32 * 32 + y % 32)
+                .unwrap()
+                .to_srgba();
+            data.extend_from_slice(&color.to_u8_array());
+        }
     }
-    let data = c.px.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
-    // Piksel piksel çizilir (varsayılan örnekleyici en yakın komşu)
-    Image::new(
-        Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: 1 },
+    let mut image = Image::new(
+        Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
-    )
+    );
+    image.sampler = ImageSampler::nearest();
+    image
 }
 
 /// Dekorların altındaki gölge: noktalı kenarlı elips (piksel sanatı)
@@ -234,15 +192,96 @@ pub fn shadow() -> Image {
             let dx = (x as f32 + 0.5 - W as f32 / 2.0) / (W as f32 / 2.0);
             let dy = (y as f32 + 0.5 - H as f32 / 2.0) / (H as f32 / 2.0);
             let r = dx * dx + dy * dy;
-            let a = if r < 0.55 { 110 } else if r < 1.0 && (x + y) % 2 == 0 { 110 } else { 0 };
+            let a = if r < 0.55 {
+                110
+            } else if r < 1.0 && (x + y) % 2 == 0 {
+                110
+            } else {
+                0
+            };
             data.extend_from_slice(&[10, 8, 14, a]);
         }
     }
     Image::new(
-        Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+        Extent3d {
+            width: W,
+            height: H,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check_runs(cells: &[usize]) {
+        for y in 0..TILES {
+            for x in 0..TILES {
+                let v = cells[y * TILES + x];
+                assert!((1..4).any(|i| cells[y * TILES + (x + i) % TILES] != v));
+                assert!((1..4).any(|i| cells[(y + i) % TILES * TILES + x] != v));
+            }
+        }
+    }
+
+    #[test]
+    fn paketler_jsondan_okunur_agirliklar_ve_sarilan_tekrar_siniri_korunur() {
+        for kind in [GroundKind::Grass, GroundKind::Grave, GroundKind::Stone] {
+            let (meta, _) = load(kind);
+            let cells = meta.cells();
+            assert_eq!(cells, meta.cells());
+            check_runs(&cells);
+            let total = meta.weights.iter().sum::<u32>() as f64;
+            for (variant, &weight) in meta.weights.iter().enumerate() {
+                let ratio =
+                    cells.iter().filter(|&&v| v == variant).count() as f64 / cells.len() as f64;
+                assert!((ratio - weight as f64 / total).abs() < 0.05);
+            }
+        }
+    }
+
+    #[test]
+    fn degisen_varyant_sayisi_ve_sifir_agirlik_kod_degistirmeden_kullanilir() {
+        for weights in [
+            vec![1, 1],
+            vec![10, 0, 2],
+            vec![0, 0, 1, 0, 5, 2, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        ] {
+            let json = serde_json::json!({"tile_meta": {
+                "tile_size": [32, 32], "variants": weights.len(), "weights": weights, "seamless": true
+            }});
+            let sheet: TileSheet = serde_json::from_value(json).unwrap();
+            let cells = sheet.tile_meta.cells();
+            check_runs(&cells);
+            assert!(cells.iter().all(|&v| weights[v] > 0));
+        }
+    }
+
+    #[test]
+    fn doku_kaynak_pikselleri_iki_kat_olcekte_aynen_doser() {
+        for kind in [GroundKind::Grass, GroundKind::Grave, GroundKind::Stone] {
+            let (meta, source) = load(kind);
+            let cells = meta.cells();
+            let image = make(&GroundStyle { kind });
+            assert_eq!(image.size(), UVec2::splat(SIZE));
+            assert!(matches!(image.sampler, ImageSampler::Descriptor(_)));
+            assert_eq!(32.0 * SCALE, 64.0);
+            for y in 0..SIZE {
+                for x in 0..SIZE {
+                    let variant = cells[y as usize / 32 * TILES + x as usize / 32];
+                    assert_eq!(
+                        image.get_color_at(x, y).unwrap(),
+                        source
+                            .get_color_at(x % 32, variant as u32 * 32 + y % 32)
+                            .unwrap()
+                    );
+                }
+            }
+        }
+    }
 }
