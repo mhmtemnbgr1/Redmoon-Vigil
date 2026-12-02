@@ -11,8 +11,8 @@ const SCALE: f32 = 2.0;
 pub const WARNING: f32 = 0.8;
 pub const DURATION: f32 = 1.2;
 const TICK: f32 = 0.4;
-// Eski merminin ortalama hızı × ömrü; çıkıştaki 16 px ek ofset hariç.
-const OLD_RANGE: f32 = 260.0 * 4.0;
+// Baş ve uç dahil hedef uzunluk; tam orta periyotlarından en yakını seçilir.
+const TARGET_LENGTH: f32 = 650.0;
 
 #[derive(Deserialize)]
 struct PartSizes {
@@ -48,8 +48,9 @@ impl Definition {
     }
 
     /// x, parçanın sol kenarıdır; ağız pivotu x=0'dadır. Ortalar asla kırpılmaz.
-    fn parts(&self, range: f32) -> Vec<Part> {
-        let n = (range / (self.beam.mid_period_px as f32 * SCALE)).round().max(0.0) as usize;
+    fn parts(&self) -> Vec<Part> {
+        let ends = (self.beam.part_size.head[0] + self.beam.part_size.tail[0]) as f32 * SCALE;
+        let n = ((TARGET_LENGTH - ends) / (self.beam.mid_period_px as f32 * SCALE)).round().max(0.0) as usize;
         let mut parts = Vec::with_capacity(n + 2);
         let mut x = -self.pivot[0] * SCALE;
         for row in std::iter::once(0).chain(std::iter::repeat_n(1, n)).chain(std::iter::once(2)) {
@@ -99,6 +100,7 @@ pub struct DragonBeam {
     dir: Vec2,
     age: f32,
     next_tick: f32,
+    start: f32,
     length: f32,
     half_width: f32,
     pub damage: f32,
@@ -120,7 +122,7 @@ impl DragonBeam {
         let delta = pos - origin;
         let along = delta.dot(self.dir);
         let across = delta.perp_dot(self.dir).abs();
-        (0.0..=self.length).contains(&along) && across <= self.half_width
+        (self.start..=self.start + self.length).contains(&along) && across <= self.half_width
     }
 }
 
@@ -134,9 +136,10 @@ pub fn direction(dir: Vec2) -> Vec2 {
 pub fn spawn(commands: &mut Commands, art: &BeamArt, owner: Entity, dir: Vec2, damage: f32) {
     let dir = direction(dir);
     let def = &art.definition;
-    let parts = def.parts(OLD_RANGE);
+    let parts = def.parts();
     let end = parts.last().unwrap();
-    let length = end.x + end.size.x * SCALE;
+    let start = parts[0].x;
+    let length = end.x + end.size.x * SCALE - start;
     commands.entity(owner).insert(BreathPose(dir));
     commands
         .spawn((
@@ -146,6 +149,7 @@ pub fn spawn(commands: &mut Commands, art: &BeamArt, owner: Entity, dir: Vec2, d
                 dir,
                 age: 0.0,
                 next_tick: 0.0,
+                start,
                 length,
                 half_width: def.resolution * SCALE * 0.5,
                 damage: damage * 0.04,
@@ -159,7 +163,7 @@ pub fn spawn(commands: &mut Commands, art: &BeamArt, owner: Entity, dir: Vec2, d
             c.spawn((
                 BeamVisual(None),
                 Sprite::from_color(Color::srgba(1.0, 0.25, 0.1, 0.25), Vec2::new(length, 4.0)),
-                Transform::from_xyz(length * 0.5, 0.0, -0.1),
+                Transform::from_xyz(start + length * 0.5, 0.0, -0.1),
             ));
             for part in parts {
                 c.spawn((
@@ -284,7 +288,7 @@ mod tests {
                     assert_eq!(*visibility == Visibility::Inherited, !active);
                 }
             }
-            assert_eq!(parts, 18, "adım {step}");
+            assert_eq!(parts, 10, "adım {step}");
         }
         app.world_mut().despawn(owner);
         app.update();
@@ -294,26 +298,25 @@ mod tests {
     }
 
     #[test]
-    fn nefes_bas_onalti_tam_orta_ve_uctan_kurulur() {
+    fn nefes_sabit_menzilde_bas_sekiz_tam_orta_ve_uctan_kurulur() {
         let def = Definition::read();
-        let parts = def.parts(OLD_RANGE);
-        assert_eq!(parts.len(), 18);
-        assert_eq!(parts.iter().filter(|p| p.row == 1).count(), 16);
+        let parts = def.parts();
+        assert_eq!(parts.len(), 10);
+        assert_eq!(parts.iter().filter(|p| p.row == 1).count(), 8);
         assert_eq!(parts[0].row, 0);
-        assert_eq!(parts[17].row, 2);
+        assert_eq!(parts[9].row, 2);
         assert_eq!(parts[0].x, -2.0);
         assert_eq!(parts[1].x, 40.0);
-        assert_eq!(parts[16].x, 1000.0);
-        assert_eq!(parts[17].x, 1064.0);
+        assert_eq!(parts[8].x, 488.0);
+        assert_eq!(parts[9].x, 552.0);
         for pair in parts.windows(2) {
             assert_eq!(pair[0].x + pair[0].size.x * SCALE, pair[1].x);
         }
-        let end = &parts[17];
-        assert_eq!(end.x + end.size.x * SCALE - parts[0].x, 1140.0);
+        let end = &parts[9];
+        assert_eq!(end.x + end.size.x * SCALE - parts[0].x, 628.0);
         assert!(parts.iter().filter(|p| p.row == 1).all(|p| p.size.x == 32.0));
-        let minimal = def.parts(0.0);
-        assert_eq!(minimal.len(), 2);
-        assert_eq!(minimal[1].x, 40.0);
+        assert_eq!(def.beam.mid_period_px as f32 * SCALE, 64.0);
+        assert!((628.0 - TARGET_LENGTH).abs() <= 32.0);
         // Her satır aynı kareyi seçer, orta yalnız sağdaki saydam hücre dolgusundan ayrılır.
         for frame in 0..6 {
             for part in &parts {
@@ -332,7 +335,8 @@ mod tests {
             dir,
             age: 0.0,
             next_tick: 0.0,
-            length: 1138.0,
+            start: -2.0,
+            length: 628.0,
             half_width: 16.0,
             damage: 2.0,
             hit_tick: false,
@@ -341,8 +345,8 @@ mod tests {
         let origin = Vec2::new(50.0, -20.0);
         assert!(beam.contains(origin, origin + dir * 500.0 + dir.perp() * 15.0));
         assert!(!beam.contains(origin, origin + dir * 500.0 + dir.perp() * 17.0));
-        assert!(!beam.contains(origin, origin - dir * 1.0));
-        assert!(!beam.contains(origin, origin + dir * 1139.0));
+        assert!(!beam.contains(origin, origin - dir * 3.0));
+        assert!(!beam.contains(origin, origin + dir * 627.0));
         let mut hits = Vec::new();
         for _ in 0..250 {
             beam.advance(0.01);
