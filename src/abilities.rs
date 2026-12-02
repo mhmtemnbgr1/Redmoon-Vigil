@@ -443,7 +443,7 @@ fn use_abilities(
                         // Yön uyarısı + sabit yönlü, kaçılabilir ışın; diğer alev mermileri değişmez.
                         let duration = crate::beam::WARNING + crate::beam::DURATION;
                         commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: duration + 0.1 });
-                        crate::beam::spawn(&mut commands, &beam_art, entity, dir, e.damage);
+                        crate::beam::spawn(&mut commands, &beam_art, entity, dir, e.damage, &mut rng);
                         ab.phase = Phase::Channel { t: duration };
                     }
                     1 => {

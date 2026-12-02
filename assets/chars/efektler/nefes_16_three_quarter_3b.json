@@ -10,24 +10,48 @@
   "parts": [
    "head",
    "mid",
-   "tail"
+   "tail",
+   "mid_2",
+   "mid_3",
+   "mid_4"
   ],
   "part_size": {
    "head": [
     21,
-    44
+    31
    ],
    "mid": [
     32,
-    44
+    31
    ],
    "tail": [
-    37,
-    44
+    33,
+    31
+   ],
+   "mid_2": [
+    32,
+    31
+   ],
+   "mid_3": [
+    32,
+    31
+   ],
+   "mid_4": [
+    32,
+    31
    ]
   },
-  "joint_y": 23,
+  "joint_y": 15,
   "mid_period_px": 32,
+  "mid_variants": {
+   "count": 4,
+   "rows": [
+    1,
+    3,
+    4,
+    5
+   ]
+  },
   "layout": "rows: one row a part, left-aligned in equal cells"
  },
  "view": "three_quarter",
@@ -57,15 +81,18 @@
  "directions": [
   "head",
   "mid",
-  "tail"
+  "tail",
+  "mid_2",
+  "mid_3",
+  "mid_4"
  ],
  "frame_size": [
-  37,
-  44
+  33,
+  31
  ],
  "pivot": [
   1,
-  24
+  16
  ],
  "ground_speed": 0.0,
  "velocity_px": {
@@ -78,6 +105,18 @@
    0.0
   ],
   "tail": [
+   0.0,
+   0.0
+  ],
+  "mid_2": [
+   0.0,
+   0.0
+  ],
+  "mid_3": [
+   0.0,
+   0.0
+  ],
+  "mid_4": [
    0.0,
    0.0
   ]
@@ -180,17 +219,40 @@
     125,
     44
    ]
+  ],
+  "5": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ]
   ]
  },
  "materials": {
   "1": "core",
   "2": "flame",
   "3": "edge",
-  "4": "ember"
+  "4": "ember",
+  "5": "smoke"
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "7f71dabb07c9",
-  "settings": "660e080d1a88"
+  "code": "6050aa653763",
+  "settings": "d088fd5eb937"
  }
 }
