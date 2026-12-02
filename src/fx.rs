@@ -89,7 +89,7 @@ impl Fx {
     }
 
     pub(crate) fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::BlastDark)
+        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt | Fx::Holy | Fx::Blood | Fx::MagicBolt | Fx::Skull | Fx::BlastDark)
     }
 }
 
@@ -119,6 +119,7 @@ fn sheet_of(fx: Fx) -> Option<&'static str> {
         Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
         Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
         Fx::BlastFire => Some("efektler/ates_patlama_24_three_quarter_3b"),
+        Fx::Skull => Some("efektler/alevli_kafatasi_14_three_quarter_3b"),
         Fx::Blood => Some("efektler/kan_kuresi_12_three_quarter_3b"),
         Fx::MagicBolt => Some("efektler/buyu_mermisi_16_three_quarter_3b"),
         Fx::BlastDark => Some("efektler/karanlik_patlama_24_three_quarter_3b"),
@@ -168,7 +169,7 @@ impl FxArt {
 
     /// Sabit ölçekli mermilerde pikseli döndürmek yerine sekiz yönden birini seçer.
     pub fn projectile(&self, fx: Fx, dir: Vec2) -> ((Sprite, Anchor), Anim2, Quat, f32) {
-        if matches!(fx, Fx::Ice | Fx::Blood | Fx::MagicBolt) {
+        if matches!(fx, Fx::Ice | Fx::Blood | Fx::MagicBolt | Fx::Skull) {
             if let FxLook::Sheet(clip) = &self.0[&fx] {
                 // Sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7; dünya y ekseni yukarı.
                 let row = (-(dir.to_angle() / (PI / 4.0)).round() as i32).rem_euclid(8) as u32;
@@ -305,6 +306,7 @@ mod tests {
             .register_asset_loader(bevy::image::ImageLoader::new(bevy::image::CompressedImageFormats::NONE));
         let mut loaded = Vec::new();
         for (fx, source) in [
+            (Fx::Skull, include_str!("../assets/chars/efektler/alevli_kafatasi_14_three_quarter_3b.json")),
             (Fx::Blood, include_str!("../assets/chars/efektler/kan_kuresi_12_three_quarter_3b.json")),
             (Fx::MagicBolt, include_str!("../assets/chars/efektler/buyu_mermisi_16_three_quarter_3b.json")),
             (Fx::BlastDark, include_str!("../assets/chars/efektler/karanlik_patlama_24_three_quarter_3b.json")),
@@ -343,7 +345,7 @@ mod tests {
 
     #[test]
     fn yeni_mermiler_sekiz_yonde_pivotta_donmeden_iki_kat_cizilir() {
-        for fx in [Fx::Blood, Fx::MagicBolt] {
+        for fx in [Fx::Blood, Fx::MagicBolt, Fx::Skull] {
             let clip = clip(fx);
             let art = FxArt(HashMap::from([(fx, FxLook::Sheet(clip.clone()))]));
             for row in 0..8 {

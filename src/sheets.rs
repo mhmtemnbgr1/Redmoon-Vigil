@@ -162,6 +162,7 @@ pub static SHEETS: &[SheetInfo] = &[
     SheetInfo { key: "efektler/kan_kuresi_12_three_quarter_3b", frame: [16, 10], pivot: [8.0, 5.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 12.0, effect: true },
     SheetInfo { key: "efektler/buyu_mermisi_16_three_quarter_3b", frame: [33, 20], pivot: [16.0, 11.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 16.0, effect: true },
     SheetInfo { key: "efektler/karanlik_patlama_24_three_quarter_3b", frame: [23, 24], pivot: [12.0, 12.0], frames: 7, dirs: 1, durations: &[0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667, 0.0667], looping: false, res: 24.0, effect: true },
+    SheetInfo { key: "efektler/alevli_kafatasi_14_three_quarter_3b", frame: [30, 29], pivot: [14.0, 15.0], frames: 6, dirs: 8, durations: &[0.0833, 0.0833, 0.0833, 0.0833, 0.0833, 0.0833], looping: true, res: 14.0, effect: true },
 ];
 
 /// Anahtarla sayfa bilgisini bulur

@@ -64,7 +64,7 @@ fn new_fx_shots(
     server: Res<AssetServer>,
     cameras: Query<&Transform, With<Camera2d>>,
     sprites: Query<(&Sprite, &Transform), With<crate::sprites::Anim2>>,
-    mut captured: Local<[bool; 3]>,
+    mut captured: Local<[bool; 4]>,
 ) {
     if captured.iter().all(|done| *done) { return; }
     let Ok(camera) = cameras.single() else { return };
@@ -77,6 +77,7 @@ fn new_fx_shots(
             "kan_kuresi_12_three_quarter_3b" => (0, "kan_kuresi"),
             "buyu_mermisi_16_three_quarter_3b" => (1, "buyu_mermisi"),
             "karanlik_patlama_24_three_quarter_3b" => (2, "karanlik_patlama"),
+            "alevli_kafatasi_14_three_quarter_3b" => (3, "alevli_kafatasi"),
             _ => continue,
         };
         // Patlamanın ilk karesi yalnızca küçük bir kıvılcım; açılmış hâlini yakala.
