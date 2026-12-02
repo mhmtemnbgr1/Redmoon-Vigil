@@ -586,7 +586,7 @@ fn frost_warning(fuse: f32) -> f32 {
 
 fn fire_warning(fuse: f32, overlapping: usize) -> f32 {
     // Tam opak kenarlar bile üst üste %40'ı geçmesin: 1 - (1 - alfa)^n <= 0,40.
-    frost_warning(fuse).min(1.0 - 0.6_f32.powf(1.0 / overlapping.max(1) as f32))
+    frost_warning(fuse).min(0.12).min(1.0 - 0.6001_f32.powf(1.0 / overlapping.max(1) as f32))
 }
 
 fn spawn_hazards(
@@ -742,25 +742,38 @@ mod tests {
         }
         app.update();
         for i in 0..1000 {
-            // Farklı fazlarda gerçek sprite alfa değerlerini ve doku tonlarını sınar.
+            // Ayrı fazlardaki gerçek sprite/doku alfalarını çarpar; tek alfayı
+            // üçüncü kuvvete yükseltmek farklı evredeki diskleri doğrulamaz.
             let fuse = 0.01 + i as f32 * 0.01;
             let world = app.world_mut();
-            for mut h in world.query::<&mut EnemyHazard>().iter_mut(world) { h.fuse = fuse; }
+            for (j, mut h) in world.query::<&mut EnemyHazard>().iter_mut(world).enumerate() {
+                h.fuse = fuse + j as f32 * 0.17;
+            }
             app.update();
             let world = app.world_mut();
-            for (t, sprite) in world.query::<(&Transform, &Sprite)>().iter(world) {
+            let mut layers = Vec::new();
+            for (h, t, sprite) in world.query::<(&EnemyHazard, &Transform, &Sprite)>().iter(world) {
                 let alpha = sprite.color.alpha();
-                assert!((0.08..=0.20).contains(&alpha));
+                assert!((0.08..=0.12).contains(&alpha));
                 if t.translation.truncate() == Vec2::ZERO {
                     let image = world.resource::<Assets<Image>>().get(&sprite.image).unwrap();
-                    for rgba in image.data.as_ref().unwrap().chunks_exact(4) {
-                        let effective = alpha * rgba[3] as f32 / 255.0;
-                        assert!(1.0 - (1.0 - effective).powi(3) <= 0.400001);
-                    }
+                    layers.push((alpha, image.data.as_ref().unwrap().clone()));
                 } else {
-                    assert_eq!(alpha, frost_warning(fuse));
+                    assert_eq!(alpha, frost_warning(h.fuse).min(0.12));
                 }
             }
+            assert_eq!(layers.len(), 3);
+            for pixel in 0..layers[0].1.len() / 4 {
+                let transmission: f32 = layers.iter().map(|(alpha, data)| {
+                    1.0 - alpha * data[pixel * 4 + 3] as f32 / 255.0
+                }).product();
+                assert!(1.0 - transmission <= 0.40, "gerçek toplam örtme");
+            }
+        }
+        // Çok sayıda çakışmada mevcut ek sınır da korunur.
+        for n in 1..=90 {
+            let transmission: f32 = (0..n).map(|i| 1.0 - fire_warning(i as f32 * 0.17, n)).product();
+            assert!(1.0 - transmission <= 0.400001);
         }
     }
 
