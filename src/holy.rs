@@ -1,6 +1,6 @@
 //! Rahip'in kahraman yeteneği: Şifa Alanı.
 //!
-//! Rahip'in çevresinde şeffaf, hafifçe nefes alan bir ışık alanı vardır. Alanın içinde duran
+//! Rahip'in çevresinde sabit 2× piksel sanatlı, döngüde oynayan bir şifa işareti vardır. Alanın içinde duran
 //! bütün oyuncular (Rahip dahil) sürekli iyileşir. İyileştirme Rahip'in seviyesiyle artar,
 //! alanın boyu Alan statıyla büyür. Rahip düşerse alan kaybolur.
 
@@ -23,7 +23,7 @@ pub struct HealField {
     tick: f32,
 }
 
-/// Şifa alanının görseli: kenarı yumuşakça parlayan saydam yeşil ışık (bkz. glow.rs)
+/// Şifa alanının görseli: iyilesme_alani_yesil sayfası, sabit 2×.
 #[derive(Component)]
 struct FieldVisual {
     owner: Entity,
@@ -32,7 +32,6 @@ struct FieldVisual {
 const RADIUS: f32 = 120.0;
 /// İyileştirme bu aralıklarla uygulanır (sn)
 const TICK: f32 = 0.5;
-const COLOR: Color = Color::srgb(0.55, 1.0, 0.6);
 
 /// Saniyede iyileştirme: 1. seviyede 1.2, 10. seviyede 3
 fn heal_per_sec(level: f32) -> f32 {
@@ -57,9 +56,8 @@ impl Plugin for HolyPlugin {
 fn heal_field(
     mut commands: Commands,
     time: Res<Time>,
-    clock: Res<crate::RunClock>,
     progress: Res<Progress>,
-    glow: Res<crate::glow::Glow>,
+    art: Res<crate::fx::FxArt>,
     mut priests: Query<(Entity, &Player, &Transform, &Stats, &mut HealField, Has<Downed>)>,
     mut party: Query<(&Transform, &mut Health), (With<Player>, Without<Downed>)>,
     mut visuals: Query<(Entity, &FieldVisual, &mut Transform, &mut Sprite, &mut Visibility), Without<Player>>,
@@ -70,22 +68,22 @@ fn heal_field(
         // Alan statı şifa alanını en fazla %40 büyütür
         let radius = RADIUS * (1.0 + stats.area).min(1.4);
 
-        // Görsel: kenarı yumuşakça parlayan saydam yeşil ışık, yavaşça nefes alır
-        let wave = (clock.elapsed * 1.8).sin();
-        let size = Vec2::splat(radius * 2.0 * (1.0 + wave * 0.03));
-        let color = COLOR.with_alpha((0.28 + (wave * 0.5 + 0.5) * 0.08) * crate::fx::alpha());
+        // Görsel 50×52 dünya birimidir; hasar/şifa yarıçapından bağımsız 2× kalır.
+        let color = Color::WHITE.with_alpha(crate::fx::alpha());
         match visuals.iter_mut().find(|(_, v, ..)| v.owner == owner) {
             Some((_, _, mut vt, mut sprite, mut vis)) => {
                 *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
                 vt.translation = pos.extend(0.9);
-                sprite.custom_size = Some(size);
                 sprite.color = color;
             }
             None => {
+                let (sprite, anim, _, _) = art.sprite(crate::fx::Fx::Holy, 1.0);
                 commands.spawn((
                     FieldVisual { owner },
                     GameEntity,
-                    Sprite { image: glow.halo.clone(), color, custom_size: Some(size), ..default() },
+                    sprite,
+                    anim,
+                    if down { Visibility::Hidden } else { Visibility::Inherited },
                     Transform::from_translation(pos.extend(0.9)),
                 ));
             }

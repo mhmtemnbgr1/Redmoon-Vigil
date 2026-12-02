@@ -280,7 +280,7 @@ pub struct Projectile {
     pub weapon: WeaponKind,
 }
 
-/// Bir oyuncunun hale görseli: kenarı yumuşakça parlayan saydam ışık (bkz. glow.rs)
+/// Bir oyuncunun hale görseli: üç tonlu, sabit dünya pikseliyle çizilen halka.
 #[derive(Component)]
 struct AuraVisual {
     owner: Entity,
@@ -684,9 +684,9 @@ fn aura(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<EnemyGrid>,
-    glow: Res<crate::glow::Glow>,
+    mut glow: ResMut<crate::glow::Glow>,
+    mut images: ResMut<Assets<Image>>,
     mut dmg: MessageWriter<DamageMsg>,
-    clock: Res<crate::RunClock>,
     mut players: Query<(Entity, &Player, &Transform, &Stats, &Inventory, &mut PlayerState, Has<Downed>)>,
     mut visuals: Query<(Entity, &AuraVisual, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
@@ -705,24 +705,23 @@ fn aura(
         // Alan statı haleyi en fazla %50 büyütür (ekranı kaplamasın)
         let radius = 60.0 * w.area.min(1.5);
 
-        // Animasyon: vuruşta parlayıp genişler, aralarda yavaşça "nefes alır"
+        // Hasar nabzı yalnız rengi değiştirir; doku hep 2×, halka büyüyüp küçülmez.
         state.aura_pulse = (state.aura_pulse - time.delta_secs() * 3.0).max(0.0);
         let pulse = state.aura_pulse;
-        let breathe = (clock.elapsed * 2.5).sin() * 0.03;
-        // Vuruşta hafifçe parlayıp genişler; sert çizgi yok, kenarı yumuşakça söner
-        let size = Vec2::splat(radius * 2.0 * (1.0 + breathe + pulse * 0.06));
+        let (image, size) = glow.halo(radius, &mut images);
         let color = AURA_COLOR.with_alpha((0.32 + pulse * 0.3) * crate::fx::alpha());
         match visual {
             Some((_, _, mut t, mut sprite)) => {
                 t.translation = ppos.extend(1.0);
                 sprite.custom_size = Some(size);
+                sprite.image = image.clone();
                 sprite.color = color;
             }
             None => {
                 commands.spawn((
                     AuraVisual { owner },
                     GameEntity,
-                    Sprite { image: glow.halo.clone(), color, custom_size: Some(size), ..default() },
+                    Sprite { image, color, custom_size: Some(size), ..default() },
                     Transform::from_translation(ppos.extend(1.0)),
                 ));
             }
@@ -902,7 +901,8 @@ fn flashes(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut F
 fn flasks(
     mut commands: Commands,
     time: Res<Time>,
-    glow: Res<crate::glow::Glow>,
+    mut glow: ResMut<crate::glow::Glow>,
+    mut images: ResMut<Assets<Image>>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
     mut puffs: MessageWriter<crate::vfx::SpawnPuff>,
     mut q: Query<(Entity, &mut Flask, &mut Transform)>,
@@ -923,10 +923,11 @@ fn flasks(
         let pool = f.pool;
         bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: f.to, size: 48.0 });
         puffs.write(crate::vfx::SpawnPuff { pos: f.to, size: pool.radius * 1.2 });
+        let (image, size) = glow.halo(pool.radius, &mut images);
         commands.spawn((
             pool,
             GameEntity,
-            Sprite { image: glow.halo.clone(), color: POOL_COLOR.with_alpha(0.0), custom_size: Some(Vec2::splat(pool.radius * 2.0)), ..default() },
+            Sprite { image, color: POOL_COLOR.with_alpha(0.0), custom_size: Some(size), ..default() },
             Transform::from_translation(f.to.extend(0.8)),
         ));
     }

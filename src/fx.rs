@@ -89,7 +89,7 @@ impl Fx {
     }
 
     fn world_pixels(self) -> bool {
-        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt)
+        matches!(self, Fx::Ice | Fx::BlastFrost | Fx::Bolt | Fx::Holy)
     }
 }
 
@@ -134,7 +134,7 @@ enum FxLook {
 }
 
 impl FxLook {
-    /// Buz ve yıldırım tam 2× çizilir; diğer sayfalar tam sayı katına yuvarlanır.
+    /// Buz, yıldırım ve şifa tam 2× çizilir; diğer sayfalar tam sayı katına yuvarlanır.
     fn make(&self, fx: Fx, size: f32) -> ((Sprite, Anchor), Anim2) {
         match self {
             FxLook::Cell(art) => ((art.sprite(size), Anchor::CENTER), Anim2::new(art, 0.0)),
@@ -187,7 +187,7 @@ struct Burst {
     life: f32,
     max: f32,
     size: f32,
-    /// Büyüyerek söner; yıldırım ve sabit piksel ölçekli buz büyümez.
+    /// Büyüyerek söner; sabit piksel ölçekli efektler büyümez.
     grow: bool,
 }
 
@@ -316,13 +316,23 @@ mod tests {
 
     #[test]
     fn buz_patlamasi_alan_buyuklugunden_ve_zamandan_bagimsiz_iki_kat_kalir() {
+        sabit_patlama(Fx::BlastFrost, Vec2::new(58.0, 52.0));
+    }
+
+    #[test]
+    fn sifa_alan_isteginden_ve_zamandan_bagimsiz_iki_kat_kalir() {
+        assert!(clip(Fx::Holy).info.looping);
+        sabit_patlama(Fx::Holy, Vec2::new(50.0, 52.0));
+    }
+
+    fn sabit_patlama(fx: Fx, expected: Vec2) {
         let mut app = App::new();
         app.insert_resource(Time::<()>::default())
-            .insert_resource(FxArt(HashMap::from([(Fx::BlastFrost, FxLook::Sheet(clip(Fx::BlastFrost)))])))
+            .insert_resource(FxArt(HashMap::from([(fx, FxLook::Sheet(clip(fx)))])))
             .add_message::<BurstMsg>()
             .add_systems(Update, (spawn_bursts, tick_bursts).chain());
         for size in [96.0, 144.0, 464.0] {
-            app.world_mut().write_message(BurstMsg { fx: Fx::BlastFrost, pos: Vec2::ZERO, size });
+            app.world_mut().write_message(BurstMsg { fx, pos: Vec2::ZERO, size });
         }
         app.update();
         for _ in 0..4 {
@@ -331,7 +341,7 @@ mod tests {
             let world = app.world_mut();
             assert_eq!(world.query::<&Burst>().iter(world).count(), 3);
             for (sprite, transform) in world.query::<(&Sprite, &Transform)>().iter(world) {
-                assert_eq!(sprite.custom_size, Some(Vec2::new(58.0, 52.0)));
+                assert_eq!(sprite.custom_size, Some(expected));
                 assert_eq!(transform.scale, Vec3::ONE);
             }
         }

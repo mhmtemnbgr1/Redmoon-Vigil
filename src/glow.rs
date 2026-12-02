@@ -1,7 +1,5 @@
-//! Yumuşak ışık dokuları: kenarları sert çizgiler yerine yavaşça sönen, saydam daireler.
-//!
-//! Oyun açılırken kodla üretilir (dosya gerekmez). Hale, şifa alanı ve zemin lekelerinde
-//! kullanılır; sprite rengiyle boyanır, `custom_size` ile boyutlanır.
+//! Kodla üretilen ışık dokuları: hale ve kutsal su için üç tonlu piksel halkası;
+//! kıvılcım ve diğer ışıklar için yumuşak leke ve kesik izi.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -12,10 +10,39 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 pub struct Glow {
     /// Ortası dolu, kenara doğru sönen leke
     pub soft: Handle<Image>,
-    /// İçi çok hafif, kenarında yumuşak parlak bir halka olan alan
+    /// Dünya sunağının eski ışığı; Rahip halkalarında kullanılmaz.
     pub halo: Handle<Image>,
+    /// Yarıçapa göre üretilmiş, 2× ve üç tonlu piksel halkaları.
+    halos: bevy::platform::collections::HashMap<u32, Handle<Image>>,
     /// Hilal biçimli kesik izi (kırbaç)
     pub slash: Handle<Image>,
+}
+
+impl Glow {
+    /// Dokunun her pikseli daima iki dünya birimi; yarıçap değişince yeni doku seçilir.
+    pub fn halo(&mut self, radius: f32, images: &mut Assets<Image>) -> (Handle<Image>, Vec2) {
+        let size = radius.ceil().max(2.0) as u32;
+        let image = self.halos.entry(size).or_insert_with(|| images.add(pixel_halo(size)));
+        (image.clone(), Vec2::splat(size as f32 * crate::ground::SCALE))
+    }
+}
+
+fn pixel_halo(size: u32) -> Image {
+    let mut data = Vec::with_capacity((size * size * 4) as usize);
+    let center = size as f32 * 0.5;
+    for y in 0..size {
+        for x in 0..size {
+            let r = Vec2::new(x as f32 + 0.5 - center, y as f32 + 0.5 - center).length();
+            let alpha = if r > center { 0 } else if r >= center - 2.0 { 255 } else if r >= center - 4.0 { 80 } else { 24 };
+            data.extend_from_slice(&[255, 255, 255, alpha]);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d { width: size, height: size, depth_or_array_layers: 1 },
+        TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
+    );
+    image.sampler = ImageSampler::nearest();
+    image
 }
 
 pub struct GlowPlugin;
@@ -58,14 +85,13 @@ fn make(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         let t = 1.0 - r;
         t * t * (3.0 - 2.0 * t)
     }));
-    // Hale: içi hafif dolgu, kenara yakın yumuşak bir parıltı, en dışta sıfır
     let halo = images.add(texture(|r| {
         let fill = 0.22 * (1.0 - r * 0.6);
         let edge = (-((r - 0.86) / 0.08).powi(2)).exp() * 0.75;
         let fade = ((1.0 - r) / 0.08).clamp(0.0, 1.0);
         (fill + edge) * fade
     }));
-    commands.insert_resource(Glow { soft, halo, slash: images.add(slash()) });
+    commands.insert_resource(Glow { soft, halo, halos: default(), slash: images.add(slash()) });
 }
 
 /// Hilal biçimli kesik: iki dairenin arasında kalan, uçlara doğru incelen parlak bant
@@ -94,4 +120,23 @@ fn slash() -> Image {
     );
     img.sampler = ImageSampler::linear();
     img
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rahibin_ek_halkalarinda_gradyan_ve_kesirli_piksel_yok() {
+        let mut glow = Glow { soft: default(), halo: default(), halos: default(), slash: default() };
+        let mut images = Assets::default();
+        for radius in [60.0, 72.3, 90.0] {
+            let (handle, size) = glow.halo(radius, &mut images);
+            let image = images.get(&handle).unwrap();
+            assert_eq!(size, image.size().as_vec2() * 2.0);
+            assert!(image.data.as_ref().unwrap().chunks_exact(4).all(|p| [0, 24, 80, 255].contains(&p[3])));
+            assert_eq!(glow.halo(radius, &mut images).0, handle);
+        }
+        assert_eq!(images.len(), 3);
+    }
 }
