@@ -35,14 +35,32 @@ pub fn snap_sprites(
         return;
     };
     for (entity, sprite, anchor, beam_part, mut global) in &mut sprites {
-        let original = world_transform(entity, &locals);
-        let reference = if beam_part.is_some() {
-            // Nefesin döndürülmüş parçaları ayrı ayrı kaydırılmaz: bütün birleşimler
-            // tek kökün aynı yuvarlama farkını alır, arada dikiş/açıklık oluşmaz.
+        let mut original = world_transform(entity, &locals);
+        if beam_part.is_some_and(|beam| beam.is_art()) {
+            // Çeyrek dönüşün kayan nokta artıkları texel sınırını ekran pikselinin
+            // ortasından geçirebilir. Nefes yalnız eksenlere paralel çizilir.
+            let mut matrix = original.to_matrix();
+            matrix.x_axis = matrix.x_axis.round();
+            matrix.y_axis = matrix.y_axis.round();
+            original = GlobalTransform::from(matrix);
+        }
+        let delta = if let Some(beam) = beam_part {
             let (_, parent) = locals.get(entity).unwrap();
-            world_transform(parent.unwrap().parent(), &locals)
-                .translation()
-                .truncate()
+            let root = world_transform(parent.unwrap().parent(), &locals);
+            let mut matrix = root.to_matrix();
+            matrix.x_axis = matrix.x_axis.round();
+            matrix.y_axis = matrix.y_axis.round();
+            let reference = matrix.transform_point3(beam.grid_origin().extend(0.0)).truncate();
+            let step = crate::ground::SCALE;
+            let root_pos = root.translation();
+            if beam.is_art() {
+                let grid = reference.extend(root_pos.z);
+                let offset = ((original.translation() - grid) / step).round() * step;
+                let mut exact = original.to_matrix();
+                exact.w_axis = (grid + offset).extend(1.0);
+                original = GlobalTransform::from(exact);
+            }
+            (reference / step).round() * step - reference
         } else {
             // Tek sayılı kare ve merkez dışı pivotta da çerçevenin köşesi otursun.
             let corner = (Vec2::splat(-0.5) - anchor.copied().unwrap_or(Anchor::CENTER).0)
@@ -50,9 +68,9 @@ pub fn snap_sprites(
                     .custom_size
                     .or_else(|| sprite.rect.map(|r| r.size()))
                     .unwrap_or(Vec2::ZERO);
-            original.transform_point(corner.extend(0.0)).truncate()
+            let reference = original.transform_point(corner.extend(0.0)).truncate();
+            snap(reference, camera.scale) - reference
         };
-        let delta = snap(reference, camera.scale) - reference;
         *global = GlobalTransform::from_translation(delta.extend(0.0)) * original;
     }
 }

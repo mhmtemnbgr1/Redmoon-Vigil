@@ -232,6 +232,13 @@ struct Part {
     flip_y: bool,
 }
 
+impl Part {
+    fn top_left(&self) -> Vec2 {
+        // Bölme ile hesaplanmış Anchor yerine tam dünya pikselindeki köşe.
+        (self.position + Vec2::new(-0.5 - self.anchor.x, 0.5 - self.anchor.y) * self.size * SCALE).round()
+    }
+}
+
 #[derive(Resource)]
 pub struct BeamArt {
     image: Handle<Image>,
@@ -283,7 +290,13 @@ impl DragonBeam {
 }
 
 #[derive(Component)]
-pub struct BeamVisual(Option<Part>);
+pub struct BeamVisual(Option<Part>, Vec2);
+
+impl BeamVisual {
+    /// Bütün parçaların köşeleri bu ortak sanat pikseli ızgarasını kullanır.
+    pub fn grid_origin(&self) -> Vec2 { self.1 }
+    pub fn is_art(&self) -> bool { self.0.is_some() }
+}
 
 pub fn direction(dir: Vec2) -> Vec2 {
     let octant = (dir.to_angle() / FRAC_PI_4).round() as i32;
@@ -305,6 +318,8 @@ pub fn spawn(commands: &mut Commands, art: &BeamArt, owner: Entity, dir: Vec2, d
     let def = &art.definition;
     let facing = Facing::select(dir, def.beam.diagonal.is_some());
     let (parts, start, length) = def.layout(facing, rng);
+    let first = &parts[0];
+    let grid_origin = first.top_left();
     commands.entity(owner).insert(BreathPose(dir));
     commands
         .spawn((
@@ -331,7 +346,7 @@ pub fn spawn(commands: &mut Commands, art: &BeamArt, owner: Entity, dir: Vec2, d
                 Quat::from_rotation_z(dir.to_angle())
             };
             c.spawn((
-                BeamVisual(None),
+                BeamVisual(None, grid_origin),
                 Sprite::from_color(Color::srgba(1.0, 0.25, 0.1, 0.25), Vec2::new(length, 4.0)),
                 Transform::from_translation((warning_rotation * Vec3::new(start + length * 0.5, 0.0, 0.0)) + Vec3::new(0.0, 0.0, -0.1))
                     .with_rotation(warning_rotation),
@@ -346,10 +361,10 @@ pub fn spawn(commands: &mut Commands, art: &BeamArt, owner: Entity, dir: Vec2, d
                         flip_y: part.flip_y,
                         ..default()
                     },
-                    Anchor(part.anchor),
-                    Transform::from_translation(part.position.extend(0.0)),
+                    Anchor::TOP_LEFT,
+                    Transform::from_translation(part.top_left().extend(0.0)),
                     Visibility::Hidden,
-                    BeamVisual(Some(part)),
+                    BeamVisual(Some(part), grid_origin),
                 ));
             }
         });
@@ -496,11 +511,32 @@ mod tests {
                         assert_eq!(sprite.custom_size, Some(part.size * 2.0));
                         assert_eq!((sprite.flip_x, sprite.flip_y), (part.flip_x, part.flip_y));
                         assert_eq!(local.rotation, Quat::IDENTITY);
-                        let snapped_origin = crate::pixel_grid::snap(origin, crate::CAMERA_ZOOM);
-                        let expected_pos = snapped_origin + (root.rotation * part.position.extend(0.0)).truncate();
+                        let corner = global.translation();
+                        let cells = corner.truncate() / SCALE;
+                        assert!((cells - cells.round()).abs().max_element() < 0.0001,
+                            "{dir:?}: bütün parça köşeleri ortak sanat ızgarasında");
+                        for axis in [Vec3::X, Vec3::Y] {
+                            let step = global.affine().transform_vector3(axis * SCALE) / crate::CAMERA_ZOOM;
+                            assert!((step.length() - 3.0).abs() < 0.00001, "texel tam üç ekran pikseli");
+                            assert_eq!(step.truncate().min_element().abs().min(step.truncate().max_element().abs()), 0.0);
+                        }
+                        for x in 0..=part.size.x as u32 {
+                            for y in 0..=part.size.y as u32 {
+                                let edge = global.transform_point(Vec3::new(x as f32, -(y as f32), 0.0) * SCALE);
+                                let screen = edge.truncate() / crate::CAMERA_ZOOM;
+                                assert!((screen / 3.0 - (screen / 3.0).round()).abs().max_element() < 0.0001,
+                                    "texel sınırları üç ekran pikselinin katında");
+                            }
+                        }
+                        let reference = origin + (root.rotation * visual.grid_origin().extend(0.0)).truncate();
+                        let snapped_origin = origin + (reference / SCALE).round() * SCALE - reference;
+                        let expected_pos = snapped_origin + (root.rotation * part.top_left().extend(0.0)).truncate();
                         assert!((global.translation().truncate() - expected_pos).length() < 0.0001);
                     } else {
                         assert_eq!(*visibility == Visibility::Inherited, !active);
+                        let global_dir = global.affine().transform_vector3(Vec3::X);
+                        assert!((global_dir - direction(dir).extend(0.0)).length() < 0.00001,
+                            "uyarı dikdörtgeni yönünü ve birim ölçeğini korur");
                         let warning_dir = root.rotation * local.rotation * Vec3::X;
                         assert!((warning_dir.truncate() - direction(dir)).length() < 0.00001);
                     }
