@@ -511,8 +511,10 @@ mod tests {
                         assert_eq!(sprite.custom_size, Some(part.size * 2.0));
                         assert_eq!((sprite.flip_x, sprite.flip_y), (part.flip_x, part.flip_y));
                         assert_eq!(local.rotation, Quat::IDENTITY);
+                        let reference = origin + (root.rotation * visual.grid_origin().extend(0.0)).truncate();
+                        let snapped_reference = (reference / crate::CAMERA_ZOOM).round() * crate::CAMERA_ZOOM;
                         let corner = global.translation();
-                        let cells = corner.truncate() / SCALE;
+                        let cells = (corner.truncate() - snapped_reference) / SCALE;
                         assert!((cells - cells.round()).abs().max_element() < 0.0001,
                             "{dir:?}: bütün parça köşeleri ortak sanat ızgarasında");
                         for axis in [Vec3::X, Vec3::Y] {
@@ -524,12 +526,11 @@ mod tests {
                             for y in 0..=part.size.y as u32 {
                                 let edge = global.transform_point(Vec3::new(x as f32, -(y as f32), 0.0) * SCALE);
                                 let screen = edge.truncate() / crate::CAMERA_ZOOM;
-                                assert!((screen / 3.0 - (screen / 3.0).round()).abs().max_element() < 0.0001,
-                                    "texel sınırları üç ekran pikselinin katında");
+                                assert!((screen - screen.round()).abs().max_element() < 0.001,
+                                    "texel sınırları tam ekran pikselinde");
                             }
                         }
-                        let reference = origin + (root.rotation * visual.grid_origin().extend(0.0)).truncate();
-                        let snapped_origin = origin + (reference / SCALE).round() * SCALE - reference;
+                        let snapped_origin = origin + snapped_reference - reference;
                         let expected_pos = snapped_origin + (root.rotation * part.top_left().extend(0.0)).truncate();
                         assert!((global.translation().truncate() - expected_pos).length() < 0.0001);
                     } else {
@@ -548,6 +549,88 @@ mod tests {
             let world = app.world_mut();
             assert_eq!(world.query::<&DragonBeam>().iter(world).count(), 0);
             assert_eq!(world.query::<&BeamVisual>().iter(world).count(), 0);
+        }
+    }
+
+    #[test]
+    fn yatay_ve_dikey_parca_kutulari_ekran_pikselinde_bosluksuz_ve_ortusmesiz_birlesir() {
+        for dir in [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y] {
+            for (zoom, dpi) in [(crate::CAMERA_ZOOM, 1.0), (1.0, 1.0), (crate::CAMERA_ZOOM, 2.0), (1.0, 2.0)] {
+                for viewport in [UVec2::new(1280, 720), UVec2::new(1279, 719)] {
+                    let mut app = App::new();
+                    app.add_systems(Update, crate::pixel_grid::snap_sprites);
+                    let pixel_step = zoom / dpi;
+                    let camera_pos = Vec2::new(pixel_step * 0.5, -pixel_step * 1.5);
+                    app.world_mut().spawn((
+                        Camera2d,
+                        Camera {
+                            viewport: Some(bevy::camera::Viewport {
+                                physical_size: viewport,
+                                ..default()
+                            }),
+                            computed: bevy::camera::ComputedCameraValues {
+                                target_info: Some(bevy::camera::RenderTargetInfo {
+                                    physical_size: viewport,
+                                    scale_factor: dpi,
+                                }),
+                                ..default()
+                            },
+                            ..default()
+                        },
+                        Projection::Orthographic(OrthographicProjection {
+                            scale: zoom,
+                            ..OrthographicProjection::default_2d()
+                        }),
+                        Transform::from_translation(camera_pos.extend(0.0)),
+                    ));
+                    let def = Definition::read();
+                    let parts = def.parts(&mut Rng::new(42));
+                    let grid_origin = parts[0].top_left();
+                    let root = app.world_mut().spawn(
+                        Transform::from_xyz(100.19, -200.21, 8.5)
+                            .with_rotation(Facing::Level.rotation(dir)),
+                    ).id();
+                    let mut entities = Vec::new();
+                    for part in parts {
+                        entities.push(app.world_mut().spawn((
+                            ChildOf(root),
+                            Sprite { custom_size: Some(part.size * SCALE), ..default() },
+                            Anchor::TOP_LEFT,
+                            Transform::from_translation(part.top_left().extend(0.0)),
+                            BeamVisual(Some(part), grid_origin),
+                        )).id());
+                    }
+                    for _ in 0..3 {
+                        app.update();
+                        let mut previous: Option<(f32, Vec2)> = None;
+                        for &entity in &entities {
+                            let world = app.world();
+                            let global = world.get::<GlobalTransform>(entity).unwrap();
+                            let part = world.get::<BeamVisual>(entity).unwrap().0.as_ref().unwrap();
+                            let mut along = Vec2::new(f32::INFINITY, f32::NEG_INFINITY);
+                            let mut across = along;
+                            for corner in [Vec2::ZERO, Vec2::X, Vec2::NEG_Y, Vec2::new(1.0, -1.0)] {
+                                let point = global.transform_point((corner * part.size * SCALE).extend(0.0));
+                                let pixel = (point.truncate() - camera_pos) / pixel_step + viewport.as_vec2() * 0.5;
+                                assert!((pixel - pixel.round()).abs().max_element() < 0.001,
+                                    "{dir:?}, {zoom}, {viewport:?}: köşe piksel sınırında olmalı: {pixel:?}");
+                                let pixel = pixel.round();
+                                let a = pixel.dot(dir);
+                                let b = pixel.dot(dir.perp());
+                                along = Vec2::new(along.x.min(a), along.y.max(a));
+                                across = Vec2::new(across.x.min(b), across.y.max(b));
+                            }
+                            // Piksel kutuları yarı açık aralıklardır: farkın işareti
+                            // boşluğu/örtüşmeyi, sıfır ise tam ortak kenarı gösterir.
+                            if let Some((end, cross)) = previous {
+                                assert_eq!(along.x - end, 0.0, "boşluk ve örtüşme 0");
+                                assert_eq!(across, cross);
+                            }
+                            previous = Some((along.y, across));
+                        }
+                    }
+                }
+            }
         }
     }
 

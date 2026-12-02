@@ -21,7 +21,7 @@ fn world_transform(
 }
 
 pub fn snap_sprites(
-    cameras: Query<&Projection, With<Camera2d>>,
+    cameras: Query<(Entity, &Projection, &Camera), With<Camera2d>>,
     locals: Query<(&Transform, Option<&ChildOf>)>,
     mut sprites: Query<(
         Entity,
@@ -31,9 +31,13 @@ pub fn snap_sprites(
         &mut GlobalTransform,
     )>,
 ) {
-    let Ok(Projection::Orthographic(camera)) = cameras.single() else {
+    let Ok((camera_entity, Projection::Orthographic(projection), camera)) = cameras.single() else {
         return;
     };
+    let camera_pos = world_transform(camera_entity, &locals).translation().truncate();
+    let pixel_step = camera.to_logical(UVec2::ONE).unwrap_or(Vec2::ONE) * projection.scale;
+    let viewport = camera.physical_viewport_size().unwrap_or_default().as_vec2();
+    let pixel_origin = camera_pos - viewport * 0.5 * pixel_step;
     for (entity, sprite, anchor, beam_part, mut global) in &mut sprites {
         let mut original = world_transform(entity, &locals);
         if beam_part.is_some_and(|beam| beam.is_art()) {
@@ -60,7 +64,11 @@ pub fn snap_sprites(
                 exact.w_axis = (grid + offset).extend(1.0);
                 original = GlobalTransform::from(exact);
             }
-            (reference / step).round() * step - reference
+            // Dünya sanat ızgarası kameranın yarım ekran pikseli kaymasını
+            // gidermez. Ortak köşeyi görünümün TAM piksel sınırına taşı:
+            // aksi halde sınırdaki fragment UV=max ile saydam dolguyu örnekler.
+            // Tek sayılı viewport ve HiDPI için fiziksel ekran pikselleri kullanılır.
+            pixel_origin + ((reference - pixel_origin) / pixel_step).round() * pixel_step - reference
         } else {
             // Tek sayılı kare ve merkez dışı pivotta da çerçevenin köşesi otursun.
             let corner = (Vec2::splat(-0.5) - anchor.copied().unwrap_or(Anchor::CENTER).0)
@@ -69,7 +77,7 @@ pub fn snap_sprites(
                     .or_else(|| sprite.rect.map(|r| r.size()))
                     .unwrap_or(Vec2::ZERO);
             let reference = original.transform_point(corner.extend(0.0)).truncate();
-            snap(reference, camera.scale) - reference
+            snap(reference, projection.scale) - reference
         };
         *global = GlobalTransform::from_translation(delta.extend(0.0)) * original;
     }
