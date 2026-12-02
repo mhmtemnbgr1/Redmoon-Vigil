@@ -104,75 +104,131 @@ fn spawn_world(
     } else {
         weighted(stage.props).map(|n| Piece::prop(n, &server, &mut layouts)).collect()
     };
-    let mut centers: Vec<Vec2> = Vec::new();
-    let mut placed = 0;
-    while placed < stage.decor_count && !props.is_empty() {
-        let center = anywhere(&mut rng);
-        // Kümeler birbirine çok yakın olmasın: arada açık alan kalsın
-        if centers.iter().any(|c| c.distance_squared(center) < 260.0 * 260.0) && rng.f32() < 0.8 {
-            continue;
-        }
-        centers.push(center);
-        // Bir küme çoğunlukla aynı türden birkaç parçadır (koru, mezar sırası)
-        let main = rng.index(props.len());
-        let n = 3 + rng.index(6);
-        let spread = 40.0 + n as f32 * 16.0;
-        let mut here: Vec<(Vec2, f32)> = Vec::new();
-        for _ in 0..n {
-            let pos = center + rng.unit_vec() * rng.range(0.0, spread);
-            let pick = if rng.f32() < 0.75 { main } else { rng.index(props.len()) };
-            let piece = &props[pick];
-            // Üst üste binmesin (geniş dekor daha çok yer ister); oyuncunun başladığı yere de dekor koyma
-            let gap = piece.gap();
-            if pos.length() < 150.0 || here.iter().any(|(p, g)| p.distance(pos) < gap.max(*g)) {
-                continue;
-            }
-            here.push((pos, gap));
-            let flip = rng.f32() < 0.5;
-            let mut e = commands.spawn((
-                Decor { z: -5.0 },
-                GameEntity,
-                Transform::from_translation(pos.extend(depth(-5.0, pos))),
-            ));
-            piece.insert(&mut e, stage.decor_tint, flip);
-            let (w, dy) = piece.shadow();
-            e.with_children(|c| {
-                // Zemine oturtan gölge
-                c.spawn((
-                    Sprite { image: shadow.clone(), custom_size: Some(Vec2::new(w, w * 0.34)), ..default() },
-                    Transform::from_xyz(0.0, dy, -0.6),
-                ));
-            });
-            placed += 1;
-        }
-    }
-
-    // ----- Küçük dekor: seyrek, çoğu kümelerin kenarında -----
     let scatter: Vec<Piece> = if stage.small_props.is_empty() {
         stage.scatter.iter().map(|c| Piece::tile(*c, &server, false, false)).collect()
     } else {
         weighted(stage.small_props).map(|n| Piece::prop(n, &server, &mut layouts)).collect()
     };
-    for _ in 0..stage.scatter_count {
-        if scatter.is_empty() {
-            break;
-        }
-        let pos = if !centers.is_empty() && rng.f32() < 0.75 {
-            centers[rng.index(centers.len())] + rng.unit_vec() * rng.range(70.0, 200.0)
+    let layout = arrange(&props, &scatter, stage.decor_count, stage.scatter_count, &mut rng);
+    for spot in layout {
+        let piece = if spot.small { &scatter[spot.index] } else { &props[spot.index] };
+        let z = if spot.small { -6.0 } else { -5.0 };
+        let mut e = commands.spawn((
+            Decor { z }, GameEntity, Transform::from_translation(spot.pos.extend(depth(z, spot.pos))),
+        ));
+        if spot.small {
+            piece.insert_scatter(&mut e, stage.decor_tint, &mut rng);
         } else {
-            anywhere(&mut rng)
-        };
-        if pos.length() < 100.0 {
-            continue;
+            piece.insert(&mut e, stage.decor_tint, rng.f32() < 0.5);
+            let (w, dy) = piece.shadow();
+            e.with_children(|c| {
+                c.spawn((
+                    Sprite { image: shadow.clone(), custom_size: Some(Vec2::new(w, w * 0.34)), ..default() },
+                    Transform::from_xyz(0.0, dy, -0.6),
+                ));
+            });
         }
-        let mut e = commands.spawn((Decor { z: -6.0 }, GameEntity, Transform::from_translation(pos.extend(-6.0))));
-        scatter[rng.index(scatter.len())].insert_scatter(&mut e, stage.decor_tint, &mut rng);
     }
 }
 
 /// (ad, ağırlık) listesini ağırlık kadar tekrarlanan adlara açar
 fn weighted(list: &'static [(&'static str, u32)]) -> impl Iterator<Item = &'static str> {
     list.iter().flat_map(|(n, w)| std::iter::repeat_n(*n, *w as usize))
+}
+
+const DECOR_GAP: f32 = 4.0;
+const PAIR_DISTANCE: f32 = 140.0;
+const MAX_RUBBLE: usize = 6;
+
+struct Spot {
+    index: usize,
+    small: bool,
+    pos: Vec2,
+    bounds: Rect,
+    pair_limited: bool,
+    rubble: bool,
+}
+
+/// Sarılan alanın karşı kenarları da komşudur: kamera ilerlerken kutular çakışmaz.
+fn wrapped_delta(a: Vec2, b: Vec2) -> Vec2 {
+    let d = b - a;
+    d - (d / DECOR_AREA).round() * DECOR_AREA
+}
+
+fn frame_gap(a: Rect, b: Rect) -> Vec2 {
+    (wrapped_delta(a.center(), b.center()).abs() - (a.size() + b.size()) * 0.5).max(Vec2::ZERO)
+}
+
+fn near_pair(a: Vec2, b: Vec2) -> bool {
+    wrapped_delta(a, b).length_squared() <= PAIR_DISTANCE * PAIR_DISTANCE
+}
+
+fn can_place(spot: &Spot, placed: &[Spot]) -> bool {
+    if placed.iter().any(|p| frame_gap(spot.bounds, p.bounds).max_element() < DECOR_GAP) {
+        return false;
+    }
+    // Bütün sarılan alanda altı moloz: herhangi bir kamera kadrajında da en fazla altı.
+    if spot.rubble && placed.iter().filter(|p| p.rubble).count() >= MAX_RUBBLE {
+        return false;
+    }
+    if spot.pair_limited {
+        let neighbors: Vec<_> = placed.iter().filter(|p| p.pair_limited && near_pair(spot.pos, p.pos)).collect();
+        if neighbors.len() > 1 {
+            return false;
+        }
+        if let Some(neighbor) = neighbors.first() {
+            // Üçüncü parçanın bir çiftin ucuna eklenmesini de engeller (zincir yok).
+            if placed.iter().any(|p| p.pair_limited && !std::ptr::eq(p, *neighbor) && near_pair(p.pos, neighbor.pos)) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Önce büyük, sonra küçük dekor; bütün kümeler tek kutu listesine karşı sınanır.
+fn arrange(props: &[Piece], scatter: &[Piece], big_count: usize, small_count: usize, rng: &mut Rng) -> Vec<Spot> {
+    let mut placed = Vec::new();
+    let mut centers: Vec<Vec2> = Vec::new();
+    let mut big = 0;
+    for _ in 0..big_count * 100 {
+        if big >= big_count || props.is_empty() { break; }
+        let center = anywhere(rng);
+        if centers.iter().any(|c| wrapped_delta(*c, center).length_squared() < 260.0 * 260.0) && rng.f32() < 0.8 {
+            continue;
+        }
+        centers.push(center);
+        let main = rng.index(props.len());
+        let n = if props[main].pair_limited() { 1 + rng.index(2) } else { 3 + rng.index(6) };
+        for _ in 0..n {
+            if big >= big_count { break; }
+            let pos = center + rng.unit_vec() * rng.range(0.0, 40.0 + n as f32 * 16.0);
+            let index = if rng.f32() < 0.75 { main } else { rng.index(props.len()) };
+            let piece = &props[index];
+            let pos = (pos / PROP_SCALE).round() * PROP_SCALE;
+            let spot = Spot { index, small: false, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble() };
+            if pos.length() >= 150.0 && can_place(&spot, &placed) {
+                placed.push(spot);
+                big += 1;
+            }
+        }
+    }
+    let mut small = 0;
+    for _ in 0..small_count * 100 {
+        if small >= small_count || scatter.is_empty() { break; }
+        let pos = if !centers.is_empty() && rng.f32() < 0.75 {
+            centers[rng.index(centers.len())] + rng.unit_vec() * rng.range(70.0, 200.0)
+        } else { anywhere(rng) };
+        let pos = (pos / PROP_SCALE).round() * PROP_SCALE;
+        let index = rng.index(scatter.len());
+        let piece = &scatter[index];
+        let spot = Spot { index, small: true, pos, bounds: piece.bounds(pos), pair_limited: piece.pair_limited(), rubble: piece.rubble() };
+        if pos.length() >= 100.0 && can_place(&spot, &placed) {
+            placed.push(spot);
+            small += 1;
+        }
+    }
+    placed
 }
 
 /// Yerleştirilecek bir dekor türü: DawnLike hücresi ya da Pixlender sayfası
@@ -197,12 +253,36 @@ impl Piece {
         Self::Prop { image: server.load(format!("dekor/{}.png", info.key)), layout, info }
     }
 
-    /// Kümede komşusuna en az bu kadar uzak dursun (ekran pikseli)
-    fn gap(&self) -> f32 {
-        match self {
-            Self::Tile { .. } => 34.0,
-            Self::Prop { info, .. } => (info.frame[0] as f32 * PROP_SCALE * 0.7).max(18.0),
-        }
+    /// Çerçeve ve ayak izi birleşimi; bölünmüş kemik grubunun tamamı önceden ayrılır.
+    fn bounds(&self, pos: Vec2) -> Rect {
+        let local = match self {
+            Self::Tile { size, .. } => Rect::from_center_size(Vec2::ZERO, Vec2::splat(*size)),
+            Self::Prop { info, .. } if self.bones() => Rect::from_center_size(
+                Vec2::ZERO,
+                Vec2::new(info.frame[0] as f32 * PROP_SCALE * 3.0 + 8.0, info.frame[1] as f32 * PROP_SCALE + 16.0),
+            ),
+            Self::Prop { info, .. } => {
+                let [w, h] = info.frame.map(|v| v as f32);
+                // Aynalanabilen küçük dekorun her iki pivot yönünü de kapsar.
+                let x = info.pivot[0].max(w - info.pivot[0]).max(info.footprint);
+                Rect::from_corners(
+                    Vec2::new(-x, (info.pivot[1] - h).min(-info.footprint)) * PROP_SCALE,
+                    Vec2::new(x, info.pivot[1].max(info.footprint)) * PROP_SCALE)
+            }
+        };
+        Rect::from_corners(local.min + pos, local.max + pos)
+    }
+
+    fn bones(&self) -> bool {
+        matches!(self, Self::Prop { info, .. } if matches!(info.name, "kemikler" | "kemikler_zindan"))
+    }
+
+    fn pair_limited(&self) -> bool {
+        matches!(self, Self::Prop { info, .. } if info.name.starts_with("kafes") || info.name.starts_with("tabut"))
+    }
+
+    fn rubble(&self) -> bool {
+        matches!(self, Self::Prop { info, .. } if info.name == "moloz")
     }
 
     /// Gölgenin genişliği ve dekor noktasına göre y'si
@@ -330,15 +410,25 @@ fn split_loaded_bones(mut commands: Commands, images: Res<Assets<Image>>, pendin
     }
 }
 
-fn bone_parts(e: &mut EntityCommands, image: Handle<Image>, frame: [u32; 2], cut: (f32, f32), tint: Color, rng: &mut Rng) {
+fn bone_layout(frame: [u32; 2], cut: (f32, f32), rng: &mut Rng) -> Vec<(Rect, Vec2)> {
     let [w, h] = frame.map(|v| v as f32);
-    let (left_end, right_start) = cut;
+    let rects = [Rect::new(0.0, 0.0, cut.0, h), Rect::new(cut.1, 0.0, w, h)];
+    let n = 1 + rng.index(3);
+    let first = rng.index(2);
     let order = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
+    let stride = rects.iter().map(|r| r.width()).fold(0.0, f32::max) * PROP_SCALE + 4.0;
+    (0..n).map(|i| {
+        let offset = i as f32 - (n - 1) as f32 * 0.5;
+        // En az 4 px yatay boşluk ve her komşuda 8 px dikey kayma: örtüşme %0.
+        let pos = Vec2::new(offset * stride * order, offset * 8.0);
+        (rects[(first + i) % 2], (pos / PROP_SCALE).round() * PROP_SCALE)
+    }).collect()
+}
+
+fn bone_parts(e: &mut EntityCommands, image: Handle<Image>, frame: [u32; 2], cut: (f32, f32), tint: Color, rng: &mut Rng) {
     e.insert(Visibility::Inherited);
     e.with_children(|c| {
-        for (i, rect) in [Rect::new(0.0, 0.0, left_end, h), Rect::new(right_start, 0.0, w, h)].into_iter().enumerate() {
-            let side = if i == 0 { order } else { -order };
-            let offset = Vec2::new(side * rng.range(7.0, 15.0).round(), rng.range(-4.0, 4.0).round()) * PROP_SCALE;
+        for (rect, offset) in bone_layout(frame, cut, rng) {
             c.spawn((
                 Sprite { image: image.clone(), rect: Some(rect), custom_size: Some(rect.size() * PROP_SCALE),
                     color: tint, flip_x: rng.f32() < 0.5, ..default() },
@@ -490,6 +580,72 @@ fn collide(
 mod tests {
     use super::*;
 
+    fn fake_pieces(list: &[(&str, u32)]) -> Vec<Piece> {
+        list.iter().flat_map(|(name, n)| std::iter::repeat_n(*name, *n as usize))
+            .map(|name| Piece::Prop { image: default(), layout: None, info: props::prop(name) }).collect()
+    }
+
+    #[test]
+    fn tum_bolumlerde_kumeler_ve_kucuk_dekor_dort_piksel_aralikla_sarilir() {
+        for stage in crate::stages::STAGES {
+            for seed in 0..16 {
+                let props = fake_pieces(stage.props);
+                let scatter = fake_pieces(stage.small_props);
+                let layout = arrange(&props, &scatter, stage.decor_count, stage.scatter_count, &mut Rng::new(seed));
+                assert_eq!(layout.iter().filter(|s| !s.small).count(), stage.decor_count, "{} / {seed}", stage.name);
+                assert_eq!(layout.iter().filter(|s| s.small).count(), stage.scatter_count, "{} / {seed}", stage.name);
+                assert!(layout.iter().filter(|s| s.rubble).count() <= 6);
+                for (i, a) in layout.iter().enumerate() {
+                    for b in &layout[i + 1..] {
+                        assert!(frame_gap(a.bounds, b.bounds).max_element() >= 4.0, "{} / {seed}", stage.name);
+                    }
+                    if a.pair_limited {
+                        assert!(layout.iter().filter(|b| b.pair_limited && near_pair(a.pos, b.pos)).count() <= 2);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sarilan_kenarlar_ve_ucuncu_kafes_de_aralik_denetimine_girer() {
+        let piece = &fake_pieces(&[("kafes", 1)])[0];
+        let spot = |x| {
+            let pos = Vec2::new(x, 0.0);
+            Spot { index: 0, small: false, pos, bounds: piece.bounds(pos), pair_limited: true, rubble: false }
+        };
+        assert!(!can_place(&spot(1198.0), &[spot(-1198.0)]));
+        let pair = [spot(0.0), spot(100.0)];
+        assert!(!can_place(&spot(200.0), &pair));
+        assert!(can_place(&spot(260.0), &pair));
+        let a = Rect::new(0.0, 0.0, 20.0, 40.0);
+        assert_eq!(frame_gap(a, Rect::new(24.0, 0.0, 44.0, 40.0)), Vec2::new(4.0, 0.0));
+    }
+
+    #[test]
+    fn kemik_grubu_bir_uc_parca_dikey_kayma_ve_bosluga_sahiptir() {
+        for (name, cut) in [("kemikler", (10.0, 13.0)), ("kemikler_zindan", (9.0, 12.0))] {
+            let piece = &fake_pieces(&[(name, 1)])[0];
+            let Piece::Prop { info, .. } = piece else { unreachable!() };
+            let reserved = piece.bounds(Vec2::ZERO);
+            let mut counts = [false; 3];
+            for seed in 0..100 {
+                let layout = bone_layout(info.frame, cut, &mut Rng::new(seed));
+                counts[layout.len() - 1] = true;
+                for (i, (frame, pos)) in layout.iter().enumerate() {
+                    let a = Rect::from_center_size(*pos, frame.size() * PROP_SCALE);
+                    assert!(reserved.contains(a.min) && reserved.contains(a.max));
+                    for (other, offset) in &layout[i + 1..] {
+                        let b = Rect::from_center_size(*offset, other.size() * PROP_SCALE);
+                        assert!(frame_gap(a, b).max_element() >= 4.0);
+                        assert!((pos.y - offset.y).abs() >= 4.0);
+                    }
+                }
+            }
+            assert_eq!(counts, [true; 3]);
+        }
+    }
+
     #[test]
     fn isikli_dekor_aynalama_istegini_yoksayar() {
         let mut world = World::new();
@@ -539,7 +695,7 @@ mod tests {
             }
             world.flush();
             let parts: Vec<_> = world.query::<(&Sprite, &Transform)>().iter(&world).collect();
-            assert_eq!(parts.len(), 64);
+            assert!((32..=96).contains(&parts.len()));
             for (_, t) in &parts {
                 assert_eq!(t.rotation, Quat::IDENTITY);
                 assert_eq!((t.translation.x / PROP_SCALE).fract(), 0.0);
@@ -577,7 +733,7 @@ mod tests {
         app.update();
         assert!(app.world().get::<PendingBones>(id).is_none());
         assert!(app.world().get::<Sprite>(id).is_none());
-        assert_eq!(app.world().get::<Children>(id).unwrap().len(), 2);
+        assert!((1..=3).contains(&app.world().get::<Children>(id).unwrap().len()));
     }
 
 }

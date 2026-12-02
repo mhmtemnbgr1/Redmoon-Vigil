@@ -4,8 +4,8 @@
 //! altındaki JSON'lardan üretir. Görseller: `assets/dekor/<key>.png`; tek satır, sütun = kare.
 //! Dekor kahramanla aynı blok ölçeğinde çizilir: ekranda `PROP_SCALE` ile büyütülür.
 
-/// Kahramanla aynı çarpan (kahraman 32 blok, ekranda 48 px)
-pub const PROP_SCALE: f32 = 1.5;
+/// Zemin ve efektlerle aynı dünya pikseli: sanat pikseli başına tam 2 birim.
+pub const PROP_SCALE: f32 = 2.0;
 
 /// Bir dekor sayfası
 pub struct PropInfo {
