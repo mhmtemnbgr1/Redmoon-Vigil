@@ -52,7 +52,97 @@
     5
    ]
   },
-  "layout": "rows: one row a part, left-aligned in equal cells"
+  "layout": "rows: one row a part, left-aligned in equal cells",
+  "diagonal": {
+   "direction": "down_right",
+   "parts": [
+    "head_diag",
+    "mid_diag",
+    "tail_diag",
+    "mid_diag_2",
+    "mid_diag_3",
+    "mid_diag_4"
+   ],
+   "part_size": {
+    "head_diag": [
+     25,
+     26
+    ],
+    "mid_diag": [
+     40,
+     40
+    ],
+    "tail_diag": [
+     39,
+     30
+    ],
+    "mid_diag_2": [
+     40,
+     40
+    ],
+    "mid_diag_3": [
+     40,
+     40
+    ],
+    "mid_diag_4": [
+     40,
+     40
+    ]
+   },
+   "rows": {
+    "head": 6,
+    "mid": 7,
+    "tail": 8
+   },
+   "start": {
+    "head_diag": [
+     3,
+     3
+    ],
+    "mid_diag": [
+     9,
+     8
+    ],
+    "tail_diag": [
+     9,
+     8
+    ],
+    "mid_diag_2": [
+     9,
+     8
+    ],
+    "mid_diag_3": [
+     9,
+     8
+    ],
+    "mid_diag_4": [
+     9,
+     8
+    ]
+   },
+   "step": {
+    "head": [
+     14,
+     14
+    ],
+    "mid": [
+     23,
+     23
+    ]
+   },
+   "mid_period_px": 23,
+   "mid_length_px": 32.527,
+   "mid_variants": {
+    "count": 4,
+    "rows": [
+     7,
+     9,
+     10,
+     11
+    ]
+   },
+   "layout": "rows after the level ones: one row a part, each cut to its own box, top left"
+  }
  },
  "view": "three_quarter",
  "pitch": 30.0,
@@ -84,11 +174,17 @@
   "tail",
   "mid_2",
   "mid_3",
-  "mid_4"
+  "mid_4",
+  "head_diag",
+  "mid_diag",
+  "tail_diag",
+  "mid_diag_2",
+  "mid_diag_3",
+  "mid_diag_4"
  ],
  "frame_size": [
-  33,
-  31
+  40,
+  40
  ],
  "pivot": [
   1,
@@ -117,6 +213,30 @@
    0.0
   ],
   "mid_4": [
+   0.0,
+   0.0
+  ],
+  "head_diag": [
+   0.0,
+   0.0
+  ],
+  "mid_diag": [
+   0.0,
+   0.0
+  ],
+  "tail_diag": [
+   0.0,
+   0.0
+  ],
+  "mid_diag_2": [
+   0.0,
+   0.0
+  ],
+  "mid_diag_3": [
+   0.0,
+   0.0
+  ],
+  "mid_diag_4": [
    0.0,
    0.0
   ]
@@ -252,7 +372,7 @@
  },
  "art_style": "jrpg",
  "generator": {
-  "code": "6050aa653763",
-  "settings": "d088fd5eb937"
+  "code": "3698bc7f206a",
+  "settings": "229b2916f34d"
  }
 }
