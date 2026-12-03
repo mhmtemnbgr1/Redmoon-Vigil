@@ -41,6 +41,7 @@ impl Plugin for TestModePlugin {
         .add_systems(OnEnter(GameState::Playing), boss_jump)
         .add_systems(Update, shots.run_if(in_state(GameState::Playing)))
         .add_systems(Update, new_fx_shots.run_if(in_state(GameState::Playing)))
+        .add_systems(Update, breath_shot.run_if(in_state(GameState::Playing)))
         .add_systems(Update, menu_shots.run_if(
             in_state(GameState::MainMenu)
                 .or_else(in_state(GameState::Story))
@@ -54,6 +55,26 @@ impl Plugin for TestModePlugin {
         .add_systems(Update, game_over_shot.run_if(in_state(GameState::GameOver)))
         .add_systems(Update, victory_shot.run_if(in_state(GameState::Victory)))
         .add_systems(Update, weak_bosses.run_if(in_state(GameState::Playing)));
+    }
+}
+
+/// Nefes atlas yerine parça dikdörtgenleriyle çizilir; etkin parçayı ayrıca yakala.
+fn breath_shot(
+    mut commands: Commands,
+    test: Res<TestMode>,
+    cameras: Query<&Transform, With<Camera2d>>,
+    parts: Query<(&crate::beam::BeamVisual, &Visibility, &GlobalTransform)>,
+    mut captured: Local<bool>,
+) {
+    if *captured { return; }
+    let Ok(camera) = cameras.single() else { return };
+    if parts.iter().any(|(part, visibility, transform)| {
+        part.is_art() && *visibility != Visibility::Hidden
+            && transform.translation().truncate().distance(camera.translation.truncate()) < 160.0
+    }) {
+        *captured = true;
+        commands.spawn(Screenshot::primary_window())
+            .observe(save_to_disk(format!("{}/efekt_nefes.png", test.dir)));
     }
 }
 

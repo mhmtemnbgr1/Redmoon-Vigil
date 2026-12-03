@@ -236,11 +236,17 @@ const CORPSE_FADE: f32 = 0.5;
 
 pub struct CharsPlugin;
 
+#[derive(Resource)]
+struct ShadowArt(Handle<Image>);
+
+#[derive(Component)]
+struct CharacterShadow;
+
 impl Plugin for CharsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load).add_systems(
             Update,
-            (start_attacks, animate, corpses)
+            (start_attacks, animate, corpses, add_shadows, sync_shadows)
                 .chain()
                 .after(GameSet::Movement)
                 .before(GameSet::Spatial)
@@ -249,9 +255,49 @@ impl Plugin for CharsPlugin {
     }
 }
 
-fn load(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>) {
+fn load(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>, mut images: ResMut<Assets<Image>>) {
     let heroes = HERO_LOOKS.iter().map(|l| CharSet::load(l, &server, &mut layouts)).collect();
     commands.insert_resource(CharArt { heroes });
+    commands.insert_resource(ShadowArt(images.add(crate::ground::shadow())));
+}
+
+/// Bütün canlı karakterler aynı dekor gölgesini paylaşır; çocuk yaşam döngüsünü izler.
+fn add_shadows(
+    mut commands: Commands,
+    art: Res<ShadowArt>,
+    characters: Query<Entity, Added<CharAnim>>,
+) {
+    for entity in &characters {
+        commands.entity(entity).with_child((
+            CharacterShadow,
+            Sprite::from_image(art.0.clone()),
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+    }
+}
+
+fn sync_shadows(
+    characters: Query<(&CharAnim, Has<Downed>)>,
+    mut shadows: Query<(&ChildOf, &mut Sprite, &mut Transform, &mut Visibility), With<CharacterShadow>>,
+) {
+    for (parent, mut sprite, mut transform, mut visibility) in &mut shadows {
+        let Ok((anim, downed)) = characters.get(parent.parent()) else { continue };
+        *visibility = if downed || anim.state == State::Death {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        let idle = anim.set.clip(State::Idle).info;
+        let current = anim.set.clip(anim.state).info;
+        // Silah uzantıları gölgeyi büyütmez; en dar klip genişliği de aşılmaz.
+        let width = (idle.frame[0].min(current.frame[0]) as f32 * anim.scale * 0.85
+            / crate::ground::SCALE).floor() * crate::ground::SCALE;
+        let height = (width / 3.0 / crate::ground::SCALE).floor() * crate::ground::SCALE;
+        sprite.custom_size = Some(Vec2::new(width, height));
+        // Clip::anchor gövde merkezini entity'ye koyar: ayak pivotu yarım res aşağıda.
+        transform.translation = Vec3::new(0.0, -current.res * anim.scale * 0.5, -0.5);
+    }
 }
 
 /// Hareket yönünden sayfa satırı (y yukarı): sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7
@@ -408,5 +454,57 @@ fn corpses(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &CharA
             continue;
         }
         sprite.color = Color::WHITE.with_alpha(c.fade / CORPSE_FADE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn golge_butun_karakterlerde_ayakta_kalir_olumde_gizlenir_ve_silinir() {
+        let looks = HERO_LOOKS.iter().map(|look| {
+            (look.folder, look.idle, look.walk, look.attack, look.death)
+        }).chain(crate::enemy::ALL_KINDS.into_iter().map(|kind| {
+            let look = enemy_look(kind);
+            (look.folder, look.idle, look.walk, look.attack, look.death)
+        }));
+        for (folder, idle, walk, attack, death) in looks {
+            let clips = [idle, walk, attack, death].map(|name| Clip {
+                image: default(),
+                layout: default(),
+                info: sheet(&format!("{folder}/{name}")),
+            });
+            let mut app = App::new();
+            app.insert_resource(ShadowArt(default()))
+                .add_systems(Update, (add_shadows, sync_shadows).chain());
+            let anim = CharAnim::new(&CharSet { clips }, 64.0, 0.0);
+            let (sprite, anchor) = anim.sprite();
+            let entity = app.world_mut().spawn((anim, sprite, anchor, Transform::default())).id();
+            app.update();
+            let shadow = app.world_mut().query_filtered::<Entity, With<CharacterShadow>>()
+                .single(app.world()).unwrap();
+            for state in [State::Idle, State::Walk, State::Attack, State::Death, State::Idle] {
+                app.world_mut().get_mut::<CharAnim>(entity).unwrap().state = state;
+                app.update();
+                let world = app.world();
+                let anim = world.get::<CharAnim>(entity).unwrap();
+                let transform = world.get::<Transform>(shadow).unwrap();
+                let size = world.get::<Sprite>(shadow).unwrap().custom_size.unwrap();
+                assert_eq!(*world.get::<Visibility>(shadow).unwrap() == Visibility::Hidden, state == State::Death);
+                assert_eq!(transform.translation, Vec3::new(0.0, -32.0, -0.5));
+                assert!(size.x <= anim.set.clip(state).info.frame[0] as f32 * anim.scale);
+                assert!(size.x > size.y && size.y > 0.0);
+                assert_eq!(size % crate::ground::SCALE, Vec2::ZERO);
+            }
+            app.world_mut().entity_mut(entity).insert(Downed);
+            app.update();
+            assert_eq!(*app.world().get::<Visibility>(shadow).unwrap(), Visibility::Hidden);
+            app.world_mut().entity_mut(entity).remove::<Downed>();
+            app.update();
+            assert_eq!(*app.world().get::<Visibility>(shadow).unwrap(), Visibility::Inherited);
+            app.world_mut().despawn(entity);
+            assert!(app.world().get_entity(shadow).is_err());
+        }
     }
 }

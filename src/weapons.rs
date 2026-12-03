@@ -413,10 +413,13 @@ fn spawn_projectile(
     .id()
 }
 
-/// Kafa merkezi gövde pivotundan 16 birim yukarıdadır. Tam 2× merminin
-/// 32×18 yarı kutusu, şapka/yüz ve çizim yuvarlaması için 64 birim çıkış bırakır.
+/// Kafa merkezi gövde pivotundan 16 birim yukarıdadır. Merminin güncel kutusunun
+/// yön üzerindeki yarı uzunluğuna 32 birim baş boşluğu eklenir; çıkış en az 72'dir.
 fn magic_launch(pos: Vec2, dir: Vec2) -> Vec2 {
-    pos + Vec2::Y * 16.0 + dir * 72.0
+    let info = crate::sheets::sheet("efektler/buyu_mermisi_16_three_quarter_3b");
+    let half_size = Vec2::from(info.frame.map(|v| v as f32)) * crate::ground::SCALE * 0.5;
+    let distance = (dir.abs().dot(half_size) + 32.0).max(72.0);
+    pos + Vec2::Y * 16.0 + dir * distance
 }
 
 /// Mermi atan silahların zamanlayıcıları.
@@ -987,7 +990,8 @@ mod tests {
         assert!(transform.translation.z > hero_z);
         assert_eq!(transform.rotation, Quat::IDENTITY);
         assert_eq!(transform.scale, Vec3::ONE);
-        assert_eq!(sprite.custom_size, Some(Vec2::new(80.0, 44.0)));
+        let info = crate::sheets::sheet("efektler/buyu_mermisi_16_three_quarter_3b");
+        assert_eq!(sprite.custom_size, Some(Vec2::from(info.frame.map(|v| v as f32)) * crate::ground::SCALE));
         assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, ((8 - octant) % 8) * 6);
         let launch = transform.translation.truncate();
         assert!((launch - Vec2::Y * 16.0).dot(dir) >= 6.0 * crate::ground::SCALE);

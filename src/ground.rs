@@ -206,7 +206,7 @@ pub fn shadow() -> Image {
             data.extend_from_slice(&[10, 8, 14, a]);
         }
     }
-    Image::new(
+    let mut image = Image::new(
         Extent3d {
             width: W,
             height: H,
@@ -216,7 +216,9 @@ pub fn shadow() -> Image {
         data,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
-    )
+    );
+    image.sampler = ImageSampler::nearest();
+    image
 }
 
 #[cfg(test)]

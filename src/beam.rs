@@ -651,7 +651,7 @@ mod tests {
         }
         let end = &parts[9];
         assert_eq!(end.position.x + end.size.x * SCALE - parts[0].position.x, 620.0);
-        assert!(parts[1..9].iter().all(|p| p.size == Vec2::new(32.0, 31.0)));
+        assert!(parts[1..9].iter().all(|p| p.size == Vec2::from(def.beam.part_size.mid.map(|v| v as f32))));
         assert_eq!(def.beam.mid_period_px as f32 * SCALE, 64.0);
         assert!((620.0 - TARGET_LENGTH).abs() <= 32.0);
         // Her satır aynı kareyi seçer, orta yalnız sağdaki saydam hücre dolgusundan ayrılır.
