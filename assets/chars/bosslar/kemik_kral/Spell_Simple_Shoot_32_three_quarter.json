@@ -80,7 +80,7 @@
    -0.0
   ]
  },
- "palette": "dawnbringer-16",
+ "palette": "dawnlike-16",
  "light": {
   "edge_step": 2,
   "outline": "siyah",
@@ -90,7 +90,8 @@
    20,
    12,
    28
-  ]
+  ],
+  "cleanup": "kume"
  },
  "art_style": "jrpg",
  "proportions": {
@@ -98,7 +99,8 @@
   "legs": 0.72
  },
  "generator": {
-  "code": "41eced683af0",
-  "settings": "9f660c9e2026"
+  "code": "7d60e8365d6e",
+  "settings": "422aa5951052",
+  "clips": "5906c347f588"
  }
 }

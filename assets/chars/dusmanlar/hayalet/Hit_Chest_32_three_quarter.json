@@ -85,7 +85,9 @@
   "edge_step": 2,
   "outline": "siyah",
   "lines": "ic",
-  "unlined": [],
+  "unlined": [
+   4
+  ],
   "outline_color": [
    20,
    12,
@@ -99,8 +101,8 @@
   "legs": 0.72
  },
  "generator": {
-  "code": "c29b85949ddd",
-  "settings": "422aa5951052",
+  "code": "d4e9592e7f14",
+  "settings": "423b1ff0412a",
   "clips": "5906c347f588"
  }
 }

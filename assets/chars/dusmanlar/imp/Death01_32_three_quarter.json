@@ -86,6 +86,7 @@
   "outline": "siyah",
   "lines": "ic",
   "unlined": [
+   3,
    10,
    11,
    12
@@ -103,8 +104,8 @@
   "legs": 0.72
  },
  "generator": {
-  "code": "c29b85949ddd",
-  "settings": "834bfddfb34a",
+  "code": "d4e9592e7f14",
+  "settings": "70d246304d3f",
   "clips": "5906c347f588"
  }
 }
