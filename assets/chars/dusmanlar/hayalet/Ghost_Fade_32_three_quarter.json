@@ -90,7 +90,8 @@
    20,
    12,
    28
-  ]
+  ],
+  "cleanup": "kume"
  },
  "art_style": "jrpg",
  "proportions": {
@@ -106,8 +107,8 @@
   0.0
  ],
  "generator": {
-  "code": "d60c9d7eabed",
-  "settings": "07384a150f1a",
-  "clips": "73a3e6d99d44"
+  "code": "c29b85949ddd",
+  "settings": "422aa5951052",
+  "clips": "5906c347f588"
  }
 }
