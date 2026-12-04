@@ -20,6 +20,11 @@ use bevy::window::PrimaryWindow;
 pub const PLAYER_RADIUS: f32 = 14.0;
 pub const BASE_SPEED: f32 = 170.0;
 const PLAYER_SIZE: f32 = 48.0;
+const HP_BAR_HEIGHT: f32 = 4.0;
+
+pub(crate) fn hp_bar_y(anim: &crate::chars::CharAnim) -> f32 {
+    anim.shadow_bottom() - 2.0 * crate::ground::SHADOW_SCALE - HP_BAR_HEIGHT * 0.5
+}
 /// Hasar aldıktan sonraki dokunulmazlık süresi.
 const IFRAMES: f32 = 0.35;
 
@@ -227,6 +232,7 @@ fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel:
         let stats = inv.stats_at(&base, 1);
         let anim = crate::chars::CharAnim::new(chars.hero(slot.hero), PLAYER_SIZE, i as f32 * 0.3);
         let (sprite, anchor) = anim.sprite();
+        let bar_y = hp_bar_y(&anim);
         // Oyuncular yan yana başlasın
         let x = (i as f32 - (n as f32 - 1.0) * 0.5) * 60.0;
 
@@ -249,22 +255,29 @@ fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel:
         commands.spawn((
             HpBar { owner: player, fill: false },
             GameEntity,
-            Sprite::from_color(Color::srgb(0.15, 0.0, 0.0), Vec2::new(34.0, 4.0)),
-            Transform::from_xyz(x, -30.0, 11.0),
+            Sprite::from_color(Color::srgb(0.15, 0.0, 0.0), Vec2::new(34.0, HP_BAR_HEIGHT)),
+            Transform::from_xyz(x, bar_y, 11.0),
         ));
         commands.spawn((
             HpBar { owner: player, fill: true },
             GameEntity,
-            Sprite::from_color(PLAYER_COLORS[i % 3], Vec2::new(34.0, 4.0)),
-            Transform::from_xyz(x, -30.0, 12.0),
+            Sprite::from_color(PLAYER_COLORS[i % 3], Vec2::new(34.0, HP_BAR_HEIGHT)),
+            Transform::from_xyz(x, bar_y, 12.0),
         ));
         if n > 1 {
             for fill in [false, true] {
                 commands.spawn((
                     XpBar { owner: player, id: i as u8, fill },
                     GameEntity,
-                    Sprite::from_color(if fill { Color::srgb(0.3, 0.6, 1.0) } else { Color::srgb(0.05, 0.08, 0.2) }, Vec2::new(34.0, 3.0)),
-                    Transform::from_xyz(x, -35.0, if fill { 12.0 } else { 11.0 }),
+                    Sprite::from_color(
+                        if fill {
+                            Color::srgb(0.3, 0.6, 1.0)
+                        } else {
+                            Color::srgb(0.05, 0.08, 0.2)
+                        },
+                        Vec2::new(34.0, 3.0),
+                    ),
+                    Transform::from_xyz(x, bar_y - 5.0, if fill { 12.0 } else { 11.0 }),
                 ));
             }
             commands.spawn((
@@ -456,36 +469,59 @@ fn regen(time: Res<Time>, mut q: Query<(&Stats, &mut Health), (With<Player>, Wit
 #[allow(clippy::type_complexity)]
 fn update_bars(
     progress: Res<crate::pickups::Progress>,
-    players: Query<(&Transform, &Health, Has<Downed>), With<Player>>,
-    mut bars: Query<(&HpBar, &mut Transform, &mut Sprite, &mut Visibility), (Without<Player>, Without<XpBar>)>,
-    mut xp_bars: Query<(&XpBar, &mut Transform, &mut Sprite, &mut Visibility), (Without<Player>, Without<HpBar>)>,
-    mut tags: Query<(&NameTag, &mut Transform, &mut Visibility, &mut Text2d), (Without<Player>, Without<HpBar>, Without<XpBar>)>,
+    players: Query<(&Transform, &Health, Has<Downed>, &crate::chars::CharAnim), With<Player>>,
+    mut bars: Query<
+        (&HpBar, &mut Transform, &mut Sprite, &mut Visibility),
+        (Without<Player>, Without<XpBar>),
+    >,
+    mut xp_bars: Query<
+        (&XpBar, &mut Transform, &mut Sprite, &mut Visibility),
+        (Without<Player>, Without<HpBar>),
+    >,
+    mut tags: Query<
+        (&NameTag, &mut Transform, &mut Visibility, &mut Text2d),
+        (Without<Player>, Without<HpBar>, Without<XpBar>),
+    >,
 ) {
     for (bar, mut t, mut s, mut vis) in &mut xp_bars {
-        let Ok((p, _, down)) = players.get(bar.owner) else { continue };
-        *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
+        let Ok((p, _, down, anim)) = players.get(bar.owner) else {
+            continue;
+        };
+        *vis = if down {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
         let lv = progress.get(bar.id);
         let ratio = (lv.xp as f32 / lv.next.max(1) as f32).clamp(0.0, 1.0);
         t.translation.x = p.translation.x;
-        t.translation.y = p.translation.y - 35.0;
+        t.translation.y = p.translation.y + hp_bar_y(anim) - 5.0;
         if bar.fill {
             s.custom_size = Some(Vec2::new(34.0 * ratio, 3.0));
             t.translation.x -= 17.0 * (1.0 - ratio);
         }
     }
     for (bar, mut t, mut s, mut vis) in &mut bars {
-        let Ok((p, hp, down)) = players.get(bar.owner) else { continue };
-        *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
+        let Ok((p, hp, down, anim)) = players.get(bar.owner) else {
+            continue;
+        };
+        *vis = if down {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
         let ratio = (hp.cur / hp.max).clamp(0.0, 1.0);
         t.translation.x = p.translation.x;
-        t.translation.y = p.translation.y - 30.0;
+        t.translation.y = p.translation.y + hp_bar_y(anim);
         if bar.fill {
-            s.custom_size = Some(Vec2::new(34.0 * ratio, 4.0));
+            s.custom_size = Some(Vec2::new(34.0 * ratio, HP_BAR_HEIGHT));
             t.translation.x -= 17.0 * (1.0 - ratio);
         }
     }
     for (tag, mut t, mut vis, mut text) in &mut tags {
-        let Ok((p, _, down)) = players.get(tag.0) else { continue };
+        let Ok((p, _, down, _)) = players.get(tag.0) else {
+            continue;
+        };
         // "P2 Sv 5": kimin hangi seviyede olduğu bir bakışta görünsün
         if let Some(id) = text.0.chars().nth(1).and_then(|c| c.to_digit(10)) {
             let label = format!("P{} {} {}", id, crate::lang::t("Sv", "Lv"), progress.get(id as u8 - 1).level);

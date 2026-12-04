@@ -186,30 +186,33 @@ pub fn make(style: &GroundStyle) -> Image {
     image
 }
 
-/// Dekorların altındaki gölge: noktalı kenarlı elips (piksel sanatı)
+/// Gölge sanat pikseli ekranda daima üç pikseldir; zemin karo ölçeğinden bağımsızdır.
+pub const SHADOW_SCALE: f32 = 3.0;
+pub const SHADOW_RGBA: [u8; 4] = [1, 1, 2, 251];
+
+/// Dekorlar için varsayılan dolu elips.
 pub fn shadow() -> Image {
-    const W: u32 = 24;
-    const H: u32 = 8;
-    let mut data = Vec::with_capacity((W * H * 4) as usize);
-    for y in 0..H {
-        for x in 0..W {
-            let dx = (x as f32 + 0.5 - W as f32 / 2.0) / (W as f32 / 2.0);
-            let dy = (y as f32 + 0.5 - H as f32 / 2.0) / (H as f32 / 2.0);
-            let r = dx * dx + dy * dy;
-            let a = if r < 0.55 {
-                110
-            } else if r < 1.0 && (x + y) % 2 == 0 {
-                110
-            } else {
-                0
-            };
-            data.extend_from_slice(&[10, 8, 14, a]);
+    shadow_sized(UVec2::new(24, 8))
+}
+
+/// Bir texel bir sanat pikselidir. Boyuta özel raster, kesirli doku büyütmesini önler.
+pub fn shadow_sized(size: UVec2) -> Image {
+    let mut data = Vec::with_capacity((size.x * size.y * 4) as usize);
+    for y in 0..size.y {
+        for x in 0..size.x {
+            let dx = (x as f32 + 0.5 - size.x as f32 / 2.0) / (size.x as f32 / 2.0);
+            let dy = (y as f32 + 0.5 - size.y as f32 / 2.0) / (size.y as f32 / 2.0);
+            let mut color = SHADOW_RGBA;
+            if dx * dx + dy * dy >= 1.0 {
+                color[3] = 0;
+            }
+            data.extend_from_slice(&color);
         }
     }
     let mut image = Image::new(
         Extent3d {
-            width: W,
-            height: H,
+            width: size.x,
+            height: size.y,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
@@ -224,6 +227,89 @@ pub fn shadow() -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn golge_dolu_elips_ve_her_texel_bir_sanat_pikselidir() {
+        for size in [UVec2::new(10, 4), UVec2::new(24, 8), UVec2::new(40, 14)] {
+            let image = shadow_sized(size);
+            assert_eq!(image.size(), size);
+            let ImageSampler::Descriptor(sampler) = &image.sampler else {
+                panic!("Örnekleyici")
+            };
+            assert_eq!(sampler.mag_filter, bevy::image::ImageFilterMode::Nearest);
+            for y in 0..size.y {
+                for x in 0..size.x {
+                    let dx = (x as f32 + 0.5) / size.x as f32 * 2.0 - 1.0;
+                    let dy = (y as f32 + 0.5) / size.y as f32 * 2.0 - 1.0;
+                    let rgba = image.get_color_at(x, y).unwrap().to_srgba().to_u8_array();
+                    assert_eq!(
+                        rgba[3],
+                        if dx * dx + dy * dy < 1.0 {
+                            SHADOW_RGBA[3]
+                        } else {
+                            0
+                        }
+                    );
+                }
+            }
+        }
+        assert_eq!(SHADOW_SCALE, 3.0);
+    }
+
+    #[test]
+    fn golge_uc_bolumde_ton_esigini_ve_en_koyu_lekeleri_gecer() {
+        fn light(rgb: [f32; 3]) -> f32 {
+            let [r, g, b] = rgb;
+            let l = (0.41222147 * r + 0.53633255 * g + 0.051445995 * b).cbrt();
+            let m = (0.2119035 * r + 0.6806995 * g + 0.10739696 * b).cbrt();
+            let s = (0.08830246 * r + 0.28171885 * g + 0.6299787 * b).cbrt();
+            0.21045426 * l + 0.7936178 * m - 0.004072047 * s
+        }
+        fn rgb(color: Color) -> [f32; 3] {
+            let c = color.to_linear();
+            [c.red, c.green, c.blue]
+        }
+        let ink = rgb(Color::srgba_u8(
+            SHADOW_RGBA[0],
+            SHADOW_RGBA[1],
+            SHADOW_RGBA[2],
+            255,
+        ));
+        let alpha = SHADOW_RGBA[3] as f32 / 255.0;
+        for (kind, required) in [
+            (GroundKind::Grass, 0.20),
+            (GroundKind::Grave, 0.12),
+            (GroundKind::Stone, 0.12),
+        ] {
+            let (meta, source) = load(kind);
+            let cells = meta.cells();
+            let mut ground = 0.0;
+            let mut shadow = 0.0;
+            let mut darkest = Vec::new();
+            let mut shadow_max = 0.0_f32;
+            for variant in 0..meta.variants {
+                let count = cells.iter().filter(|&&v| v == variant).count();
+                let weight = count as f32 / cells.len() as f32 / 1024.0;
+                for y in 0..32 {
+                    for x in 0..32 {
+                        let color = rgb(source.get_color_at(x, variant as u32 * 32 + y).unwrap());
+                        let blended =
+                            std::array::from_fn(|i| color[i] * (1.0 - alpha) + ink[i] * alpha);
+                        darkest.push(light(color));
+                        ground += light(color) * weight;
+                        shadow += light(blended) * weight;
+                        shadow_max = shadow_max.max(light(blended));
+                    }
+                }
+            }
+            darkest.sort_by(f32::total_cmp);
+            let n = darkest.len() / 20;
+            let dark = darkest[..n].iter().sum::<f32>() / n as f32;
+            assert!(shadow <= ground - required, "{shadow} / {ground}");
+            assert!(shadow_max < dark, "{shadow_max} / {dark}");
+            assert!(shadow_max < darkest[0], "En koyu tek piksel de geçilmeli");
+        }
+    }
 
     fn check_runs(cells: &[usize]) {
         for y in 0..TILES {

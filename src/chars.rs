@@ -210,6 +210,25 @@ impl CharAnim {
         Vec2::new(x - info.pivot[0], info.pivot[1] - info.res * 0.5 - y) * self.scale
     }
 
+    fn shadow_texels(&self) -> UVec2 {
+        let idle = self.set.clip(State::Idle).info;
+        let current = self.set.clip(self.state).info;
+        // Çift boyutlar elips merkezini ve kenarlarını aynı sanat ızgarasında tutar.
+        let width = ((idle.frame[0].min(current.frame[0]) as f32 * self.scale * 0.85
+            / (2.0 * crate::ground::SHADOW_SCALE))
+            .floor() as u32)
+            .max(1)
+            * 2;
+        let height = ((width as f32 / 6.0).round() as u32).max(2) * 2;
+        UVec2::new(width, height)
+    }
+
+    /// Ayak gölgesinin alt kenarı, karakter merkezine göre dünya pikseli.
+    pub fn shadow_bottom(&self) -> f32 {
+        -self.set.clip(self.state).info.res * self.scale * 0.5
+            - self.shadow_texels().y as f32 * crate::ground::SHADOW_SCALE * 0.5
+    }
+
     /// Başlangıç görseli
     pub fn sprite(&self) -> (Sprite, Anchor) {
         let c = self.set.clip(self.state);
@@ -236,8 +255,8 @@ const CORPSE_FADE: f32 = 0.5;
 
 pub struct CharsPlugin;
 
-#[derive(Resource)]
-struct ShadowArt(Handle<Image>);
+#[derive(Resource, Default)]
+struct ShadowArt(std::collections::HashMap<UVec2, Handle<Image>>);
 
 #[derive(Component)]
 struct CharacterShadow;
@@ -255,22 +274,25 @@ impl Plugin for CharsPlugin {
     }
 }
 
-fn load(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>, mut images: ResMut<Assets<Image>>) {
-    let heroes = HERO_LOOKS.iter().map(|l| CharSet::load(l, &server, &mut layouts)).collect();
+fn load(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+) {
+    let heroes = HERO_LOOKS
+        .iter()
+        .map(|l| CharSet::load(l, &server, &mut layouts))
+        .collect();
     commands.insert_resource(CharArt { heroes });
-    commands.insert_resource(ShadowArt(images.add(crate::ground::shadow())));
+    commands.insert_resource(ShadowArt::default());
 }
 
-/// Bütün canlı karakterler aynı dekor gölgesini paylaşır; çocuk yaşam döngüsünü izler.
-fn add_shadows(
-    mut commands: Commands,
-    art: Res<ShadowArt>,
-    characters: Query<Entity, Added<CharAnim>>,
-) {
+/// Canlı karakterler boyutlarına göre gölge dokusunu paylaşır; çocuk yaşam döngüsünü izler.
+fn add_shadows(mut commands: Commands, characters: Query<Entity, Added<CharAnim>>) {
     for entity in &characters {
         commands.entity(entity).with_child((
             CharacterShadow,
-            Sprite::from_image(art.0.clone()),
+            Sprite::default(),
             Transform::default(),
             Visibility::Hidden,
         ));
@@ -278,6 +300,8 @@ fn add_shadows(
 }
 
 fn sync_shadows(
+    mut art: ResMut<ShadowArt>,
+    mut images: ResMut<Assets<Image>>,
     characters: Query<(&CharAnim, Has<Downed>)>,
     mut shadows: Query<(&ChildOf, &mut Sprite, &mut Transform, &mut Visibility), With<CharacterShadow>>,
 ) {
@@ -288,13 +312,14 @@ fn sync_shadows(
         } else {
             Visibility::Inherited
         };
-        let idle = anim.set.clip(State::Idle).info;
         let current = anim.set.clip(anim.state).info;
-        // Silah uzantıları gölgeyi büyütmez; en dar klip genişliği de aşılmaz.
-        let width = (idle.frame[0].min(current.frame[0]) as f32 * anim.scale * 0.85
-            / crate::ground::SCALE).floor() * crate::ground::SCALE;
-        let height = (width / 3.0 / crate::ground::SCALE).floor() * crate::ground::SCALE;
-        sprite.custom_size = Some(Vec2::new(width, height));
+        let texels = anim.shadow_texels();
+        sprite.image = art
+            .0
+            .entry(texels)
+            .or_insert_with(|| images.add(crate::ground::shadow_sized(texels)))
+            .clone();
+        sprite.custom_size = Some(texels.as_vec2() * crate::ground::SHADOW_SCALE);
         // Clip::anchor gövde merkezini entity'ye koyar: ayak pivotu yarım res aşağıda.
         transform.translation = Vec3::new(0.0, -current.res * anim.scale * 0.5, -0.5);
     }
@@ -461,6 +486,114 @@ fn corpses(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &CharA
 mod tests {
     use super::*;
 
+    fn test_set(look: &Look) -> CharSet {
+        CharSet {
+            clips: [look.idle, look.walk, look.attack, look.death].map(|name| Clip {
+                image: default(),
+                layout: default(),
+                info: sheet(&format!("{}/{name}", look.folder)),
+            }),
+        }
+    }
+
+    #[test]
+    fn can_cubugu_golgenin_altinda_iki_sanat_pikseli_bosluk_birakir() {
+        for look in &HERO_LOOKS {
+            let mut anim = CharAnim::new(&test_set(look), 48.0, 0.0);
+            for state in [State::Idle, State::Walk, State::Attack, State::Death] {
+                anim.state = state;
+                let top = crate::player::hp_bar_y(&anim) + 2.0;
+                assert!(anim.shadow_bottom() - top >= 2.0 * crate::ground::SHADOW_SCALE);
+            }
+        }
+    }
+
+    #[test]
+    fn boss_golgesi_json_pivotunda_ve_tam_sayi_texel_olcegindedir() {
+        use EnemyKind::*;
+        for (kind, height) in [
+            (VampireLord, 128.0),
+            (Lich, 128.0),
+            (Dragon, 160.0),
+            (OrcWarlord, 128.0),
+            (BoneKing, 128.0),
+            (DemonLord, 136.0),
+        ] {
+            let look = enemy_look(kind);
+            let mut app = App::new();
+            app.init_resource::<Assets<Image>>()
+                .insert_resource(ShadowArt::default())
+                .add_systems(Update, (add_shadows, sync_shadows).chain());
+            let anim = CharAnim::new(&test_set(&look), height, 0.0);
+            let (sprite, anchor) = anim.sprite();
+            let entity = app
+                .world_mut()
+                .spawn((anim, sprite, anchor, Transform::default()))
+                .id();
+            for state in [State::Idle, State::Walk, State::Attack, State::Death] {
+                app.world_mut().get_mut::<CharAnim>(entity).unwrap().state = state;
+                app.update();
+                let world = app.world_mut();
+                let shadow = world
+                    .query_filtered::<Entity, With<CharacterShadow>>()
+                    .single(world)
+                    .unwrap();
+                let anim = world.get::<CharAnim>(entity).unwrap();
+                let clip = anim.set.clip(state);
+                let json: serde_json::Value = serde_json::from_slice(
+                    &std::fs::read(
+                        std::path::Path::new(&crate::asset_root())
+                            .join(format!("chars/{}.json", clip.info.key)),
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+                let pivot: [f32; 2] = serde_json::from_value(json["pivot"].clone()).unwrap();
+                assert_eq!(clip.info.pivot, pivot);
+                assert_eq!(clip.info.res, json["resolution"].as_f64().unwrap() as f32);
+                let frame: [u32; 2] = serde_json::from_value(json["frame_size"].clone()).unwrap();
+                assert_eq!(clip.info.frame, frame);
+                let sprite = world.get::<Sprite>(shadow).unwrap();
+                let image = world
+                    .resource::<Assets<Image>>()
+                    .get(&sprite.image)
+                    .unwrap();
+                let size = sprite.custom_size.unwrap();
+                assert_eq!(
+                    size / image.size().as_vec2(),
+                    Vec2::splat(crate::ground::SHADOW_SCALE)
+                );
+                let mut mass = 0.0;
+                let mut moment = Vec2::ZERO;
+                for y in 0..image.height() {
+                    for x in 0..image.width() {
+                        let alpha = image.get_color_at(x, y).unwrap().alpha();
+                        mass += alpha;
+                        moment += Vec2::new(x as f32 + 0.5, image.height() as f32 - y as f32 - 0.5)
+                            * alpha;
+                    }
+                }
+                let center = (moment / mass / image.size().as_vec2() - Vec2::splat(0.5)) * size
+                    + world
+                        .get::<Transform>(shadow)
+                        .unwrap()
+                        .translation
+                        .truncate();
+                let anchor = clip.anchor().0;
+                let pivot_world = Vec2::new(
+                    (pivot[0] / frame[0] as f32 - 0.5 - anchor.x) * frame[0] as f32,
+                    (0.5 - pivot[1] / frame[1] as f32 - anchor.y) * frame[1] as f32,
+                ) * anim.scale;
+                assert!(
+                    center.distance(pivot_world) <= crate::ground::SHADOW_SCALE,
+                    "{}: {:?}",
+                    clip.info.key,
+                    center - pivot_world
+                );
+            }
+        }
+    }
+
     #[test]
     fn golge_butun_karakterlerde_ayakta_kalir_olumde_gizlenir_ve_silinir() {
         let looks = HERO_LOOKS.iter().map(|look| {
@@ -476,7 +609,8 @@ mod tests {
                 info: sheet(&format!("{folder}/{name}")),
             });
             let mut app = App::new();
-            app.insert_resource(ShadowArt(default()))
+            app.init_resource::<Assets<Image>>()
+                .insert_resource(ShadowArt::default())
                 .add_systems(Update, (add_shadows, sync_shadows).chain());
             let anim = CharAnim::new(&CharSet { clips }, 64.0, 0.0);
             let (sprite, anchor) = anim.sprite();
@@ -495,7 +629,7 @@ mod tests {
                 assert_eq!(transform.translation, Vec3::new(0.0, -32.0, -0.5));
                 assert!(size.x <= anim.set.clip(state).info.frame[0] as f32 * anim.scale);
                 assert!(size.x > size.y && size.y > 0.0);
-                assert_eq!(size % crate::ground::SCALE, Vec2::ZERO);
+                assert_eq!(size % crate::ground::SHADOW_SCALE, Vec2::ZERO);
             }
             app.world_mut().entity_mut(entity).insert(Downed);
             app.update();
