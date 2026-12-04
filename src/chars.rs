@@ -280,10 +280,14 @@ impl CharAnim {
         UVec2::new(width, height)
     }
 
+    /// Pivotun bir sanat pikseli altında; botun önünde zemin teması görünür kalır.
+    fn shadow_y(&self) -> f32 {
+        -self.set.clip(self.state).info.res * self.scale * 0.5 - crate::ground::SHADOW_SCALE
+    }
+
     /// Ayak gölgesinin alt kenarı, karakter merkezine göre dünya pikseli.
     pub fn shadow_bottom(&self) -> f32 {
-        -self.set.clip(self.state).info.res * self.scale * 0.5
-            - self.shadow_texels().y as f32 * crate::ground::SHADOW_SCALE * 0.5
+        self.shadow_y() - self.shadow_texels().y as f32 * crate::ground::SHADOW_SCALE * 0.5
     }
 
     /// Başlangıç görseli
@@ -369,7 +373,6 @@ fn sync_shadows(
         } else {
             Visibility::Inherited
         };
-        let current = anim.set.clip(anim.state).info;
         let texels = anim.shadow_texels();
         sprite.image = art
             .0
@@ -377,8 +380,7 @@ fn sync_shadows(
             .or_insert_with(|| images.add(crate::ground::foot_shadow(texels)))
             .clone();
         sprite.custom_size = Some(texels.as_vec2() * crate::ground::SHADOW_SCALE);
-        // Clip::anchor gövde merkezini entity'ye koyar: ayak pivotu yarım res aşağıda.
-        transform.translation = Vec3::new(0.0, -current.res * anim.scale * 0.5, -0.5);
+        transform.translation = Vec3::new(0.0, anim.shadow_y(), -0.5);
     }
 }
 
@@ -553,6 +555,174 @@ mod tests {
         CharSet { clips, foot_widths }
     }
 
+    struct Exposure {
+        visible: f32,
+        sides: Vec2,
+        full_rows_below_pivot: u32,
+        shift: f32,
+    }
+
+    fn exposure_samples() -> [(Look, f32); 3] {
+        [
+            (look("kahramanlar/avci", IDLE, WALK, BOW, DEATH), 48.0),
+            (enemy_look(EnemyKind::Skeleton), 48.0),
+            (enemy_look(EnemyKind::VampireLord), 128.0),
+        ]
+    }
+
+    /// Gerçek sprite/anchor ve gölge sistemi; alanlar dünya koordinatında
+    /// dikdörtgen kesişimleriyle ölçülür, yalnız texel merkezinden örneklenmez.
+    fn idle_exposure(look: &Look, height: f32) -> Exposure {
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>()
+            .insert_resource(ShadowArt::default())
+            .add_systems(Update, (add_shadows, sync_shadows).chain());
+        let anim = CharAnim::new(&test_set(look), height, 0.0);
+        let info = anim.set.clip(State::Idle).info;
+        let (sprite, anchor) = anim.sprite();
+        let size = sprite.custom_size.unwrap();
+        let scale = anim.scale;
+        let index = sprite.texture_atlas.as_ref().unwrap().index as u32;
+        assert_eq!(index, info.frames); // Ön-sağ, bekleme klibinin ilk karesi.
+        app.world_mut()
+            .spawn((anim, sprite, anchor, Transform::default()));
+        app.update();
+        let world = app.world_mut();
+        let entity = world
+            .query_filtered::<Entity, With<CharacterShadow>>()
+            .single(world)
+            .unwrap();
+        let sprite = world.get::<Sprite>(entity).unwrap();
+        let center = world
+            .get::<Transform>(entity)
+            .unwrap()
+            .translation
+            .truncate();
+        let image = world
+            .resource::<Assets<Image>>()
+            .get(&sprite.image)
+            .unwrap();
+        let texel = sprite.custom_size.unwrap() / image.size().as_vec2();
+        let png = std::fs::read(
+            std::path::Path::new(&crate::asset_root()).join(format!("chars/{}.png", info.key)),
+        )
+        .unwrap();
+        let source = Image::from_buffer(
+            &png,
+            bevy::image::ImageType::Extension("png"),
+            bevy::image::CompressedImageFormats::NONE,
+            true,
+            bevy::image::ImageSampler::nearest(),
+            default(),
+        )
+        .unwrap();
+        let [w, h] = info.frame;
+        let mut opaque = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                if source
+                    .get_color_at(index % info.frames * w + x, index / info.frames * h + y)
+                    .unwrap()
+                    .alpha()
+                    > 0.0
+                {
+                    let min = Vec2::new(
+                        (-0.5 - anchor.0.x) * size.x + x as f32 * scale,
+                        (0.5 - anchor.0.y) * size.y - (y + 1) as f32 * scale,
+                    );
+                    opaque.push(Rect::from_corners(min, min + Vec2::splat(scale)));
+                }
+            }
+        }
+        let overlap = |a: Rect, b: Rect| {
+            let extent = (a.max.min(b.max) - a.min.max(b.min)).max(Vec2::ZERO);
+            extent.x * extent.y
+        };
+        let origin = center - sprite.custom_size.unwrap() * 0.5;
+        let pivot_y = -height * 0.5;
+        let mut total = 0.0;
+        let mut covered = 0.0;
+        let mut full_rows_below_pivot = 0;
+        let mut sides = Vec2::ZERO;
+        for y in 0..image.height() {
+            let row_min = origin + Vec2::new(0.0, (image.height() - y - 1) as f32 * texel.y);
+            let mut row_covered = 0.0;
+            for x in 0..image.width() {
+                if image.get_color_at(x, y).unwrap().alpha() == 0.0 {
+                    continue;
+                }
+                let min = row_min + Vec2::new(x as f32 * texel.x, 0.0);
+                let rect = Rect::from_corners(min, min + texel);
+                total += texel.x * texel.y;
+                row_covered += opaque.iter().map(|&p| overlap(rect, p)).sum::<f32>();
+            }
+            covered += row_covered;
+            if row_min.y + texel.y <= pivot_y && row_covered < 0.0001 {
+                full_rows_below_pivot += 1;
+            }
+            // İki yan, elipsin en geniş satırında silüetin satır boyunca kapladığı
+            // açıklığa göre ölçülür; alttaki boş satır yan payı olarak sayılmaz.
+            if y == image.height() / 2 {
+                let row_top = row_min.y + texel.y;
+                let mut left = f32::INFINITY;
+                let mut right = f32::NEG_INFINITY;
+                for p in &opaque {
+                    if p.min.y < row_top && p.max.y > row_min.y {
+                        left = left.min(p.min.x);
+                        right = right.max(p.max.x);
+                    }
+                }
+                assert!(left.is_finite() && right.is_finite(), "Ayak satırı boş");
+                sides = Vec2::new(
+                    left - origin.x,
+                    origin.x + sprite.custom_size.unwrap().x - right,
+                ) / crate::ground::SHADOW_SCALE;
+            }
+        }
+        Exposure {
+            visible: (total - covered) / total,
+            sides,
+            full_rows_below_pivot,
+            shift: (pivot_y - center.y) / crate::ground::SHADOW_SCALE,
+        }
+    }
+
+    #[test]
+    fn golge_bir_sanat_pikseli_asagida_ve_pivot_altinda_tam_gorunen_satir_birakir() {
+        for (look, height) in exposure_samples() {
+            let e = idle_exposure(&look, height);
+            assert_eq!(e.shift, 1.0, "{}", look.folder);
+            assert!(e.full_rows_below_pivot >= 1, "{}", look.folder);
+        }
+    }
+
+    #[test]
+    fn on_sag_ilk_bekleme_karesinde_golgenin_en_az_yuzde_kirki_gorunur() {
+        for (look, height) in exposure_samples() {
+            let e = idle_exposure(&look, height);
+            println!(
+                "{}: görünen %{:.4}, sol/sağ {:?}",
+                look.folder,
+                e.visible * 100.0,
+                e.sides
+            );
+            assert!(e.visible >= 0.4, "{}: {}", look.folder, e.visible);
+        }
+    }
+
+    #[test]
+    fn elipsin_en_genis_satirinda_her_iki_yanda_bir_sanat_pikseli_gorunur() {
+        for (look, height) in exposure_samples() {
+            let e = idle_exposure(&look, height);
+            assert!(
+                e.sides.x >= 1.0 && e.sides.y >= 1.0,
+                "{}: {:?}",
+                look.folder,
+                e.sides
+            );
+        }
+    }
+
     #[test]
     fn ayak_olcumu_saydam_payi_ve_ust_govdeyi_dislar_ortanca_alir() {
         use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -682,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn boss_golgesi_json_pivotunda_ve_tam_sayi_texel_olcegindedir() {
+    fn boss_golgesi_json_pivotunun_bir_sanat_pikseli_altinda_ve_tam_sayi_texel_olcegindedir() {
         use EnemyKind::*;
         for (kind, height) in [
             (VampireLord, 128.0),
@@ -758,7 +928,8 @@ mod tests {
                     (0.5 - pivot[1] / frame[1] as f32 - anchor.y) * frame[1] as f32,
                 ) * anim.scale;
                 assert!(
-                    center.distance(pivot_world) <= crate::ground::SHADOW_SCALE,
+                    center.distance(pivot_world - Vec2::Y * crate::ground::SHADOW_SCALE)
+                        <= crate::ground::SHADOW_SCALE,
                     "{}: {:?}",
                     clip.info.key,
                     center - pivot_world
@@ -794,8 +965,11 @@ mod tests {
                 let anim = world.get::<CharAnim>(entity).unwrap();
                 let transform = world.get::<Transform>(shadow).unwrap();
                 let size = world.get::<Sprite>(shadow).unwrap().custom_size.unwrap();
-                assert_eq!(*world.get::<Visibility>(shadow).unwrap() == Visibility::Hidden, state == State::Death);
-                assert_eq!(transform.translation, Vec3::new(0.0, -32.0, -0.5));
+                assert_eq!(
+                    *world.get::<Visibility>(shadow).unwrap() == Visibility::Hidden,
+                    state == State::Death
+                );
+                assert_eq!(transform.translation, Vec3::new(0.0, -35.0, -0.5));
                 assert_eq!(
                     size,
                     anim.shadow_texels().as_vec2() * crate::ground::SHADOW_SCALE
