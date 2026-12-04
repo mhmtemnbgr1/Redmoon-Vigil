@@ -117,6 +117,8 @@ pub fn enemy_scale(kind: EnemyKind) -> f32 {
 #[derive(Clone)]
 pub struct CharSet {
     clips: [Clip; 4],
+    /// Klibin her yönünde, ayak bandının ortanca eni (kaynak PNG pikseli).
+    foot_widths: [[f32; 8]; 4],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -129,8 +131,16 @@ enum State {
 
 impl CharSet {
     fn load(l: &Look, server: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> Self {
-        let mut clip = |name: &str| Clip::load(sheet(&format!("{}/{}", l.folder, name)), server, layouts);
-        Self { clips: [clip(l.idle), clip(l.walk), clip(l.attack), clip(l.death)] }
+        let mut clip =
+            |name: &str| Clip::load(sheet(&format!("{}/{}", l.folder, name)), server, layouts);
+        let clips = [clip(l.idle), clip(l.walk), clip(l.attack), clip(l.death)];
+        let mut measured = std::collections::HashMap::new();
+        let foot_widths = std::array::from_fn(|i| {
+            *measured
+                .entry(clips[i].info.key)
+                .or_insert_with(|| load_foot_widths(clips[i].info))
+        });
+        Self { clips, foot_widths }
     }
 
     fn clip(&self, s: State) -> &Clip {
@@ -143,6 +153,55 @@ impl CharSet {
         let size = Vec2::new(c.info.frame[0] as f32, c.info.frame[1] as f32);
         (c.ui(c.row_index(FRONT, 0)), size)
     }
+}
+
+/// Yüklemede bir kez ölçülür; kare güncellemesi PNG okumaz veya piksel taramaz.
+fn load_foot_widths(info: &SheetInfo) -> [f32; 8] {
+    let path = std::path::Path::new(&crate::asset_root()).join(format!("chars/{}.png", info.key));
+    let png = std::fs::read(path).expect("Karakter PNG'si okunamadı");
+    let image = Image::from_buffer(
+        &png,
+        bevy::image::ImageType::Extension("png"),
+        bevy::image::CompressedImageFormats::NONE,
+        true,
+        bevy::image::ImageSampler::nearest(),
+        bevy::asset::RenderAssetUsages::default(),
+    )
+    .expect("Karakter PNG'si çözülemedi");
+    measure_foot_widths(&image, info)
+}
+
+fn measure_foot_widths(image: &Image, info: &SheetInfo) -> [f32; 8] {
+    let [w, h] = info.frame;
+    assert_eq!(image.size(), UVec2::new(w * info.frames, h * info.dirs));
+    std::array::from_fn(|dir| {
+        let mut widths = Vec::new();
+        for frame in 0..info.frames {
+            let opaque = |x, y| {
+                image
+                    .get_color_at(frame * w + x, dir as u32 % info.dirs * h + y)
+                    .unwrap()
+                    .alpha()
+                    >= 240.0 / 255.0
+            };
+            let rows: Vec<_> = (0..h).filter(|&y| (0..w).any(|x| opaque(x, y))).collect();
+            let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
+                continue;
+            };
+            // Saydam klip payını at; figürün alt %20'sindeki opak sütunların açıklığını al.
+            let band = ((bottom - top + 1) as f32 * 0.2).round().max(1.0) as u32;
+            let columns: Vec<_> = (0..w)
+                .filter(|&x| (bottom + 1 - band..=bottom).any(|y| opaque(x, y)))
+                .collect();
+            if let (Some(&left), Some(&right)) = (columns.first(), columns.last()) {
+                widths.push(right - left + 1);
+            }
+        }
+        assert!(!widths.is_empty(), "Ayak bandı boş: {} / {dir}", info.key);
+        widths.sort_unstable();
+        // Ortanca, tek karelik silah ucu/poz sapmasının gölgeyi şişirmesini önler.
+        (widths[(widths.len() - 1) / 2] + widths[widths.len() / 2]) as f32 * 0.5
+    })
 }
 
 /// Kahramanların görselleri (düşmanlarınki `enemy::EnemyArt`'ta)
@@ -211,15 +270,13 @@ impl CharAnim {
     }
 
     fn shadow_texels(&self) -> UVec2 {
-        let idle = self.set.clip(State::Idle).info;
-        let current = self.set.clip(self.state).info;
-        // Çift boyutlar elips merkezini ve kenarlarını aynı sanat ızgarasında tutar.
-        let width = ((idle.frame[0].min(current.frame[0]) as f32 * self.scale * 0.85
-            / (2.0 * crate::ground::SHADOW_SCALE))
-            .floor() as u32)
-            .max(1)
-            * 2;
-        let height = ((width as f32 / 6.0).round() as u32).max(2) * 2;
+        let feet = self.set.foot_widths[self.state as usize][self.dir as usize % 8];
+        // Hedef 1,2 kat; dar ayaklarda tam sanat pikseline yuvarlama oranı sınırlayabilir.
+        let width = (feet * self.scale / crate::ground::SHADOW_SCALE * 1.2)
+            .round()
+            .max(3.0) as u32;
+        // En küçük gölgede de tepenin iki yanında birer basamak bulunur.
+        let height = (width as f32 / 3.0).round().max(3.0) as u32;
         UVec2::new(width, height)
     }
 
@@ -317,7 +374,7 @@ fn sync_shadows(
         sprite.image = art
             .0
             .entry(texels)
-            .or_insert_with(|| images.add(crate::ground::shadow_sized(texels)))
+            .or_insert_with(|| images.add(crate::ground::foot_shadow(texels)))
             .clone();
         sprite.custom_size = Some(texels.as_vec2() * crate::ground::SHADOW_SCALE);
         // Clip::anchor gövde merkezini entity'ye koyar: ayak pivotu yarım res aşağıda.
@@ -487,12 +544,125 @@ mod tests {
     use super::*;
 
     fn test_set(look: &Look) -> CharSet {
-        CharSet {
-            clips: [look.idle, look.walk, look.attack, look.death].map(|name| Clip {
-                image: default(),
-                layout: default(),
-                info: sheet(&format!("{}/{name}", look.folder)),
-            }),
+        let clips = [look.idle, look.walk, look.attack, look.death].map(|name| Clip {
+            image: default(),
+            layout: default(),
+            info: sheet(&format!("{}/{name}", look.folder)),
+        });
+        let foot_widths = std::array::from_fn(|i| load_foot_widths(clips[i].info));
+        CharSet { clips, foot_widths }
+    }
+
+    #[test]
+    fn ayak_olcumu_saydam_payi_ve_ust_govdeyi_dislar_ortanca_alir() {
+        use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+        let info = SheetInfo {
+            key: "deneme",
+            frame: [40, 30],
+            pivot: [20.0, 25.0],
+            frames: 3,
+            dirs: 1,
+            durations: &[1.0; 3],
+            looping: true,
+            res: 20.0,
+            effect: false,
+        };
+        let mut image = Image::new_fill(
+            Extent3d {
+                width: 120,
+                height: 30,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            &[0, 0, 0, 0],
+            TextureFormat::Rgba8UnormSrgb,
+            bevy::asset::RenderAssetUsages::default(),
+        );
+        for frame in 0..3 {
+            for y in 5..25 {
+                // Üstte 30 px gövde/silah; alttaki dört satırda 8/8/20 px ayak.
+                let width = if y < 21 {
+                    30
+                } else if frame == 2 {
+                    20
+                } else {
+                    8
+                };
+                for x in 0..width {
+                    image
+                        .set_color_at(frame * 40 + 5 + x, y, Color::WHITE)
+                        .unwrap();
+                }
+            }
+        }
+        assert_eq!(measure_foot_widths(&image, &info), [8.0; 8]);
+    }
+
+    #[test]
+    fn canli_golgeler_ayak_eninin_bir_nokta_iki_katini_sanat_izgarasina_yuvarlar() {
+        use EnemyKind::*;
+        let enemies: Vec<_> = crate::enemy::ALL_KINDS
+            .into_iter()
+            .map(|kind| {
+                let height = match kind {
+                    Bat | Imp => 32.0,
+                    FireImp => 40.0,
+                    Brute => 64.0,
+                    Werewolf | Demon => 80.0,
+                    VampireLord | Lich | OrcWarlord | BoneKing => 128.0,
+                    Dragon => 160.0,
+                    DemonLord => 136.0,
+                    _ => 48.0,
+                } * enemy_scale(kind);
+                (enemy_look(kind), height)
+            })
+            .collect();
+        for (look, height) in HERO_LOOKS
+            .iter()
+            .map(|l| (l, 48.0))
+            .chain(enemies.iter().map(|(l, h)| (l, *h)))
+        {
+            let mut anim = CharAnim::new(&test_set(look), height, 0.0);
+            for state in [State::Idle, State::Walk, State::Attack] {
+                anim.state = state;
+                for dir in 0..8 {
+                    anim.dir = dir;
+                    let feet = anim.set.foot_widths[state as usize][dir as usize] * anim.scale
+                        / crate::ground::SHADOW_SCALE;
+                    let size = anim.shadow_texels();
+                    let ratio = size.x as f32 / feet;
+                    let lower = (feet * 1.1).ceil() as u32;
+                    let upper = (feet * 1.3).floor() as u32;
+                    if lower <= upper {
+                        assert!(
+                            (1.1..=1.3).contains(&ratio),
+                            "{} / {state:?} / {dir}: {feet} → {} ({ratio})",
+                            look.folder,
+                            size.x
+                        );
+                    } else {
+                        // Örn. 3 px ayakta [3,3–3,9] aralığında tam sanat pikseli yoktur.
+                        assert!((size.x as f32 - feet * 1.2).abs() <= 0.5);
+                        println!(
+                            "Izgara sınırı: {} / {state:?} / {dir}: {feet:.2} → {} ({ratio:.3})",
+                            look.folder, size.x
+                        );
+                    }
+                    assert_eq!(size.y, (size.x as f32 / 3.0).round().max(3.0) as u32);
+                    let image = crate::ground::foot_shadow(size);
+                    assert_eq!(image.size(), size);
+                    if state == State::Idle && dir == 1 {
+                        let rows: Vec<_> = (0..size.y)
+                            .map(|y| {
+                                (0..size.x)
+                                    .filter(|&x| image.get_color_at(x, y).unwrap().alpha() > 0.0)
+                                    .count()
+                            })
+                            .collect();
+                        println!("{}: {feet:.2} → {} / {rows:?}", look.folder, size.x);
+                    }
+                }
+            }
         }
     }
 
@@ -502,8 +672,11 @@ mod tests {
             let mut anim = CharAnim::new(&test_set(look), 48.0, 0.0);
             for state in [State::Idle, State::Walk, State::Attack, State::Death] {
                 anim.state = state;
-                let top = crate::player::hp_bar_y(&anim) + 2.0;
-                assert!(anim.shadow_bottom() - top >= 2.0 * crate::ground::SHADOW_SCALE);
+                for dir in 0..8 {
+                    anim.dir = dir;
+                    let top = crate::player::hp_bar_y(&anim) + 2.0;
+                    assert!(anim.shadow_bottom() - top >= 2.0 * crate::ground::SHADOW_SCALE);
+                }
             }
         }
     }
@@ -603,16 +776,12 @@ mod tests {
             (look.folder, look.idle, look.walk, look.attack, look.death)
         }));
         for (folder, idle, walk, attack, death) in looks {
-            let clips = [idle, walk, attack, death].map(|name| Clip {
-                image: default(),
-                layout: default(),
-                info: sheet(&format!("{folder}/{name}")),
-            });
+            let set = test_set(&look(folder, idle, walk, attack, death));
             let mut app = App::new();
             app.init_resource::<Assets<Image>>()
                 .insert_resource(ShadowArt::default())
                 .add_systems(Update, (add_shadows, sync_shadows).chain());
-            let anim = CharAnim::new(&CharSet { clips }, 64.0, 0.0);
+            let anim = CharAnim::new(&set, 64.0, 0.0);
             let (sprite, anchor) = anim.sprite();
             let entity = app.world_mut().spawn((anim, sprite, anchor, Transform::default())).id();
             app.update();
@@ -627,7 +796,10 @@ mod tests {
                 let size = world.get::<Sprite>(shadow).unwrap().custom_size.unwrap();
                 assert_eq!(*world.get::<Visibility>(shadow).unwrap() == Visibility::Hidden, state == State::Death);
                 assert_eq!(transform.translation, Vec3::new(0.0, -32.0, -0.5));
-                assert!(size.x <= anim.set.clip(state).info.frame[0] as f32 * anim.scale);
+                assert_eq!(
+                    size,
+                    anim.shadow_texels().as_vec2() * crate::ground::SHADOW_SCALE
+                );
                 assert!(size.x > size.y && size.y > 0.0);
                 assert_eq!(size % crate::ground::SHADOW_SCALE, Vec2::ZERO);
             }

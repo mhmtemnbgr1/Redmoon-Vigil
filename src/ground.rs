@@ -197,13 +197,45 @@ pub fn shadow() -> Image {
 
 /// Bir texel bir sanat pikselidir. Boyuta özel raster, kesirli doku büyütmesini önler.
 pub fn shadow_sized(size: UVec2) -> Image {
+    shadow_image(size, |x, y| {
+        let dx = (x as f32 + 0.5 - size.x as f32 / 2.0) / (size.x as f32 / 2.0);
+        let dy = (y as f32 + 0.5 - size.y as f32 / 2.0) / (size.y as f32 / 2.0);
+        dx * dx + dy * dy < 1.0
+    })
+}
+
+/// Ayak elipsinde tepe tek satırdır; her iki yanda her satır bir basamak daralır.
+pub fn foot_shadow(size: UVec2) -> Image {
+    assert!(size.y >= 3 && size.x >= 2 * (size.y / 2) + 1);
+    let peak = size.y / 2;
+    let mut widths = vec![size.x; size.y as usize];
+    for rows in [
+        (0..peak).rev().collect::<Vec<_>>(),
+        (peak + 1..size.y).collect(),
+    ] {
+        let mut previous = size.x;
+        for y in rows {
+            let dy = (y as f32 + 0.5 - size.y as f32 / 2.0) / (size.y as f32 / 2.0);
+            let ideal = size.x as f32 * (1.0 - dy * dy).sqrt();
+            // Enle aynı tek/çiftlik, yatay ağırlık merkezini tam pivotta tutar.
+            let width = ((ideal - (size.x % 2) as f32) / 2.0).round() as u32 * 2 + size.x % 2;
+            widths[y as usize] = width.min(previous - 2);
+            previous = widths[y as usize];
+        }
+    }
+    shadow_image(size, |x, y| {
+        let width = widths[y as usize];
+        let left = (size.x - width) / 2;
+        x >= left && x < left + width
+    })
+}
+
+fn shadow_image(size: UVec2, opaque: impl Fn(u32, u32) -> bool) -> Image {
     let mut data = Vec::with_capacity((size.x * size.y * 4) as usize);
     for y in 0..size.y {
         for x in 0..size.x {
-            let dx = (x as f32 + 0.5 - size.x as f32 / 2.0) / (size.x as f32 / 2.0);
-            let dy = (y as f32 + 0.5 - size.y as f32 / 2.0) / (size.y as f32 / 2.0);
             let mut color = SHADOW_RGBA;
-            if dx * dx + dy * dy >= 1.0 {
+            if !opaque(x, y) {
                 color[3] = 0;
             }
             data.extend_from_slice(&color);
@@ -227,6 +259,43 @@ pub fn shadow_sized(size: UVec2) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ayak_elipsinin_satirlari_kesin_tek_tepeli_ve_doludur() {
+        for width in 3..=120 {
+            let size = UVec2::new(width, (width as f32 / 3.0).round().max(3.0) as u32);
+            let image = foot_shadow(size);
+            let widths: Vec<_> = (0..size.y)
+                .map(|y| {
+                    let row: Vec<_> = (0..size.x)
+                        .filter(|&x| image.get_color_at(x, y).unwrap().alpha() > 0.0)
+                        .collect();
+                    assert_eq!(row.len() as u32, row.last().unwrap() - row[0] + 1);
+                    assert_eq!(row[0] + row.last().unwrap() + 1, size.x);
+                    for x in row.iter().copied() {
+                        assert_eq!(
+                            image.get_color_at(x, y).unwrap().to_srgba().to_u8_array(),
+                            SHADOW_RGBA
+                        );
+                    }
+                    row.len() as u32
+                })
+                .collect();
+            let peak = size.y as usize / 2;
+            assert_eq!(widths[peak], width);
+            assert_eq!(widths.iter().filter(|&&w| w == width).count(), 1);
+            assert!(
+                widths[..=peak].windows(2).all(|r| r[0] < r[1]),
+                "{widths:?}"
+            );
+            assert!(widths[peak..].windows(2).all(|r| r[0] > r[1]), "{widths:?}");
+            let ImageSampler::Descriptor(sampler) = &image.sampler else {
+                panic!("Örnekleyici")
+            };
+            assert_eq!(sampler.mag_filter, bevy::image::ImageFilterMode::Nearest);
+        }
+        assert_eq!(SHADOW_RGBA, [1, 1, 2, 251]);
+    }
 
     #[test]
     fn golge_dolu_elips_ve_her_texel_bir_sanat_pikselidir() {
