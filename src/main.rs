@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 mod abilities;
+mod beam;
 mod bot;
 mod bond;
 mod brazier;

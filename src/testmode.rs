@@ -276,7 +276,9 @@ fn boss_jump(
     clock.elapsed = t0;
     // VAMPIR_LEN verilmişse boss'tan sonra o kadar sürer (sonsuz modu görmek için)
     let len = std::env::var("VAMPIR_LEN").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(40.0);
-    test.shots = (1..=5).map(|i| t0 + len * i as f32 / 5.5).collect();
+    // VAMPIR_NSHOTS: boss sırasında kaç fotoğraf (varsayılan 5)
+    let n = std::env::var("VAMPIR_NSHOTS").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(5).max(1);
+    test.shots = (1..=n).map(|i| t0 + len * i as f32 / (n as f32 + 0.5)).collect();
     test.next_shot = 0;
     test.exit_after = t0 + len;
     // Duraklatma fotoğrafını atla

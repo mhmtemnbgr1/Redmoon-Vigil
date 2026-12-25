@@ -1,0 +1,105 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "prop",
+ "prop": "mezar_yuvarlak",
+ "animation": "mezar_yuvarlak",
+ "source": "dekor",
+ "footprint": 5.0,
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 22,
+ "voxel_size": 0.045455,
+ "fps": 8.0,
+ "frames": 1,
+ "durations": [
+  0.125
+ ],
+ "times": [
+  0.0
+ ],
+ "poses": null,
+ "loop": false,
+ "directions": [
+  "front"
+ ],
+ "frame_size": [
+  19,
+  22
+ ],
+ "pivot": [
+  9,
+  20
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "front": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16",
+ "light": {
+  "edge_step": 1000,
+  "outline": "siyah",
+  "outline_color": [
+   20,
+   12,
+   28
+  ]
+ },
+ "ramps": {
+  "1": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ]
+  ],
+  "2": [
+   [
+    20,
+    12,
+    28
+   ],
+   [
+    78,
+    74,
+    78
+   ],
+   [
+    117,
+    113,
+    97
+   ],
+   [
+    133,
+    149,
+    161
+   ]
+  ]
+ },
+ "materials": {
+  "1": "stone",
+  "2": "stone_dark"
+ },
+ "art_style": "jrpg",
+ "generator": {
+  "code": "16003c3c7c69",
+  "settings": "57679f33aaed"
+ }
+}

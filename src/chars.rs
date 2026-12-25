@@ -230,6 +230,11 @@ impl CharAnim {
         a
     }
 
+    /// Nefes ışınının çıktığı ağız: iki boyutlu ejderha yalnız sağa / sola bakar
+    pub fn dragon_mouth(&self) -> Vec2 {
+        Vec2::new(if self.dir == 3 { -108.0 } else { 108.0 }, -16.0)
+    }
+
     /// Başlangıç görseli
     pub fn sprite(&self) -> (Sprite, Anchor) {
         let c = self.clip();
@@ -347,12 +352,12 @@ fn start_moves(mut commands: Commands, mut q: Query<(Entity, &PlayMove, &mut Cha
 }
 
 #[allow(clippy::type_complexity)]
-fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Anchor, &Transform, Has<Downed>, Has<crate::enemy::Boss>)>) {
+fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Anchor, &Transform, Has<Downed>, Has<crate::enemy::Boss>, Option<&crate::beam::BreathPose>)>) {
     let dt = time.delta_secs();
     if dt <= 0.0 {
         return;
     }
-    for (mut a, mut sprite, mut anchor, t, down, boss) in &mut q {
+    for (mut a, mut sprite, mut anchor, t, down, boss, breath) in &mut q {
         if boss {
             a.heavy = true;
         }
@@ -417,6 +422,14 @@ fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Ancho
             }
         }
 
+        // Nefes boyunca ejderha ağzı açık atış karesinde bekler
+        if let Some(breath) = breath.filter(|_| !down && a.state != State::Death) {
+            a.dir = dir_row(breath.0, a.dir);
+            a.special = BossMove::Shot;
+            a.state = State::Special;
+            a.frame = 2;
+            a.timer = 0.0;
+        }
         let c = a.clip();
         c.apply(&mut sprite, &mut anchor, a.scale, c.row_index(a.dir, a.frame));
         // 8 yönlü sayfada her yön ayrı çizili; tek satırlı 2 boyutlu boss sağa bakar, sola aynalanır
