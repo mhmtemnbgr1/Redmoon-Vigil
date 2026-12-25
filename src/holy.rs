@@ -25,7 +25,7 @@ pub struct HealField {
     pulse: u8,
 }
 
-/// Şifa alanının görseli: kenarı yumuşakça parlayan saydam yeşil ışık (bkz. glow.rs)
+/// Şifa alanının görseli: yapraklı yeşil çember (bkz. rings.rs)
 #[derive(Component)]
 struct FieldVisual {
     owner: Entity,
@@ -34,7 +34,6 @@ struct FieldVisual {
 const RADIUS: f32 = 120.0;
 /// İyileştirme bu aralıklarla uygulanır (sn)
 const TICK: f32 = 0.5;
-const COLOR: Color = Color::srgb(0.55, 1.0, 0.6);
 
 /// Saniyede iyileştirme: 1. seviyede 1.2, 10. seviyede 3
 fn heal_per_sec(level: f32) -> f32 {
@@ -61,7 +60,7 @@ fn heal_field(
     time: Res<Time>,
     clock: Res<crate::RunClock>,
     progress: Res<Progress>,
-    glow: Res<crate::glow::Glow>,
+    art: Res<crate::rings::RingArt>,
     mut priests: Query<(Entity, &Player, &Transform, &Stats, &mut HealField, Has<Downed>)>,
     mut party: Query<(Entity, &Transform, &mut Health), (With<Player>, Without<Downed>)>,
     fx: Res<crate::fx::FxArt>,
@@ -73,22 +72,19 @@ fn heal_field(
         // Alan statı şifa alanını en fazla %40 büyütür
         let radius = RADIUS * (1.0 + stats.area).min(1.4);
 
-        // Görsel: kenarı yumuşakça parlayan saydam yeşil ışık, yavaşça nefes alır
-        let wave = (clock.elapsed * 1.8).sin();
-        let size = Vec2::splat(radius * 2.0 * (1.0 + wave * 0.03));
-        let color = COLOR.with_alpha((0.28 + (wave * 0.5 + 0.5) * 0.08) * crate::fx::alpha());
+        // Görsel: kenarı alanın sınırını gösteren, dönen yapraklı çember
+        let ring = art.heal.sprite(radius, clock.elapsed);
         match visuals.iter_mut().find(|(_, v, ..)| v.owner == owner) {
             Some((_, _, mut vt, mut sprite, mut vis)) => {
                 *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
                 vt.translation = pos.extend(0.9);
-                sprite.custom_size = Some(size);
-                sprite.color = color;
+                *sprite = ring;
             }
             None => {
                 commands.spawn((
                     FieldVisual { owner },
                     GameEntity,
-                    Sprite { image: glow.halo.clone(), color, custom_size: Some(size), ..default() },
+                    ring,
                     Transform::from_translation(pos.extend(0.9)),
                 ));
             }

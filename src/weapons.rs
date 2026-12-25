@@ -281,13 +281,11 @@ pub struct Projectile {
     pub weapon: WeaponKind,
 }
 
-/// Bir oyuncunun hale görseli: kenarı yumuşakça parlayan saydam ışık (bkz. glow.rs)
+/// Bir oyuncunun hale görseli: dönen altın ışık yayları (bkz. rings.rs)
 #[derive(Component)]
 struct AuraVisual {
     owner: Entity,
 }
-
-const AURA_COLOR: Color = Color::srgb(1.0, 0.86, 0.45);
 
 /// Kısa süre parlayıp sönen görsel (yıldırım)
 #[derive(Component)]
@@ -702,7 +700,7 @@ fn aura(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<EnemyGrid>,
-    glow: Res<crate::glow::Glow>,
+    art: Res<crate::rings::RingArt>,
     mut dmg: MessageWriter<DamageMsg>,
     clock: Res<crate::RunClock>,
     mut players: Query<(Entity, &Player, &Transform, &Stats, &Inventory, &mut PlayerState, Has<Downed>)>,
@@ -723,24 +721,21 @@ fn aura(
         // Alan statı haleyi en fazla %50 büyütür (ekranı kaplamasın)
         let radius = 60.0 * w.area.min(1.5);
 
-        // Animasyon: vuruşta parlayıp genişler, aralarda yavaşça "nefes alır"
+        // Animasyon: yaylar döner, vuruş anında parlayıp hafifçe genişler
         state.aura_pulse = (state.aura_pulse - time.delta_secs() * 3.0).max(0.0);
         let pulse = state.aura_pulse;
-        let breathe = (clock.elapsed * 2.5).sin() * 0.03;
-        // Vuruşta hafifçe parlayıp genişler; sert çizgi yok, kenarı yumuşakça söner
-        let size = Vec2::splat(radius * 2.0 * (1.0 + breathe + pulse * 0.06));
-        let color = AURA_COLOR.with_alpha((0.32 + pulse * 0.3) * crate::fx::alpha());
+        let mut ring = art.aura.sprite(radius * (1.0 + pulse * 0.06), clock.elapsed);
+        ring.color = Color::WHITE.with_alpha((0.65 + pulse * 0.35) * crate::fx::alpha());
         match visual {
             Some((_, _, mut t, mut sprite)) => {
                 t.translation = ppos.extend(1.0);
-                sprite.custom_size = Some(size);
-                sprite.color = color;
+                *sprite = ring;
             }
             None => {
                 commands.spawn((
                     AuraVisual { owner },
                     GameEntity,
-                    Sprite { image: glow.halo.clone(), color, custom_size: Some(size), ..default() },
+                    ring,
                     Transform::from_translation(ppos.extend(1.0)),
                 ));
             }

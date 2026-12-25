@@ -34,6 +34,7 @@ mod moon;
 mod pickups;
 mod player;
 mod props;
+mod rings;
 mod rng;
 mod respawn;
 mod rumble;
@@ -170,6 +171,7 @@ fn main() {
             sprites::SpritesPlugin,
         ))
         .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin, respawn::RespawnPlugin))
+        .add_plugins(rings::RingsPlugin)
         .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin))
         .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, juice::JuicePlugin, vfx::VfxPlugin, testmode::TestModePlugin, bot::BotPlugin))
         .add_systems(Startup, (setup_camera, install_font, load_bindings))
