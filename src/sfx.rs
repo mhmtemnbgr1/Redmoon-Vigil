@@ -3,6 +3,7 @@
 //! her sesin kısa bir bekleme süresi var (yüzlerce düşman aynı karede ölünce kulak yırtılmasın).
 
 use crate::GameState;
+use crate::rng::Rng;
 use crate::save::SaveData;
 use bevy::audio::Volume;
 use bevy::prelude::*;
@@ -28,21 +29,32 @@ impl Sfx {
         ALL.iter().position(|s| *s == self).unwrap_or(0)
     }
 
-    /// (dosya, ses seviyesi, iki çalma arası en kısa süre)
-    fn spec(self) -> (&'static str, f32, f32) {
+    /// (ad, varyant sayısı, ses seviyesi, iki çalma arası en kısa süre)
+    /// Dosyalar Pixlender'dan: `audio/sfx/pixlender/<ad>_<1..n>.wav`.
+    fn spec(self) -> (&'static str, usize, f32, f32) {
         match self {
             // Sürekli çalanlar kısık ve seyrek: kalabalıkta kulak yormasın
-            Sfx::Hit => ("audio/sfx/owlish_8bit/hit1.wav", 0.07, 0.14),
-            Sfx::Death => ("audio/sfx/owlish_8bit/plop.wav", 0.12, 0.09),
-            Sfx::Gem => ("audio/sfx/owlish_8bit/collect1.wav", 0.12, 0.07),
-            Sfx::LevelUp => ("audio/sfx/owlish_8bit/Powerup.wav", 0.6, 0.2),
-            Sfx::Chest => ("audio/sfx/owlish_8bit/bonus.wav", 0.7, 0.3),
-            Sfx::Heal => ("audio/sfx/owlish_8bit/Powerup2.wav", 0.5, 0.3),
-            Sfx::Hurt => ("audio/sfx/owlish_8bit/ouch.wav", 0.5, 0.3),
-            Sfx::GameOver => ("audio/sfx/owlish_8bit/fail.wav", 0.7, 1.0),
-            Sfx::Victory => ("audio/sfx/owlish_8bit/Powerup2.wav", 0.8, 1.0),
+            Sfx::Hit => ("vurus", 4, 0.07, 0.14),
+            Sfx::Death => ("olum", 4, 0.12, 0.09),
+            Sfx::Gem => ("xp_tasi", 4, 0.12, 0.07),
+            Sfx::LevelUp => ("seviye", 1, 0.6, 0.2),
+            Sfx::Chest => ("sandik", 1, 0.7, 0.3),
+            Sfx::Heal => ("iyilesme", 1, 0.5, 0.3),
+            Sfx::Hurt => ("can_yanma", 3, 0.5, 0.3),
+            Sfx::GameOver => ("yenilgi", 1, 0.7, 1.0),
+            Sfx::Victory => ("zafer", 1, 0.8, 1.0),
         }
     }
+
+    fn files(self) -> impl Iterator<Item = String> {
+        let (name, variants, ..) = self.spec();
+        (1..=variants).map(move |n| format!("audio/sfx/pixlender/{name}_{n}.wav"))
+    }
+}
+
+/// Sıradaki varyant: rastgele, ama az önce çalanın aynısı değil.
+fn next_variant(rng: &mut Rng, last: usize, count: usize) -> usize {
+    if count < 2 { 0 } else { (last + 1 + rng.index(count - 1)) % count }
 }
 
 #[derive(Message)]
@@ -54,8 +66,12 @@ pub struct PlayMusic(pub Option<&'static str>);
 
 #[derive(Resource)]
 struct SfxBank {
-    handles: Vec<Handle<AudioSource>>,
+    /// Ses başına varyantlar
+    handles: Vec<Vec<Handle<AudioSource>>>,
     cooldown: Vec<f32>,
+    last: Vec<usize>,
+    /// Oyununkinden ayrı: ses, bölümün rastgele akışını değiştirmesin
+    rng: Rng,
 }
 
 #[derive(Component)]
@@ -95,8 +111,10 @@ impl Plugin for SfxPlugin {
 
 fn load(mut commands: Commands, server: Res<AssetServer>) {
     commands.insert_resource(SfxBank {
-        handles: ALL.iter().map(|s| server.load(s.spec().0)).collect(),
+        handles: ALL.iter().map(|s| s.files().map(|f| server.load(f)).collect()).collect(),
         cooldown: vec![0.0; ALL.len()],
+        last: vec![0; ALL.len()],
+        rng: Rng::new(41),
     });
 }
 
@@ -116,14 +134,16 @@ fn play_sfx(
         if bank.cooldown[i] > 0.0 {
             continue;
         }
-        let (_, volume, gap) = sfx.spec();
+        let (_, variants, volume, gap) = sfx.spec();
         bank.cooldown[i] = gap;
         let volume = volume * save.sfx_volume as f32 / 10.0;
         if volume <= 0.0 {
             continue;
         }
+        let bank = &mut *bank;
+        bank.last[i] = next_variant(&mut bank.rng, bank.last[i], variants);
         commands.spawn((
-            AudioPlayer::new(bank.handles[i].clone()),
+            AudioPlayer::new(bank.handles[i][bank.last[i]].clone()),
             PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)),
         ));
     }
@@ -151,5 +171,33 @@ fn play_music(
             AudioPlayer::new(server.load(*path)),
             PlaybackSettings::LOOP.with_volume(Volume::Linear(music_volume(&save))),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_sound_file_exists() {
+        for sfx in ALL {
+            for file in sfx.files() {
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join(&file);
+                assert!(path.is_file(), "{sfx:?}: {file} yok");
+            }
+        }
+    }
+
+    #[test]
+    fn variants_never_repeat_and_all_play() {
+        let (mut rng, mut last, mut heard) = (Rng::new(1), 0, [false; 4]);
+        for _ in 0..200 {
+            let next = next_variant(&mut rng, last, 4);
+            assert_ne!(next, last);
+            heard[next] = true;
+            last = next;
+        }
+        assert_eq!(heard, [true; 4]);
+        assert_eq!(next_variant(&mut rng, 0, 1), 0);
     }
 }

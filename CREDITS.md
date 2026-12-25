@@ -26,7 +26,8 @@ Oyunun krediler ekranında (ana menü veya ölüm ekranında **C**) bu liste gö
 
 ## Ses
 
-- **8-bit Sound Effect Pack** (Game SFX by Owlish Media) — CC0
+- **Ses efektleri:** Pixlender ile tariften üretildi (`assets/audio/sfx/pixlender/`)
+- **8-bit Sound Effect Pack** (Game SFX by Owlish Media) — CC0 (şu an çalınmıyor, dosyaları duruyor)
   https://opengameart.org/content/8-bit-sound-effect-pack
 
 ## Müzik
