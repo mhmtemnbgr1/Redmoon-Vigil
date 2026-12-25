@@ -605,7 +605,7 @@ fn pause_menu_input(
 
 /// Bölüm bitirme ödülü (boss altını dahil)
 pub fn victory_bonus(stage: usize) -> u32 {
-    250 + 200 * stage as u32
+    120 + 80 * stage as u32
 }
 
 /// Hayatta kalma ödülü: dakika başına 10 altın (erken ölünse de emek boşa gitmesin)

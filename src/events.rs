@@ -14,6 +14,7 @@ use crate::items::Inventory;
 use crate::pickups::{Loot, LootMsg};
 use crate::player::{Downed, Health, Player, centroid};
 use crate::rng::Rng;
+use crate::sfx::{PlaySfx, Sfx};
 use crate::sprites::{Art, Cell};
 use crate::weapons::WEAPON_MAX_LEVEL;
 use crate::{GameEntity, GameSet, GameState};
@@ -25,6 +26,10 @@ pub struct Blessings {
     pub might: f32,
     pub haste: f32,
     pub surge: f32,
+    /// Kızıl Ay'ın kalan süresi (bkz. moon.rs)
+    pub moon: f32,
+    /// Zaman Büyüsü'nün kalan süresi (bkz. special.rs)
+    pub slow: f32,
     shrine_timer: f32,
 }
 
@@ -41,12 +46,31 @@ impl Blessings {
     }
     /// Lanet dalgası sürerken düşman kalabalığı çarpanı
     pub fn crowd_mult(&self) -> f32 {
-        if self.surge > 0.0 { 2.0 } else { 1.0 }
+        let moon = if self.moon > 0.0 { 1.3 } else { 1.0 };
+        if self.surge > 0.0 { 2.0 * moon } else { moon }
+    }
+    /// Zaman Büyüsü: düşman tarafındaki her şeyin (yürüme, mermi, saldırı) saat hızı
+    pub fn time_mult(&self) -> f32 {
+        if self.slow > 0.0 { 0.3 } else { 1.0 }
+    }
+    /// Kızıl Ay'da düşmanlar hızlanır
+    pub fn enemy_speed_mult(&self) -> f32 {
+        if self.moon > 0.0 { 1.2 } else { 1.0 }
+    }
+    /// Kızıl Ay'da temas hasarı artar
+    pub fn enemy_damage_mult(&self) -> f32 {
+        if self.moon > 0.0 { 1.25 } else { 1.0 }
     }
 
     /// HUD'da gösterilecek kısa durum
     pub fn status(&self) -> String {
         let mut v = Vec::new();
+        if self.slow > 0.0 {
+            v.push(format!("{} {:.0}", crate::lang::t("ZAMAN", "TIME"), self.slow));
+        }
+        if self.moon > 0.0 {
+            v.push(format!("{} {:.0}", crate::lang::t("KIZIL AY", "RED MOON"), self.moon));
+        }
         if self.might > 0.0 {
             v.push(format!("{} {:.0}", crate::lang::t("GÜÇ", "MIGHT"), self.might));
         }
@@ -128,6 +152,7 @@ fn spawn_shrine(
     party: Query<&Transform, (With<Player>, Without<Downed>)>,
     shrines: Query<(Entity, &Transform), With<Shrine>>,
     mut banner: MessageWriter<ShowBanner>,
+    mut sfx: MessageWriter<PlaySfx>,
 ) {
     let Some(center) = centroid(party.iter().map(|t| t.translation.truncate())) else { return };
     // Çok uzakta kalan sunak kaybolur
@@ -152,6 +177,7 @@ fn spawn_shrine(
             ));
         });
     info!("SUNAK belirdi {:?}", pos);
+    sfx.write(PlaySfx(Sfx::Shrine));
     banner.write(ShowBanner(crate::lang::t("Yakında bir sunak belirdi", "A shrine appeared nearby").into(), Color::srgb(0.8, 0.7, 1.0)));
 }
 
@@ -168,6 +194,7 @@ fn charge_shrines(
     mut drops: MessageWriter<LootMsg>,
     mut banner: MessageWriter<ShowBanner>,
     mut puffs: MessageWriter<crate::vfx::SpawnPuff>,
+    mut sfx: MessageWriter<PlaySfx>,
 ) {
     let dt = time.delta_secs();
     for (e, mut s, t, children) in &mut shrines {
@@ -186,6 +213,7 @@ fn charge_shrines(
         }
         commands.entity(e).despawn();
         puffs.write(crate::vfx::SpawnPuff { pos, size: 80.0 });
+        sfx.write(PlaySfx(Sfx::Blessing));
         let (text, color) = match rng.index(5) {
             0 => {
                 b.might = 30.0;

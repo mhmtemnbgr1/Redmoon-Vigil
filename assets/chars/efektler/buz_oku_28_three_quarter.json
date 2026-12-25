@@ -1,0 +1,41 @@
+{
+ "format": "pixlender.sprites/4",
+ "kind": "effect",
+ "effect": "buz_oku",
+ "animation": "buz_oku",
+ "source": "movix",
+ "generator": "movix.redmoon",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 28,
+ "fps": 12.5,
+ "frames": 6,
+ "durations": [
+  0.08,
+  0.08,
+  0.08,
+  0.08,
+  0.08,
+  0.08
+ ],
+ "loop": true,
+ "directions": [
+  "right"
+ ],
+ "frame_size": [
+  28,
+  14
+ ],
+ "pivot": [
+  18,
+  7
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "right": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "dawnlike-16"
+}

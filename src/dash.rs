@@ -73,6 +73,8 @@ fn dash(
     mut puffs: MessageWriter<crate::vfx::SpawnPuff>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
     mut q: Query<(&Player, &mut PlayerState, &mut Dash, &mut Transform, &mut Sprite, &Anchor), Without<Downed>>,
+    brain: Option<Res<crate::bot::BotBrain>>,
+    mut sfx: MessageWriter<crate::sfx::PlaySfx>,
 ) {
     let dt = time.delta_secs();
     for (p, mut state, mut d, mut t, mut sprite, anchor) in &mut q {
@@ -89,8 +91,11 @@ fn dash(
             sprite.color = Color::srgb(0.75, 0.95, 1.0);
         }
         let want = match p.device {
-            // Test botları yalnızca VAMPIR_DASH verilirse atılır (denge ölçümleri bozulmasın)
-            Device::Bot(n) => std::env::var_os("VAMPIR_DASH").is_some() && (clock.elapsed + n as f32 * 1.3) % 3.0 < dt,
+            // Denge botu sıkışınca atılır; ekran görüntüsü botu yalnızca VAMPIR_DASH verilirse
+            Device::Bot(n) => match &brain {
+                Some(b) => b.dash[(n as usize).min(2)],
+                None => std::env::var_os("VAMPIR_DASH").is_some() && (clock.elapsed + n as f32 * 1.3) % 3.0 < dt,
+            },
             dev => inputs.device(dev).just(Action::Dash),
         };
         if want && d.cd <= 0.0 && d.t <= 0.0 {
@@ -101,6 +106,7 @@ fn dash(
             if matches!(p.device, Device::Bot(_)) {
                 info!("ATILMA {:.2}", clock.elapsed);
             }
+            sfx.write(crate::sfx::PlaySfx(crate::sfx::Sfx::Dash));
             let start = t.translation.truncate();
             // Kalkışta toz bulutu
             puffs.write(crate::vfx::SpawnPuff { pos: start - d.dir * 10.0 + Vec2::new(0.0, -14.0), size: 56.0 });

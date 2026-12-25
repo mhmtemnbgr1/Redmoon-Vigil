@@ -42,7 +42,7 @@ pub fn open(inv: &mut Inventory, rng: &mut Rng, luck: f32, greed: f32) -> ChestR
     let curse_chance = (0.28 - luck * 0.15).max(0.08);
     if rng.f32() < curse_chance {
         if let Some(mut r) = curse(inv, rng) {
-            r.gold = (40.0 * (1.0 + greed)).round() as u32;
+            r.gold = (25.0 * (1.0 + greed)).round() as u32;
             r.text = format!("{}\n{} +{}", r.text, crate::lang::t("Kanlı altın", "Blood gold"), r.gold);
             return r;
         }
@@ -147,7 +147,7 @@ fn bless(inv: &mut Inventory, rng: &mut Rng, greed: f32) -> ChestResult {
         }
         _ => {
             let mut r = ChestResult::new(String::new(), BLESS_COLOR);
-            r.gold = (90.0 * (1.0 + greed)).round() as u32;
+            r.gold = (50.0 * (1.0 + greed)).round() as u32;
             r.text = format!("{title} +{} {}", r.gold, crate::lang::t("altın", "gold"));
             r
         }

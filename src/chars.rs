@@ -20,10 +20,24 @@ struct Look {
     walk: &'static str,
     attack: &'static str,
     death: &'static str,
+    /// Bossların özel hareketleri (`BossMove` sırasıyla)
+    moves: [Option<&'static str>; 4],
 }
 
 const fn look(folder: &'static str, idle: &'static str, walk: &'static str, attack: &'static str, death: &'static str) -> Look {
-    Look { folder, idle, walk, attack, death }
+    Look { folder, idle, walk, attack, death, moves: [None; 4] }
+}
+
+/// Özel saldırı animasyonları olan boss hareketleri
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BossMove {
+    /// Uzaktan saldırı: ejderhanın ateş nefesi, örümceğin ağ atışı
+    Shot = 0,
+    Roar = 1,
+    /// Yere vurma
+    Slam = 2,
+    /// Canı yarıya inince öfkelenme
+    Enrage = 3,
 }
 
 const IDLE: &str = "Idle_Loop_32_three_quarter";
@@ -78,6 +92,7 @@ fn enemy_look(kind: EnemyKind) -> Look {
         ),
         Brute => look("dusmanlar/ogre", IDLE, WALK, SWORD, DEATH),
         Wraith => look("dusmanlar/ruh_bicen", IDLE, WALK, SWORD, DEATH),
+        VampireCount => look("dusmanlar/vampir_kontu", IDLE, WALK, SWORD, DEATH),
         Archer => look("dusmanlar/okcu", IDLE, WALK, BOW, DEATH),
         Necromancer => look("dusmanlar/nekromant", IDLE, WALK, SPELL, DEATH),
         FireImp => look("dusmanlar/ates_iblisi", IDLE, WALK, SPELL, DEATH),
@@ -91,13 +106,19 @@ fn enemy_look(kind: EnemyKind) -> Look {
             "Death01_40_three_quarter",
         ),
         Lich => look("bosslar/lic_kral", IDLE, WALK, SPELL, DEATH),
-        Dragon => look(
-            "bosslar/kizil_ejderha",
-            "Dragon_Idle_Loop_36_three_quarter",
-            "Dragon_Walk_Loop_36_three_quarter",
-            "Dragon_Attack_36_three_quarter",
-            "Dragon_Death_36_three_quarter",
-        ),
+        // İri pikselli 2 boyutlu çizimler: tek satır, sola yürürken aynalanır
+        Dragon => Look {
+            moves: [Some("Shot_2d"), Some("Roar_2d"), Some("Slam_2d"), Some("Roar_2d")],
+            ..look("bosslar/kizil_ejderha", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d")
+        },
+        SpiderQueen => Look {
+            moves: [Some("Shot_2d"), Some("Roar_2d"), Some("Slam_2d"), Some("Roar_2d")],
+            ..look("bosslar/orumcek_ana", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d")
+        },
+        StoneGolem => Look {
+            moves: [Some("Shot_2d"), Some("Roar_2d"), Some("Slam_2d"), Some("Roar_2d")],
+            ..look("bosslar/tas_golem", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d")
+        },
         OrcWarlord => look("bosslar/ork_agasi", IDLE, WALK, SWORD, DEATH),
         BoneKing => look("bosslar/kemik_kral", IDLE, WALK, SPELL, DEATH),
         DemonLord => look("bosslar/iblis_lordu", IDLE, WALK, SPELL, DEATH),
@@ -117,6 +138,7 @@ pub fn enemy_scale(kind: EnemyKind) -> f32 {
 #[derive(Clone)]
 pub struct CharSet {
     clips: [Clip; 4],
+    moves: [Option<Clip>; 4],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -125,12 +147,15 @@ enum State {
     Walk = 1,
     Attack = 2,
     Death = 3,
+    /// Boss özel hareketi (hangisi olduğu `CharAnim::special`)
+    Special = 4,
 }
 
 impl CharSet {
     fn load(l: &Look, server: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> Self {
         let mut clip = |name: &str| Clip::load(sheet(&format!("{}/{}", l.folder, name)), server, layouts);
-        Self { clips: [clip(l.idle), clip(l.walk), clip(l.attack), clip(l.death)] }
+        let clips = [clip(l.idle), clip(l.walk), clip(l.attack), clip(l.death)];
+        Self { clips, moves: l.moves.map(|m| m.map(&mut clip)) }
     }
 
     fn clip(&self, s: State) -> &Clip {
@@ -172,9 +197,13 @@ pub struct CharAnim {
     /// Ekran pikseli / sayfa pikseli
     scale: f32,
     state: State,
+    /// `State::Special` iken oynayan boss hareketi
+    special: BossMove,
     frame: u32,
     timer: f32,
     dir: u32,
+    /// Ağır yürüyüş (boss)
+    heavy: bool,
     last: Option<Vec2>,
     /// Hareket hızı (px/sn, yumuşatılmış): yürüme animasyonunun hızı buna bağlı
     speed: f32,
@@ -188,9 +217,11 @@ impl CharAnim {
             set: set.clone(),
             scale: height / res,
             state: State::Idle,
+            special: BossMove::Shot,
             frame: 0,
             timer: 0.0,
             dir: 1,
+            heavy: false,
             last: None,
             speed: 0.0,
         };
@@ -201,14 +232,36 @@ impl CharAnim {
 
     /// Başlangıç görseli
     pub fn sprite(&self) -> (Sprite, Anchor) {
-        let c = self.set.clip(self.state);
+        let c = self.clip();
         c.sprite(self.scale, c.row_index(self.dir, self.frame))
+    }
+
+    /// Şu anki durumun klibi
+    fn clip(&self) -> &Clip {
+        match self.state {
+            State::Special => self.set.moves[self.special as usize].as_ref().unwrap_or_else(|| self.set.clip(State::Attack)),
+            s => self.set.clip(s),
+        }
+    }
+}
+
+impl CharAnim {
+    /// Bu hareketin `frame` karesine kadar geçen süre ve toplam süresi (görseli yoksa None)
+    pub fn move_times(&self, m: BossMove, frame: usize) -> Option<(f32, f32)> {
+        let d = self.set.moves[m as usize].as_ref()?.info.durations;
+        let total: f32 = d.iter().sum();
+        let speed = (total / SPECIAL_MAX).max(1.0);
+        Some((d.iter().take(frame).sum::<f32>() / speed, total / speed))
     }
 }
 
 /// Eklenince saldırı animasyonu bir kez oynar; karakter verilen yöne döner
 #[derive(Component)]
 pub struct PlayAttack(pub Vec2);
+
+/// Eklenince boss özel hareketi bir kez oynar; o hareketin görseli yoksa bir şey olmaz
+#[derive(Component)]
+pub struct PlayMove(pub BossMove, pub Vec2);
 
 /// Ölen düşmanın yerinde kalan, ölüm animasyonunu oynayıp sönen görsel
 #[derive(Component)]
@@ -221,7 +274,9 @@ pub const MAX_CORPSES: usize = 40;
 /// Tek seferlik animasyonlar en fazla bu kadar sürer (uzun klipler hızlandırılır)
 const ATTACK_MAX: f32 = 0.6;
 const DEATH_MAX: f32 = 0.9;
+const SPECIAL_MAX: f32 = 1.3;
 const CORPSE_FADE: f32 = 0.5;
+const BOSS_CORPSE_FADE: f32 = 2.0;
 
 pub struct CharsPlugin;
 
@@ -229,7 +284,7 @@ impl Plugin for CharsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load).add_systems(
             Update,
-            (start_attacks, animate, corpses)
+            (start_attacks, start_moves, animate, corpses)
                 .chain()
                 .after(GameSet::Movement)
                 .before(GameSet::Spatial)
@@ -243,10 +298,9 @@ fn load(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<As
     commands.insert_resource(CharArt { heroes });
 }
 
-/// Hareket yönünden sayfa satırı (y yukarı): sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7
+/// Hareket yönünden sayfa satırı. Vampire Survivors gibi yalnızca sağ / sol: karakter hep
+/// kameraya dönük kalır (önden sağ = 1, önden sol = 3). Dikey yürürken son baktığı yön korunur.
 fn dir_row(v: Vec2, current: u32) -> u32 {
-    // Vampire Survivors gibi yalnızca sağ / sol: karakter hep kameraya dönük kalır (önden sağ = 1,
-    // önden sol = 3). Dikey yürürken son baktığı yön korunur.
     if v.x > v.length() * 0.2 {
         1
     } else if v.x < -v.length() * 0.2 {
@@ -276,12 +330,32 @@ fn start_attacks(mut commands: Commands, mut q: Query<(Entity, &PlayAttack, &mut
     }
 }
 
-fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Anchor, &Transform, Has<Downed>)>) {
+fn start_moves(mut commands: Commands, mut q: Query<(Entity, &PlayMove, &mut CharAnim)>) {
+    for (e, p, mut a) in &mut q {
+        commands.entity(e).remove::<PlayMove>();
+        if a.state == State::Death || a.set.moves[p.0 as usize].is_none() {
+            continue;
+        }
+        if p.1 != Vec2::ZERO {
+            a.dir = dir_row(p.1, a.dir);
+        }
+        a.special = p.0;
+        a.state = State::Special;
+        a.frame = 0;
+        a.timer = 0.0;
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Anchor, &Transform, Has<Downed>, Has<crate::enemy::Boss>)>) {
     let dt = time.delta_secs();
     if dt <= 0.0 {
         return;
     }
-    for (mut a, mut sprite, mut anchor, t, down) in &mut q {
+    for (mut a, mut sprite, mut anchor, t, down, boss) in &mut q {
+        if boss {
+            a.heavy = true;
+        }
         let pos = t.translation.truncate();
         let delta = a.last.map_or(Vec2::ZERO, |l| pos - l);
         a.last = Some(pos);
@@ -289,15 +363,15 @@ fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Ancho
         let speed = delta.length() / dt;
         a.speed += (speed - a.speed) * (dt * 8.0).min(1.0);
         // Saldırırken hedefe bakar; yoksa gittiği yöne
-        if moving && !down && a.state != State::Attack {
+        if moving && !down && !matches!(a.state, State::Attack | State::Special) {
             a.dir = dir_row(delta, a.dir);
         }
 
         // Duruma karar ver
         let want = if down {
             State::Death
-        } else if a.state == State::Attack {
-            State::Attack
+        } else if matches!(a.state, State::Attack | State::Special) {
+            a.state
         } else if a.speed > 8.0 {
             State::Walk
         } else {
@@ -312,12 +386,15 @@ fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Ancho
             a.state = want;
         }
 
-        let info = a.set.clip(a.state).info;
+        let info = a.clip().info;
         let rate = match a.state {
+            // Ağır bosslar ayak kaydırmasın diye daha yavaş adım atar
+            State::Walk if a.heavy => (a.speed / 75.0).clamp(0.6, 1.8),
             State::Walk => (a.speed / 70.0).clamp(0.8, 2.0),
             State::Idle => 1.0,
             State::Attack => rate_for(info, ATTACK_MAX),
             State::Death => rate_for(info, DEATH_MAX),
+            State::Special => rate_for(info, SPECIAL_MAX),
         };
         a.timer += dt * rate;
         a.frame = a.frame.min(info.frames - 1);
@@ -327,7 +404,7 @@ fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Ancho
                 a.frame += 1;
             } else if info.looping {
                 a.frame = 0;
-            } else if a.state == State::Attack {
+            } else if matches!(a.state, State::Attack | State::Special) {
                 // Saldırı bitti: normale dön
                 a.state = if a.speed > 8.0 { State::Walk } else { State::Idle };
                 a.frame = 0;
@@ -340,10 +417,10 @@ fn animate(time: Res<Time>, mut q: Query<(&mut CharAnim, &mut Sprite, &mut Ancho
             }
         }
 
-        let c = a.set.clip(a.state);
+        let c = a.clip();
         c.apply(&mut sprite, &mut anchor, a.scale, c.row_index(a.dir, a.frame));
-        // 8 yönün hepsi ayrı çizildi: aynalama yok
-        sprite.flip_x = false;
+        // 8 yönlü sayfada her yön ayrı çizili; tek satırlı 2 boyutlu boss sağa bakar, sola aynalanır
+        sprite.flip_x = c.info.dirs == 1 && a.dir == 3;
     }
 }
 
@@ -356,16 +433,19 @@ pub fn spawn_corpse(commands: &mut Commands, anim: &CharAnim, t: &Transform, liv
         set: anim.set.clone(),
         scale: anim.scale,
         state: State::Death,
+        special: anim.special,
         frame: 0,
         timer: 0.0,
         dir: anim.dir,
+        heavy: anim.heavy,
         last: None,
         speed: 0.0,
     };
     a.last = Some(t.translation.truncate());
     let (sprite, anchor) = a.sprite();
     commands.spawn((
-        Corpse { fade: CORPSE_FADE },
+        // Boss cesedi yerde biraz daha kalır
+        Corpse { fade: if anim.heavy { BOSS_CORPSE_FADE } else { CORPSE_FADE } },
         Downed,
         GameEntity,
         sprite,
@@ -390,6 +470,6 @@ fn corpses(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &CharA
             commands.entity(e).despawn();
             continue;
         }
-        sprite.color = Color::WHITE.with_alpha(c.fade / CORPSE_FADE);
+        sprite.color = Color::WHITE.with_alpha((c.fade / CORPSE_FADE).min(1.0));
     }
 }

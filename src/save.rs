@@ -26,6 +26,7 @@ pub struct SaveData {
     pub sfx_volume: u8,
     pub fullscreen: bool,
     pub damage_numbers: bool,
+    pub screen_shake: bool,
     /// Tuş atamaları: eylem kimliği → tuş adı (bkz. input.rs)
     pub bind_keys: HashMap<String, String>,
     pub bind_pad: HashMap<String, String>,
@@ -50,6 +51,7 @@ impl Default for SaveData {
             sfx_volume: 8,
             fullscreen: false,
             damage_numbers: true,
+            screen_shake: true,
             bind_keys: HashMap::default(),
             bind_pad: HashMap::default(),
             story_seen: false,
@@ -75,6 +77,7 @@ impl SaveData {
                 "sfx_volume" => s.sfx_volume = v.parse::<u8>().unwrap_or(8).min(10),
                 "fullscreen" => s.fullscreen = v == "1",
                 "damage_numbers" => s.damage_numbers = v != "0",
+                "screen_shake" => s.screen_shake = v != "0",
                 "story_seen" => s.story_seen = v == "1",
                 "rumble" => s.rumble = v.parse::<u8>().unwrap_or(7).min(10),
                 "language" => s.language = crate::lang::Lang::from_id(v),
@@ -111,7 +114,7 @@ impl SaveData {
             return;
         }
         let mut text = format!(
-            "cleared={}\ngold={}\nspent={}\nmusic_volume={}\nsfx_volume={}\nfullscreen={}\ndamage_numbers={}\nstory_seen={}\nrumble={}\nlanguage={}\nfx_alpha={}\n",
+            "cleared={}\ngold={}\nspent={}\nmusic_volume={}\nsfx_volume={}\nfullscreen={}\ndamage_numbers={}\nscreen_shake={}\nstory_seen={}\nrumble={}\nlanguage={}\nfx_alpha={}\n",
             self.cleared,
             self.gold,
             self.spent,
@@ -119,6 +122,7 @@ impl SaveData {
             self.sfx_volume,
             self.fullscreen as u8,
             self.damage_numbers as u8,
+            self.screen_shake as u8,
             self.story_seen as u8,
             self.rumble,
             self.language.id(),

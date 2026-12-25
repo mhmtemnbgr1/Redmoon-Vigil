@@ -162,7 +162,7 @@ fn draw(
                         row.spawn((
                             Node {
                                 width: Val::Px(300.0),
-                                height: Val::Px(380.0),
+                                height: Val::Px(440.0),
                                 flex_direction: FlexDirection::Column,
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
@@ -200,6 +200,13 @@ fn draw(
                                     ));
                                     let arrows = if s.ready { crate::lang::tx(hero.name).to_string() } else { format!("<   {}   >", crate::lang::tx(hero.name)) };
                                     c.spawn((Text(arrows), TextFont::from_font_size(24.0), TextColor(Color::WHITE)));
+                                    let (power, what) = crate::special::describe(s.hero.min(3));
+                                    c.spawn((
+                                        Text(format!("{}: {power}\n{what}", crate::lang::t("Özel güç", "Special"))),
+                                        TextFont::from_font_size(13.0),
+                                        TextColor(Color::srgb(1.0, 0.82, 0.25)),
+                                        TextLayout::justify(Justify::Center),
+                                    ));
                                     c.spawn((
                                         Text(format!(
                                             "{}\n{}: {}\n{}: {}",

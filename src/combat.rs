@@ -17,7 +17,8 @@ pub struct DamageMsg {
     pub knock: Vec2,
     /// Vuran oyuncu (0-2) ve silahı (istatistik için)
     pub by: u8,
-    pub weapon: crate::weapons::WeaponKind,
+    /// Silah dışı hasarda (Kan Bağı, bomba) boş
+    pub weapon: Option<crate::weapons::WeaponKind>,
 }
 
 #[derive(Resource, Default)]
@@ -46,9 +47,9 @@ impl Plugin for CombatPlugin {
 /// Normal düşmanın ölünce iksir düşürme ihtimali
 const POTION_CHANCE: f32 = 0.012;
 /// Normal düşmanın ölünce altın düşürme ihtimali
-const COIN_CHANCE: f32 = 0.13;
+const COIN_CHANCE: f32 = 0.028;
 /// Altın kesesi (20 altın) düşürme ihtimali
-const GOLD_BAG_CHANCE: f32 = 0.01;
+const GOLD_BAG_CHANCE: f32 = 0.003;
 
 #[allow(clippy::too_many_arguments)]
 fn apply_damage(
@@ -65,9 +66,9 @@ fn apply_damage(
     mut rng: ResMut<Rng>,
     save: Res<crate::save::SaveData>,
     mut next: ResMut<NextState<GameState>>,
-    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>)>,
+    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>)>,
     numbers: Query<(), With<DamageNumber>>,
-    (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings): (
+    (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings, mut juice): (
         ResMut<crate::enemy::Endless>,
         MessageWriter<crate::sfx::PlayMusic>,
         Res<crate::stages::Selection>,
@@ -75,6 +76,7 @@ fn apply_damage(
         crate::chars::CorpseQuery,
         Query<(&crate::player::Player, &crate::player::Stats, &mut crate::player::Health), Without<crate::player::Downed>>,
         Res<crate::events::Blessings>,
+        MessageWriter<crate::juice::Juice>,
     ),
 ) {
     let mut dead: HashSet<Entity> = HashSet::default();
@@ -85,7 +87,7 @@ fn apply_damage(
         if dead.contains(&msg.target) {
             continue;
         }
-        let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier)) = enemies.get_mut(msg.target) else { continue };
+        let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier, is_mid)) = enemies.get_mut(msg.target) else { continue };
         // Taşan hasar sayılmaz
         // Güç Sunağı etkinse oyuncu hasarı artar
         let amount = msg.amount * blessings.damage_mult();
@@ -93,7 +95,9 @@ fn apply_damage(
         {
             let ps = run.get(msg.by);
             ps.damage += dealt;
-            ps.by_weapon[crate::scoreboard::weapon_index(msg.weapon)] += dealt;
+            if let Some(w) = msg.weapon {
+                ps.by_weapon[crate::scoreboard::weapon_index(w)] += dealt;
+            }
         }
         e.hp -= amount;
         kb.0 += msg.knock * (1.0 - e.kb_resist);
@@ -179,30 +183,38 @@ fn apply_damage(
             if is_elite || is_boss {
                 // Elit ve boss büyük bir patlamayla ölür
                 bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::BlastFire, pos, size: if is_boss { 220.0 } else { 130.0 } });
+                sfx.write(PlaySfx(Sfx::Blast));
+                juice.write(if is_boss { crate::juice::Juice::BossDown } else { crate::juice::Juice::BigBlast });
             }
-            if is_boss && !endless.cleared {
+            juice.write(crate::juice::Juice::Kill(pos));
+            if is_boss && !is_mid && !endless.cleared {
                 // İlk boss: bölüm kazanıldı. Altın zafer ödülü olarak verilir (bkz. hud::record_victory);
                 // zafer ekranından sonra oyun sürer
                 endless.cleared = true;
                 endless.victory_now = true;
                 next.set(GameState::Victory);
             } else if is_boss {
-                // Sonsuz modda boss: sandık ve altın düşürür, bölüm müziği geri gelir
+                // Ara boss ya da sonsuz mod bossu: sandık ve altın düşürür, bölüm müziği geri gelir
                 drops.write(LootMsg { pos, kind: Loot::Chest });
-                drops.write(LootMsg { pos: pos + Vec2::new(-40.0, 0.0), kind: Loot::Chest });
-                drops.write(LootMsg { pos: pos + Vec2::new(40.0, 0.0), kind: Loot::Coin(80) });
+                if !is_mid {
+                    drops.write(LootMsg { pos: pos + Vec2::new(-40.0, 0.0), kind: Loot::Chest });
+                }
+                drops.write(LootMsg { pos: pos + Vec2::new(40.0, 0.0), kind: Loot::Coin(40) });
                 music.write(crate::sfx::PlayMusic(Some(sel.stage().music)));
                 banner.write(crate::hud::ShowBanner(crate::lang::t("BOSS YENİLDİ!", "BOSS DEFEATED!").into(), Color::srgb(1.0, 0.85, 0.3)));
             } else if is_elite {
                 drops.write(LootMsg { pos, kind: Loot::Chest });
-                drops.write(LootMsg { pos: pos + Vec2::new(30.0, 0.0), kind: Loot::Coin(35) });
+                drops.write(LootMsg { pos: pos + Vec2::new(30.0, 0.0), kind: Loot::Coin(20) });
             } else {
                 let roll = rng.f32();
+                // Sonsuz modda altın yarı sıklıkta düşer: uzun bir koşu bütün dükkânı almasın.
+                // Kızıl Ay'da kalabalık artar ama altın artmasın
+                let gold = if endless.cleared { 0.5 } else if blessings.moon > 0.0 { 0.6 } else { 1.0 };
                 if roll < POTION_CHANCE {
                     drops.write(LootMsg { pos, kind: Loot::Potion });
-                } else if roll < POTION_CHANCE + GOLD_BAG_CHANCE {
+                } else if roll < POTION_CHANCE + GOLD_BAG_CHANCE * gold {
                     drops.write(LootMsg { pos, kind: Loot::Coin(20) });
-                } else if roll < POTION_CHANCE + GOLD_BAG_CHANCE + COIN_CHANCE {
+                } else if roll < POTION_CHANCE + (GOLD_BAG_CHANCE + COIN_CHANCE) * gold {
                     drops.write(LootMsg { pos, kind: Loot::Coin(2) });
                 }
             }

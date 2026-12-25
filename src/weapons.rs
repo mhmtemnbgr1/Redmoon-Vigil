@@ -8,6 +8,7 @@ use crate::player::{Downed, Player, PlayerState, Stats};
 use crate::spatial::EnemyGrid;
 use crate::sprites::{Art, Cell};
 use crate::{GameEntity, GameSet, GameState};
+use crate::sfx::{PlaySfx, Sfx};
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_4, TAU};
 
@@ -117,7 +118,7 @@ impl WeaponKind {
 
     fn base(self) -> WStats {
         match self {
-            Self::MagicBolt => WStats { damage: 10.0, cooldown: 1.0, amount: 1, pierce: 1, speed: 450.0, duration: 2.0, area: 1.0, knockback: 120.0 },
+            Self::MagicBolt => WStats { damage: 10.0, cooldown: 0.85, amount: 1, pierce: 2, speed: 450.0, duration: 2.0, area: 1.0, knockback: 120.0 },
             Self::Knife => WStats { damage: 11.0, cooldown: 0.6, amount: 1, pierce: 2, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
             // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 60px, en fazla 1.5 kat)
             Self::Aura => WStats { damage: 4.5, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
@@ -427,6 +428,7 @@ fn fire_weapons(
     mut rng: ResMut<crate::rng::Rng>,
     mut dmg: MessageWriter<DamageMsg>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
+    mut sfx: MessageWriter<PlaySfx>,
 ) {
     let dt = time.delta_secs();
     for (player_entity, who, p, stats, state, mut inv) in &mut players {
@@ -461,6 +463,21 @@ fn fire_weapons(
         }
         let w = slot.stats(stats);
         slot.timer = w.cooldown;
+        // Hedefi olmayan silah ateş etmez, ses de çıkarmaz
+        let idle = matches!(slot.kind, WeaponKind::MagicBolt | WeaponKind::Lightning | WeaponKind::FireWand) && nearest(1).is_empty();
+        let sound = match slot.kind {
+            WeaponKind::MagicBolt => Some(Sfx::Bolt),
+            WeaponKind::Knife => Some(Sfx::Knife),
+            WeaponKind::Lightning => Some(Sfx::Thunder),
+            WeaponKind::HolyWater => Some(Sfx::Flask),
+            WeaponKind::Boomerang => Some(Sfx::Boomerang),
+            WeaponKind::FireWand => Some(Sfx::Fireball),
+            WeaponKind::Whip => Some(Sfx::Whip),
+            _ => None,
+        };
+        if let Some(s) = sound.filter(|_| !idle) {
+            sfx.write(PlaySfx(s));
+        }
 
         match slot.kind {
             WeaponKind::MagicBolt => {
@@ -509,21 +526,10 @@ fn fire_weapons(
                     });
                     for (e, epos) in hits {
                         let knock = (epos - target).normalize_or_zero() * w.knockback;
-                        dmg.write(DamageMsg { target: e, amount: w.damage, knock, by: pid, weapon: WeaponKind::Lightning });
+                        dmg.write(DamageMsg { target: e, amount: w.damage, knock, by: pid, weapon: Some(WeaponKind::Lightning) });
                     }
-                    bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: target, size: 56.0 * w.area });
-                    // Gökten inen ışın ve yerde parlama (yumuşak, saydam)
-                    commands.spawn((
-                        Flash { life: 0.18, max: 0.18 },
-                        GameEntity,
-                        Sprite {
-                            image: glow.soft.clone(),
-                            color: Color::srgba(0.8, 0.9, 1.0, 0.95),
-                            custom_size: Some(Vec2::new(26.0, 560.0)),
-                            ..default()
-                        },
-                        Transform::from_translation((target + Vec2::Y * 270.0).extend(9.6)),
-                    ));
+                    // Gökten inen şimşek ve yerde yumuşak parlama
+                    bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Lightning, pos: target, size: 150.0 * w.area });
                     commands.spawn((
                         Flash { life: 0.28, max: 0.28 },
                         GameEntity,
@@ -601,7 +607,7 @@ fn fire_weapons(
                         }
                     });
                     for e in hits {
-                        dmg.write(DamageMsg { target: e, amount: w.damage, knock: Vec2::new(s, 0.0) * w.knockback, by: pid, weapon: WeaponKind::Whip });
+                        dmg.write(DamageMsg { target: e, amount: w.damage, knock: Vec2::new(s, 0.0) * w.knockback, by: pid, weapon: Some(WeaponKind::Whip) });
                     }
                     // Hilal biçimli kesik izi, vuruş yönüne doğru
                     commands.spawn((
@@ -646,6 +652,7 @@ fn projectile_hits(
     mut dmg: MessageWriter<DamageMsg>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
     mut q: Query<(Entity, &Transform, &mut Projectile, Option<&Explosive>)>,
+    mut sfx: MessageWriter<PlaySfx>,
 ) {
     for (e, t, mut p, explosive) in &mut q {
         if p.pierce <= 0 {
@@ -665,7 +672,7 @@ fn projectile_hits(
             p.hits.push(target);
             p.pierce -= 1;
             let knock = (tpos - pos).normalize_or(p.vel.normalize_or_zero()) * p.knockback;
-            dmg.write(DamageMsg { target, amount: p.damage, knock, by: p.owner, weapon: p.weapon });
+            dmg.write(DamageMsg { target, amount: p.damage, knock, by: p.owner, weapon: Some(p.weapon) });
             bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: tpos, size: 26.0 });
             // Ateş topu: çevresine de vurur
             if let Some(Explosive(r)) = explosive {
@@ -678,9 +685,10 @@ fn projectile_hits(
                 });
                 for (other, opos) in around {
                     let k = (opos - tpos).normalize_or_zero() * p.knockback;
-                    dmg.write(DamageMsg { target: other, amount: p.damage * 0.6, knock: k, by: p.owner, weapon: p.weapon });
+                    dmg.write(DamageMsg { target: other, amount: p.damage * 0.6, knock: k, by: p.owner, weapon: Some(p.weapon) });
                 }
                 bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::BlastFire, pos: tpos, size: r * 2.0 });
+                sfx.write(PlaySfx(Sfx::Blast));
             }
         }
         if p.pierce <= 0 {
@@ -747,7 +755,7 @@ fn aura(
         grid.query(ppos, radius, |o| {
             if o.pos.distance_squared(ppos) < (radius + o.radius).powi(2) {
                 let knock = (o.pos - ppos).normalize_or_zero() * w.knockback;
-                dmg.write(DamageMsg { target: o.entity, amount: w.damage, knock, by: who.id, weapon: WeaponKind::Aura });
+                dmg.write(DamageMsg { target: o.entity, amount: w.damage, knock, by: who.id, weapon: Some(WeaponKind::Aura) });
             }
         });
     }
@@ -762,6 +770,7 @@ fn orbit(
     mut dmg: MessageWriter<DamageMsg>,
     mut players: Query<(Entity, &Player, &Transform, &Stats, &Inventory, &mut PlayerState, Has<Downed>)>,
     mut blades: Query<(Entity, &mut Transform, &mut OrbitBlade), Without<Player>>,
+    mut sfx: MessageWriter<PlaySfx>,
 ) {
     let dt = time.delta_secs();
     for (owner, who, p, stats, inv, mut state, down) in &mut players {
@@ -786,6 +795,9 @@ fn orbit(
                 ));
             }
             state.orbit_spawned = amount;
+            if amount > 0 {
+                sfx.write(PlaySfx(Sfx::Orbit));
+            }
             continue;
         }
         let Some(w) = w else { continue };
@@ -821,7 +833,7 @@ fn orbit(
             for (target, tpos) in new_hits {
                 blade.hits.push((target, w.cooldown));
                 let knock = (tpos - ppos).normalize_or_zero() * w.knockback;
-                dmg.write(DamageMsg { target, amount: w.damage, knock, by: who.id, weapon: WeaponKind::Orbit });
+                dmg.write(DamageMsg { target, amount: w.damage, knock, by: who.id, weapon: Some(WeaponKind::Orbit) });
             }
         }
     }
@@ -889,7 +901,7 @@ fn holy_pools(
         grid.query(pos, r, |o| {
             if o.pos.distance_squared(pos) < (r + o.radius).powi(2) {
                 let knock = (o.pos - pos).normalize_or_zero() * pool.knock;
-                dmg.write(DamageMsg { target: o.entity, amount: pool.damage, knock, by: pool.owner, weapon: WeaponKind::HolyWater });
+                dmg.write(DamageMsg { target: o.entity, amount: pool.damage, knock, by: pool.owner, weapon: Some(WeaponKind::HolyWater) });
             }
         });
     }

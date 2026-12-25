@@ -53,6 +53,10 @@ pub enum Fx {
     BlastFire,
     BlastFrost,
     BlastDark,
+    /// Yıldırım Asası: gökten inen şimşek (Movix)
+    Lightning,
+    /// Şifa Alanı'nda iyileşen oyuncunun üstündeki oklar (Movix)
+    Heal,
 }
 
 impl Fx {
@@ -70,7 +74,7 @@ impl Fx {
             Fx::Flame => (e(1, 21), 28.0, 0.0, 0.0),
             Fx::Web => (e(0, 24), 22.0, 0.0, 4.0),
             Fx::Blood => (e(5, 24), 22.0, 0.0, 0.0),
-            Fx::Ice => (e(2, 21), 26.0, 0.0, 6.0),
+            Fx::Ice => (e(2, 21), 52.0, 0.0, 6.0),
             Fx::Shadow => (e(3, 24), 24.0, 0.0, 0.0),
             Fx::Spark => (e(6, 21), 28.0, 0.0, 0.0),
             Fx::Holy => (e(7, 22), 64.0, 0.0, 0.0),
@@ -78,6 +82,9 @@ impl Fx {
             Fx::BlastFire => (e(0, 0), 96.0, 0.0, 0.0),
             Fx::BlastFrost => (e(3, 6), 96.0, 0.0, 0.0),
             Fx::BlastDark => (e(0, 3), 96.0, 0.0, 0.0),
+            // Yalnızca sayfadan çizilirler (hücre kullanılmaz)
+            Fx::Lightning => (e(6, 21), 144.0, 0.0, 0.0),
+            Fx::Heal => (e(6, 21), 64.0, 0.0, 0.0),
         }
     }
 
@@ -86,7 +93,7 @@ impl Fx {
     }
 }
 
-const ALL_FX: [Fx; 15] = [
+const ALL_FX: [Fx; 17] = [
     Fx::Holy,
     Fx::MagicBolt,
     Fx::Arrow,
@@ -102,15 +109,20 @@ const ALL_FX: [Fx; 15] = [
     Fx::BlastFire,
     Fx::BlastFrost,
     Fx::BlastDark,
+    Fx::Lightning,
+    Fx::Heal,
 ];
 
-/// Pixlender paketindeki efekt sayfası (varsa DawnLike hücresinin yerine kullanılır)
+/// Efekt sayfası (Pixlender ya da Movix) (varsa DawnLike hücresinin yerine kullanılır)
 fn sheet_of(fx: Fx) -> Option<&'static str> {
     match fx {
         Fx::Arrow => Some("efektler/ok_14_three_quarter_3b"),
         Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
         Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
-        Fx::BlastFire => Some("efektler/ates_patlama_24_three_quarter_3b"),
+        Fx::BlastFire => Some("efektler/bomba_patlama_32_three_quarter"),
+        Fx::Ice => Some("efektler/buz_oku_28_three_quarter"),
+        Fx::Lightning => Some("efektler/simsek_carpma_48_three_quarter"),
+        Fx::Heal => Some("efektler/iyilesme_32_three_quarter"),
         _ => None,
     }
 }
@@ -161,7 +173,8 @@ pub struct Spin(pub f32);
 struct Burst {
     life: f32,
     max: f32,
-    size: f32,
+    /// Sayfa animasyonu büyüyüp sönmeyi kendi içinde çiziyor
+    sheet: bool,
 }
 
 /// Efekt isteği
@@ -214,20 +227,33 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
             continue;
         }
         count += 1;
-        let (sprite, anim) = art.0[&msg.fx].make(msg.size);
-        let life = match msg.fx {
+        let z = match msg.fx {
+            Fx::Lightning => 9.6,
+            f if f.big() => 9.5,
+            _ => 9.0,
+        };
+        commands.spawn((burst(&art, msg.fx, msg.size), Transform::from_translation(msg.pos.extend(z))));
+    }
+}
+
+fn burst(art: &FxArt, fx: Fx, size: f32) -> impl Bundle {
+    let look = &art.0[&fx];
+    let (sprite, anim) = look.make(size);
+    let (sheet, life) = match look {
+        FxLook::Sheet(clip) => (true, clip.info.durations.iter().sum()),
+        FxLook::Cell(_) => (false, match fx {
             Fx::Holy => 0.6,
             f if f.big() => 0.45,
             _ => 0.22,
-        };
-        commands.spawn((
-            Burst { life, max: life, size: msg.size },
-            GameEntity,
-            sprite,
-            anim,
-            Transform::from_translation(msg.pos.extend(if msg.fx.big() { 9.5 } else { 9.0 })),
-        ));
-    }
+        }),
+    };
+    (Burst { life, max: life, sheet }, GameEntity, sprite, anim)
+}
+
+/// İyileşen oyuncunun üstünde, onunla birlikte hareket eden şifa efekti
+pub fn spawn_heal(commands: &mut Commands, art: &FxArt, player: Entity) {
+    // Sayfanın pivotu halkanın merkezi: oyuncunun ayağının hizasına
+    commands.spawn((burst(art, Fx::Heal, 64.0), ChildOf(player), Transform::from_xyz(0.0, -26.0, 0.5)));
 }
 
 fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Burst, &mut Sprite, &mut Transform)>) {
@@ -237,10 +263,13 @@ fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &m
             commands.entity(e).despawn();
             continue;
         }
+        if b.sheet {
+            sprite.color = Color::WHITE.with_alpha(alpha());
+            continue;
+        }
         let k = 1.0 - b.life / b.max;
         t.scale = Vec3::splat(0.7 + k * 0.5);
         sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0) * alpha());
-        let _ = b.size;
     }
 }
 

@@ -289,10 +289,11 @@ pub fn player_move(
     clock: Res<crate::RunClock>,
     mut q: Query<(&Player, &Stats, &mut PlayerState, &mut Transform, &mut Sprite), Without<Downed>>,
     blessings: Res<crate::events::Blessings>,
+    brain: Option<Res<crate::bot::BotBrain>>,
 ) {
     for (p, stats, mut state, mut t, mut sprite) in &mut q {
         let dir = match p.device {
-            Device::Bot(n) => crate::testmode::auto_direction(&clock, n),
+            Device::Bot(n) => brain.as_ref().map_or_else(|| crate::testmode::auto_direction(&clock, n), |b| b.dirs[(n as usize).min(2)]),
             d => move_vector(d, &keys, &pads, &bindings),
         };
         if dir != Vec2::ZERO {
@@ -370,6 +371,8 @@ fn contact_damage(
     mut next: ResMut<NextState<GameState>>,
     mut sfx: MessageWriter<PlaySfx>,
     mut banner: MessageWriter<ShowBanner>,
+    mut juice: MessageWriter<crate::juice::Juice>,
+    blessings: Res<crate::events::Blessings>,
 ) {
     let alive_before = q.iter().count();
     let mut downed = 0;
@@ -380,11 +383,15 @@ fn contact_damage(
         }
         let pos = t.translation.truncate();
         let mut total = 0.0;
+        // Ölçüm için: temas, mermi ve alan hasarı ayrı ayrı
+        let mut by = [0.0f32; 3];
         grid.query(pos, PLAYER_RADIUS, |en| {
             if en.pos.distance_squared(pos) < (en.radius + PLAYER_RADIUS).powi(2) {
                 total += en.damage;
             }
         });
+        total *= blessings.enemy_damage_mult();
+        by[0] = total;
         // Düşman mermileri
         for (be, bt, bolt) in &bolts {
             if bt.translation.truncate().distance_squared(pos) < (PLAYER_RADIUS + 7.0).powi(2) {
@@ -393,6 +400,7 @@ fn contact_damage(
                 commands.entity(be).despawn();
             }
         }
+        by[1] = total - by[0];
         // Patlayan / yanan alanlar
         for (ht, h) in &hazards {
             if h.active() && ht.translation.truncate().distance_squared(pos) < (h.radius + PLAYER_RADIUS * 0.5).powi(2) {
@@ -403,11 +411,17 @@ fn contact_damage(
         if total <= 0.0 {
             continue;
         }
+        by[2] = total - by[0] - by[1];
         let hit = (total - stats.armor).max(1.0);
-        run.get(p.id).taken += hit.min(hp.cur.max(0.0));
+        let real = hit.min(hp.cur.max(0.0));
+        run.get(p.id).taken += real;
+        for (sum, part) in run.get(p.id).taken_by.iter_mut().zip(by) {
+            *sum += real * part / total;
+        }
         hp.cur -= hit;
         state.invuln = IFRAMES;
         sfx.write(PlaySfx(Sfx::Hurt));
+        juice.write(crate::juice::Juice::Hurt);
         if hp.cur > 0.0 {
             buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Hurt));
             continue;
@@ -424,6 +438,7 @@ fn contact_damage(
             hp.cur = 0.0;
             commands.entity(e).insert(Downed);
             run.get(p.id).downed_at = Some(clock.elapsed);
+            info!("DUSTU P{} t{:.0} son vurus temas={:.0} mermi={:.0} alan={:.0}", p.id + 1, clock.elapsed, by[0], by[1], by[2]);
             buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Down));
             let _ = &mut vis;
             downed += 1;

@@ -9,7 +9,6 @@ use crate::enemy::{Enemy, Knockback};
 use crate::glow::Glow;
 use crate::player::{Downed, Player, centroid};
 use crate::rng::Rng;
-use crate::sprites::{Art, Cell};
 use crate::{GameEntity, GameSet, GameState};
 use bevy::prelude::*;
 
@@ -19,9 +18,6 @@ pub struct Brazier;
 /// Şamdanın titreyen ışığı
 #[derive(Component)]
 struct Flicker(f32);
-
-#[derive(Resource)]
-struct BrazierArt(Art);
 
 #[derive(Resource)]
 struct BrazierTimer(f32);
@@ -38,9 +34,6 @@ pub struct BrazierPlugin;
 impl Plugin for BrazierPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(BrazierTimer(60.0))
-            .add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
-                commands.insert_resource(BrazierArt(Art::load(Cell::still("Objects/Decor0", 3, 8), &server)));
-            })
             .add_systems(OnEnter(GameState::Starting), |mut t: ResMut<BrazierTimer>| t.0 = 60.0)
             .add_systems(Update, (spawn, flicker).in_set(GameSet::Pickup));
     }
@@ -51,8 +44,8 @@ fn spawn(
     mut commands: Commands,
     time: Res<Time>,
     mut timer: ResMut<BrazierTimer>,
-    art: Res<BrazierArt>,
     glow: Res<Glow>,
+    server: Res<AssetServer>,
     mut rng: ResMut<Rng>,
     party: Query<&Transform, (With<Player>, Without<Downed>)>,
     braziers: Query<(Entity, &Transform), With<Brazier>>,
@@ -75,20 +68,23 @@ fn spawn(
         return;
     }
     let pos = center + rng.unit_vec() * rng.range(450.0, 750.0);
+    // Fener: alevi direğin sağındaki camda
+    let sprite = crate::props::FENER_1.sprite(&server).0;
+    let light = Vec2::new(10.0, 8.0);
     commands
         .spawn((
             Brazier,
             Enemy { hp: 1.0, damage: 0.0, speed: 0.0, radius: 14.0, xp: 0, kb_resist: 1.0, base_color: Color::WHITE },
             Knockback::default(),
             GameEntity,
-            art.0.sprite(48.0),
+            sprite,
             Transform::from_translation(pos.extend(4.0)),
         ))
         .with_children(|c| {
             c.spawn((
                 Flicker(rng.f32() * 6.0),
                 Sprite { image: glow.soft.clone(), color: Color::srgba(1.0, 0.65, 0.3, 0.3), custom_size: Some(Vec2::splat(120.0)), ..default() },
-                Transform::from_xyz(0.0, 6.0, -0.5),
+                Transform::from_translation(light.extend(-0.5)),
             ));
         });
 }

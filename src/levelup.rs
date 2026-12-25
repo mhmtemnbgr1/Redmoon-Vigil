@@ -342,7 +342,17 @@ fn pick(
         }
     }
     if test.is_some() {
-        chosen = Some(0);
+        // Denge botu makul bir oyuncu gibi seçer: silah yükselt, yeni silah al, yoksa ilk seçenek
+        chosen = Some(if crate::bot::enabled() {
+            let offer = &screen.offer;
+            offer
+                .iter()
+                .position(|c| matches!(c, Choice::UpWeapon(_)))
+                .or_else(|| offer.iter().position(|c| matches!(c, Choice::NewWeapon(_))))
+                .unwrap_or(0)
+        } else {
+            0
+        });
     }
     let reroll = f.just(Action::Reroll) && c.rerolls > 0;
     let skip = f.just(Action::Skip) && c.skips > 0;

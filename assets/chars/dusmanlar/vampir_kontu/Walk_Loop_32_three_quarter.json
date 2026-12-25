@@ -1,0 +1,76 @@
+{
+ "format": "pixlender.sprites/4",
+ "character": "dusmanlar/vampir_kontu",
+ "animation": "Walk_Loop",
+ "source": "movix",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 32,
+ "fps": 10.0,
+ "frames": 8,
+ "durations": [
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1
+ ],
+ "loop": true,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  32,
+  36
+ ],
+ "pivot": [
+  16,
+  32
+ ],
+ "generator": "movix.blender3d",
+ "ground_speed": 1.5774,
+ "velocity_px": {
+  "right": [
+   28.39,
+   -0.0
+  ],
+  "front_right": [
+   20.08,
+   10.04
+  ],
+  "front": [
+   0.0,
+   14.2
+  ],
+  "front_left": [
+   -20.08,
+   10.04
+  ],
+  "left": [
+   -28.39,
+   0.0
+  ],
+  "back_left": [
+   -20.08,
+   -10.04
+  ],
+  "back": [
+   -0.0,
+   -14.2
+  ],
+  "back_right": [
+   20.08,
+   -10.04
+  ]
+ }
+}

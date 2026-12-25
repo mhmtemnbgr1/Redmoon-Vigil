@@ -80,6 +80,14 @@ fn start(
         save.language = crate::lang::Lang::En;
         crate::lang::set(save.language);
     }
+    // Denge ölçümü: güçlendirmesiz, doğrudan oyuna (bkz. bot.rs)
+    if crate::bot::enabled() {
+        time.set_relative_speed(1.0);
+        test.shots.clear();
+        test.paused_once = true;
+        next.set(GameState::Starting);
+        return;
+    }
     // Test için sadece bellekte: biraz altın ve birkaç yetenek (dosyaya yazılmaz)
     save.gold = 2500;
     for (id, r) in [("might", 2), ("maxhp", 3), ("magnet", 2), ("reroll", 1), ("revival", 0)] {
@@ -165,6 +173,7 @@ fn game_over_shot(
     progress: Res<crate::pickups::Progress>,
     run: Res<crate::scoreboard::RunStats>,
     sel: Res<Selection>,
+    gold: Res<crate::pickups::RunGold>,
     mut frames: Local<u32>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -176,19 +185,22 @@ fn game_over_shot(
             .map(|i| {
                 let s = &run.0[i];
                 format!(
-                    "P{} sv{} oldurme{} hasar{:.0} alinan{:.0} dustu{}",
+                    "P{} sv{} oldurme{} hasar{:.0} alinan{:.0} temas{:.0} mermi{:.0} alan{:.0} dustu{}",
                     i + 1,
                     progress.get(i as u8).level,
                     s.kills,
                     s.damage,
                     s.taken,
+                    s.taken_by[0],
+                    s.taken_by[1],
+                    s.taken_by[2],
                     s.downed_at.map(|t| format!("{t:.0}")).unwrap_or("-".into())
                 )
             })
             .collect();
-        info!("DENGE sure={:.0} | {}", clock.elapsed, per.join(" | "));
+        info!("DENGE sure={:.0} altin={} | {}", clock.elapsed, gold.0, per.join(" | "));
     }
-    if *frames == 10 {
+    if *frames == 10 && !crate::bot::enabled() {
         let path = format!("{}/shot_oldu.png", test.dir);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
     }
@@ -206,7 +218,7 @@ fn victory_shot(
     mut next: ResMut<NextState<GameState>>,
 ) {
     *frames += 1;
-    if *frames == 20 {
+    if *frames == 20 && !crate::bot::enabled() {
         let path = format!("{}/shot_zafer_{:03}s.png", test.dir, clock.elapsed as u32);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
     }
@@ -247,6 +259,7 @@ fn pause_shot(
 }
 
 /// VAMPIR_BOSS=1: koşu başlayınca saati boss'tan 6 sn öncesine al, fotoğrafları boss dövüşüne kaydır.
+/// VAMPIR_BOSS=ara: aynısı bölüm ortasındaki boss için.
 fn boss_jump(
     mut clock: ResMut<RunClock>,
     mut players: Query<&mut crate::player::PlayerState, With<crate::player::Player>>,
@@ -258,7 +271,8 @@ fn boss_jump(
         return;
     }
     *done = true;
-    let t0 = sel.stage().boss_minute as f32 * 60.0 - 6.0;
+    let mid = std::env::var("VAMPIR_BOSS").is_ok_and(|v| v == "ara");
+    let t0 = if mid { crate::stages::MID_BOSS_AT } else { sel.stage().boss_minute as f32 * 60.0 } - 6.0;
     clock.elapsed = t0;
     // VAMPIR_LEN verilmişse boss'tan sonra o kadar sürer (sonsuz modu görmek için)
     let len = std::env::var("VAMPIR_LEN").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(40.0);

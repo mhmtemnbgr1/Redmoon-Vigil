@@ -25,9 +25,10 @@ pub enum Action {
     Skip,
     Banish,
     Dash,
+    Special,
 }
 
-pub const ACTIONS: [Action; 11] = [
+pub const ACTIONS: [Action; 12] = [
     Action::Up,
     Action::Down,
     Action::Left,
@@ -39,6 +40,7 @@ pub const ACTIONS: [Action; 11] = [
     Action::Skip,
     Action::Banish,
     Action::Dash,
+    Action::Special,
 ];
 
 impl Action {
@@ -55,6 +57,7 @@ impl Action {
             Action::Skip => crate::lang::t("Atla", "Skip"),
             Action::Banish => crate::lang::t("Yasakla", "Banish"),
             Action::Dash => crate::lang::t("Atılma", "Dash"),
+            Action::Special => crate::lang::t("Özel Güç", "Special"),
         }
     }
 
@@ -72,6 +75,7 @@ impl Action {
             Action::Skip => "skip",
             Action::Banish => "banish",
             Action::Dash => "dash",
+            Action::Special => "special",
         }
     }
 
@@ -92,6 +96,7 @@ impl Action {
             Action::Skip => KeyCode::KeyX,
             Action::Banish => KeyCode::KeyB,
             Action::Dash => KeyCode::ShiftLeft,
+            Action::Special => KeyCode::KeyE,
         }
     }
 
@@ -108,6 +113,7 @@ impl Action {
             Action::Skip => GamepadButton::West,
             Action::Banish => GamepadButton::RightTrigger,
             Action::Dash => GamepadButton::RightTrigger2,
+            Action::Special => GamepadButton::LeftTrigger2,
         }
     }
 

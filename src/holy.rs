@@ -21,6 +21,8 @@ pub const PRIEST: usize = 3;
 #[derive(Component)]
 pub struct HealField {
     tick: f32,
+    /// Görsel efekt sayacı
+    pulse: u8,
 }
 
 /// Şifa alanının görseli: kenarı yumuşakça parlayan saydam yeşil ışık (bkz. glow.rs)
@@ -46,7 +48,7 @@ impl Plugin for HolyPlugin {
         app.add_observer(|trigger: On<Add<Hero>>, heroes: Query<&Hero>, mut commands: Commands| {
             let e = trigger.event().entity;
             if heroes.get(e).is_ok_and(|h| h.0 == PRIEST) {
-                commands.entity(e).insert(HealField { tick: TICK });
+                commands.entity(e).insert(HealField { tick: TICK, pulse: 0 });
             }
         })
         .add_systems(Update, heal_field.in_set(GameSet::Weapons));
@@ -61,7 +63,8 @@ fn heal_field(
     progress: Res<Progress>,
     glow: Res<crate::glow::Glow>,
     mut priests: Query<(Entity, &Player, &Transform, &Stats, &mut HealField, Has<Downed>)>,
-    mut party: Query<(&Transform, &mut Health), (With<Player>, Without<Downed>)>,
+    mut party: Query<(Entity, &Transform, &mut Health), (With<Player>, Without<Downed>)>,
+    fx: Res<crate::fx::FxArt>,
     mut visuals: Query<(Entity, &FieldVisual, &mut Transform, &mut Sprite, &mut Visibility), Without<Player>>,
 ) {
     let dt = time.delta_secs();
@@ -101,8 +104,13 @@ fn heal_field(
         }
         field.tick = TICK;
         let heal = heal_per_sec(progress.get(p.id).level as f32) * TICK;
-        for (ot, mut hp) in &mut party {
+        // Efekt her 3 tikte bir (1.5 sn): sürekli yanıp sönmesin
+        field.pulse = (field.pulse + 1) % 3;
+        for (ally, ot, mut hp) in &mut party {
             if ot.translation.truncate().distance_squared(pos) < radius * radius {
+                if field.pulse == 0 && hp.cur < hp.max {
+                    crate::fx::spawn_heal(&mut commands, &fx, ally);
+                }
                 hp.cur = (hp.cur + heal).min(hp.max);
             }
         }

@@ -4,6 +4,8 @@
 use bevy::prelude::*;
 
 mod abilities;
+mod bot;
+mod bond;
 mod brazier;
 mod chars;
 mod chest;
@@ -20,13 +22,17 @@ mod holy;
 mod hud;
 mod icons;
 mod input;
+mod juice;
 mod items;
+mod landscape;
 mod lang;
 mod levelup;
 mod lobby;
 mod menu;
+mod moon;
 mod pickups;
 mod player;
+mod props;
 mod rng;
 mod respawn;
 mod rumble;
@@ -37,6 +43,7 @@ mod settings;
 mod sheets;
 mod sfx;
 mod skills;
+mod special;
 mod spatial;
 mod sprites;
 mod stages;
@@ -162,7 +169,8 @@ fn main() {
             sprites::SpritesPlugin,
         ))
         .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin, respawn::RespawnPlugin))
-        .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, vfx::VfxPlugin, testmode::TestModePlugin))
+        .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin))
+        .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, juice::JuicePlugin, vfx::VfxPlugin, testmode::TestModePlugin, bot::BotPlugin))
         .add_systems(Startup, (setup_camera, install_font, load_bindings))
         .add_systems(Update, set_window_icon)
         .add_systems(OnEnter(GameState::Starting), start_run)

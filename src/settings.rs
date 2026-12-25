@@ -33,7 +33,7 @@ struct SettingsUi;
 #[derive(Component)]
 struct Row(usize);
 
-const ROWS: usize = 9;
+const ROWS: usize = 10;
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
 const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
 
@@ -89,8 +89,9 @@ fn label(save: &SaveData, row: usize) -> (String, String) {
         3 => (t("Tam ekran", "Fullscreen").into(), onoff(save.fullscreen)),
         4 => (t("Hasar sayıları", "Damage numbers").into(), onoff(save.damage_numbers)),
         5 => (t("Silah efektleri görünürlüğü", "Weapon effects visibility").into(), bar(save.fx_alpha)),
-        6 => ("Dil / Language".into(), format!("<  {}  >", save.language.name())),
-        7 => (t("Kontroller ve tuş atama", "Controls & key bindings").into(), ">".into()),
+        6 => (t("Ekran sarsıntısı", "Screen shake").into(), onoff(save.screen_shake)),
+        7 => ("Dil / Language".into(), format!("<  {}  >", save.language.name())),
+        8 => (t("Kontroller ve tuş atama", "Controls & key bindings").into(), ">".into()),
         _ => (t("Geri", "Back").into(), String::new()),
     }
 }
@@ -215,11 +216,12 @@ fn input(
                 // %20 ile %100 arası; sağa basınca en üstten en alta sarar
                 save.fx_alpha = if delta > 0 { if save.fx_alpha >= 10 { 2 } else { save.fx_alpha + 1 } } else { save.fx_alpha.saturating_sub(1).max(2) };
             }
-            6 => {
+            6 => save.screen_shake = !save.screen_shake,
+            7 => {
                 save.language = save.language.toggle();
                 crate::lang::set(save.language);
             }
-            7 => {
+            8 => {
                 if delta > 0 {
                     next.set(GameState::Controls);
                     return;

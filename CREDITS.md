@@ -17,6 +17,13 @@ Oyunun krediler ekranında (ana menü veya ölüm ekranında **C**) bu liste gö
   - Palet: **DawnBringer 16** (DawnBringer)
   - Animasyonlar: **Quaternius – Universal Animation Library** — CC0
 
+- **Movix efektleri ve Vampir Kontu** (patlama, şimşek, buz oku, şifa; `assets/chars`): bu oyun için
+  Movix ile üretildi. Palet: DawnBringer 16.
+- **Çevre nesneleri** (`assets/props`; orman, mezarlık, zindan): bu oyun için Movix ile üretildi.
+  Zemin dokuları oyun açılırken kodla çizilir (`src/ground.rs`).
+- **Kızıl Ejderha, Örümcek Ana, Taş Golem** (`assets/chars/bosslar`): Movix ile 2 boyutlu piksel çizim
+  olarak üretildi (tek yön; sola yürürken aynalanır).
+
 ## Font
 
 - **Pixelify Sans** — The Pixelify Sans Project Authors — **SIL Open Font License 1.1**
@@ -25,6 +32,9 @@ Oyunun krediler ekranında (ana menü veya ölüm ekranında **C**) bu liste gö
   Neden gerekli: Bevy'nin varsayılan fontunda Türkçe karakterler (ş, ğ, ı, İ, ç, ö, ü) yok; CC0 piksel fontların hiçbirinde de yoktu.
 
 ## Ses
+
+- **Redmoon efektleri, boss müziği, zafer ve yenilgi cıngılları** (`assets/audio/sfx/redmoon`,
+  `assets/audio/music/redmoon`): bu oyun için Movix ile sentezlendi.
 
 - **8-bit Sound Effect Pack** (Game SFX by Owlish Media) — CC0
   https://opengameart.org/content/8-bit-sound-effect-pack

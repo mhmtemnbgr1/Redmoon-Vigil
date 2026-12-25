@@ -22,6 +22,8 @@ pub struct PStats {
     /// Verilen hasar (düşmanın kalan canıyla sınırlı, taşan hasar sayılmaz)
     pub damage: f32,
     pub taken: f32,
+    /// Alınan hasarın kaynağı: temas, mermi, alan
+    pub taken_by: [f32; 3],
     pub xp: u32,
     pub gold: u32,
     pub by_weapon: [f32; crate::weapons::ALL_WEAPONS.len()],

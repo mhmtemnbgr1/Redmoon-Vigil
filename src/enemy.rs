@@ -31,6 +31,8 @@ pub enum EnemyKind {
     Spider,
     Brute,
     Wraith,
+    /// Üstüne atılıp kan küresi fırlatan soylu vampir
+    VampireCount,
     // Uzaktan saldıranlar
     Archer,
     Necromancer,
@@ -46,9 +48,15 @@ pub enum EnemyKind {
     OrcWarlord,
     BoneKing,
     DemonLord,
+    // Ara bosslar
+    SpiderQueen,
+    StoneGolem,
 }
 
-pub const ALL_KINDS: [EnemyKind; 20] = [
+pub const ALL_KINDS: [EnemyKind; 23] = [
+    EnemyKind::SpiderQueen,
+    EnemyKind::StoneGolem,
+    EnemyKind::VampireCount,
     EnemyKind::OrcWarlord,
     EnemyKind::BoneKing,
     EnemyKind::DemonLord,
@@ -107,6 +115,7 @@ fn def(kind: EnemyKind) -> EnemyDef {
         Spider => d(22.0, 10.0, 95.0, 12.0, 3, 0.2, c("Characters/Pest", 1, 4), 48.0),
         Brute => d(80.0, 16.0, 50.0, 20.0, 8, 0.7, c("Characters/Undead", 6, 0), 64.0),
         Wraith => d(45.0, 14.0, 85.0, 14.0, 5, 0.4, c("Characters/Undead", 2, 5), 48.0),
+        VampireCount => d(55.0, 13.0, 90.0, 13.0, 7, 0.4, c("Characters/Undead", 1, 7), 48.0),
         Archer => d(22.0, 6.0, 75.0, 12.0, 5, 0.2, c("Characters/Humanoid", 1, 5), 48.0),
         Necromancer => d(30.0, 6.0, 65.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 48.0),
         FireImp => d(26.0, 6.0, 90.0, 11.0, 6, 0.1, c("Characters/Demon", 2, 3), 40.0),
@@ -114,10 +123,13 @@ fn def(kind: EnemyKind) -> EnemyDef {
         Demon => d(900.0, 30.0, 75.0, 30.0, 80, 0.95, c("Characters/Demon", 1, 1), 80.0),
         VampireLord => d(4000.0, 35.0, 70.0, 40.0, 200, 1.0, c("Characters/Undead", 1, 7), 128.0),
         Lich => d(6000.0, 40.0, 65.0, 40.0, 300, 1.0, c("Characters/Undead", 2, 6), 128.0),
-        Dragon => d(9000.0, 50.0, 60.0, 52.0, 500, 1.0, c("Characters/Reptile", 1, 3), 160.0),
+        Dragon => d(9000.0, 50.0, 60.0, 52.0, 500, 1.0, c("Characters/Reptile", 1, 3), 135.0),
         OrcWarlord => d(7000.0, 45.0, 72.0, 44.0, 350, 1.0, c("Characters/Humanoid", 1, 5), 128.0),
         BoneKing => d(7500.0, 42.0, 62.0, 40.0, 380, 1.0, c("Characters/Undead", 2, 6), 128.0),
         DemonLord => d(9500.0, 50.0, 66.0, 44.0, 520, 1.0, c("Characters/Demon", 1, 1), 136.0),
+        // Movix 2 boyutlu çizimler: boy / çizim boyu = piksel ölçeği (~2.6-3, diğer bosslar gibi iri)
+        SpiderQueen => d(2600.0, 26.0, 72.0, 44.0, 150, 1.0, c("Characters/Pest", 1, 4), 84.0),
+        StoneGolem => d(2800.0, 32.0, 48.0, 42.0, 170, 1.0, c("Characters/Undead", 6, 0), 125.0),
     }
 }
 
@@ -139,6 +151,7 @@ impl EnemyKind {
             Spider => crate::lang::tx("Örümcek"),
             Brute => crate::lang::tx("Ogre"),
             Wraith => crate::lang::tx("Ruh Biçen"),
+            VampireCount => crate::lang::tx("Vampir Kontu"),
             Archer => crate::lang::tx("Haydut Okçu"),
             Necromancer => crate::lang::tx("Nekromant"),
             FireImp => crate::lang::tx("Ateş İblisi"),
@@ -150,6 +163,8 @@ impl EnemyKind {
             OrcWarlord => crate::lang::tx("Ork Savaş Ağası"),
             BoneKing => crate::lang::tx("Kemik Kral"),
             DemonLord => crate::lang::tx("İblis Lordu"),
+            SpiderQueen => crate::lang::tx("Örümcek Ana"),
+            StoneGolem => crate::lang::tx("Taş Golem"),
         }
     }
 }
@@ -165,6 +180,7 @@ fn load_art(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMu
 
 /// Vurulunca kısa süre bu renge boyanır.
 const FLASH_TINT: Color = Color::srgb(1.0, 0.35, 0.35);
+const BOSS_FLASH_TINT: Color = Color::srgb(1.0, 0.82, 0.82);
 
 #[derive(Component)]
 pub struct Enemy {
@@ -195,6 +211,10 @@ pub struct Boss {
     pub name: &'static str,
     pub max_hp: f32,
 }
+
+/// Bölüm ortasında gelen boss: ölünce bölüm bitmez, sandık düşürür
+#[derive(Component)]
+pub struct MidBoss;
 
 #[derive(Component)]
 pub enum EnemyAi {
@@ -254,6 +274,7 @@ pub struct Spawner {
     last_minute: i32,
     /// Bu koşuda gelen boss sayısı
     pub bosses: u32,
+    mid_done: bool,
 }
 
 impl Spawner {
@@ -279,7 +300,7 @@ pub struct EnemyPlugin;
 
 impl Plugin for EnemyPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Spawner { timer: 0.0, ranged_timer: 30.0, last_minute: -1, bosses: 0 })
+        app.insert_resource(Spawner { timer: 0.0, ranged_timer: 30.0, last_minute: -1, bosses: 0, mid_done: false })
             .init_resource::<Endless>()
             .add_systems(Startup, load_art)
             .add_systems(OnEnter(GameState::Starting), reset_spawner)
@@ -301,6 +322,7 @@ fn reset_spawner(mut s: ResMut<Spawner>, mut endless: ResMut<Endless>) {
     s.ranged_timer = 30.0;
     s.last_minute = -1;
     s.bosses = 0;
+    s.mid_done = false;
 }
 
 /// Bir düşman oluşturur ve entity'sini döndürür (elit/boss işareti eklemek için).
@@ -384,6 +406,20 @@ fn spawner(
         * stage.hp_mult
         * (1.0 + curse);
 
+    // Ara boss: bir kez, bölüm ortasında (bölüm bossuna 1 dakikadan az kaldıysa atlanır)
+    if let Some(kind) = stage.mid_boss {
+        let last = stage.boss_minute as f32 * 60.0 - 60.0;
+        if !s.mid_done && (crate::stages::MID_BOSS_AT..last).contains(&clock.elapsed) && live_bosses.is_empty() {
+            s.mid_done = true;
+            let scale = stage.hp_mult * (1.0 + (party_size - 1.0) * 0.7) * (1.0 + progress.top_level() as f32 * 0.01);
+            let pos = ppos + rng.unit_vec() * 450.0;
+            let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, scale, curse);
+            let max_hp = def(kind).hp * scale;
+            commands.entity(e).insert((Boss { name: kind.name(), max_hp }, MidBoss, Flying));
+            music.write(PlayMusic(Some(BOSS_MUSIC)));
+        }
+    }
+
     // Boss zamanı: ilki `boss_minute`'ta; sonra her 5 dakikada bir yenisi (önceki ölmüşse)
     if clock.elapsed >= s.next_boss_at(stage) && live_bosses.is_empty() {
         let n = s.bosses;
@@ -421,10 +457,15 @@ fn spawner(
             }
         }
         if minute >= 4 && minute % 4 == 0 {
-            // Çember: oyuncunun etrafında kapanan halka
+            // Çember: oyuncunun etrafında kapanan halka. Rastgele bir çeyreği açık kalır: tam kapalı
+            // halka, canı dolu oyuncuyu bile birkaç saniyede öldürüyordu
             let n = 48;
+            let gap = rng.range(0.0, TAU);
             for i in 0..n {
                 let a = i as f32 / n as f32 * TAU;
+                if (a - gap).rem_euclid(TAU) < TAU / 4.0 {
+                    continue;
+                }
                 let pos = ppos + Vec2::from_angle(a) * 480.0;
                 spawn_enemy(&mut commands, &art, &mut rng, stage.ring, pos, EnemyAi::Chase, hp_scale, curse);
             }
@@ -466,7 +507,15 @@ fn spawner(
     let overtime = 1.0 + minute.saturating_sub(stage.boss_minute) as f32 * 0.06;
     let min_alive = (w.min_alive as f32 * (1.0 + curse) * (1.0 + (party_size - 1.0) * 0.3) * overtime * blessings.crowd_mult()) as usize
         + stats.charm as usize;
-    let want = if alive < min_alive { min_alive - alive } else { 2 };
+    // Hedefin altındaysa açığı azar azar doldur (öldürülenlerin hepsi aynı anda dönmesin); üstündeyse
+    // yavaşça artır ama iki katında dur. Sınır olmayınca yavaş öldüren kahraman boğuluyordu
+    let want = if alive < min_alive {
+        (min_alive - alive).min(8)
+    } else if alive < min_alive * 2 {
+        2
+    } else {
+        0
+    };
     let count = want.min(MAX_ENEMIES.saturating_sub(alive));
     for _ in 0..count {
         let kind = w.kinds[rng.index(w.kinds.len())];
@@ -488,12 +537,13 @@ fn move_enemies(
         (Entity, &mut Transform, &mut Sprite, &Enemy, &EnemyAi, &mut Knockback, Option<&mut crate::abilities::MoveOverride>),
         Without<Player>,
     >,
+    blessings: Res<crate::events::Blessings>,
 ) {
     let players: Vec<(Entity, Vec2)> = player.iter().map(|(e, t)| (e, t.translation.truncate())).collect();
     if players.is_empty() {
         return;
     }
-    let dt = time.delta_secs();
+    let dt = time.delta_secs() * blessings.time_mult();
     let decay = (-10.0 * dt).exp();
     for (entity, mut t, mut sprite, e, ai, mut kb, over) in &mut enemies {
         if let Some(mut o) = over {
@@ -541,7 +591,7 @@ fn move_enemies(
                 }
             }
         };
-        let vel = dir * e.speed + kb.0;
+        let vel = dir * e.speed * blessings.enemy_speed_mult() + kb.0;
         kb.0 *= decay;
         t.translation += (vel * dt).extend(0.0);
         if dir.x != 0.0 {
@@ -551,7 +601,9 @@ fn move_enemies(
 }
 
 /// Düşmanların üst üste binmemesi için birbirini hafifçe itmesi.
-fn separation(grid: Res<EnemyGrid>, mut enemies: Query<(Entity, &mut Transform, &Enemy), Without<crate::brazier::Brazier>>) {
+#[allow(clippy::type_complexity)]
+fn separation(grid: Res<EnemyGrid>, mut enemies: Query<(Entity, &mut Transform, &Enemy), (Without<crate::brazier::Brazier>, Without<Boss>)>) {
+    // Bosslar kalabalığı iter ama kendileri itilmez (yoksa titreyip yön değiştirirler)
     let mut pushes: Vec<(Entity, Vec2)> = Vec::new();
     for (entity, t, e) in &enemies {
         let pos = t.translation.truncate();
@@ -601,12 +653,13 @@ fn reposition_far(
 fn hit_flash(
     mut commands: Commands,
     time: Res<Time>,
-    mut q: Query<(Entity, &mut HitFlash, &mut Sprite, &Enemy)>,
+    mut q: Query<(Entity, &mut HitFlash, &mut Sprite, &Enemy, Has<Boss>)>,
 ) {
-    for (entity, mut f, mut sprite, e) in &mut q {
+    for (entity, mut f, mut sprite, e, boss) in &mut q {
         f.0 -= time.delta_secs();
         if f.0 > 0.0 {
-            sprite.color = FLASH_TINT;
+            // Boss sürekli vurulur: koyu kırmızı olursa çizimi hiç görünmez
+            sprite.color = if boss { BOSS_FLASH_TINT } else { FLASH_TINT };
         } else {
             sprite.color = e.base_color;
             commands.entity(entity).remove::<HitFlash>();
@@ -675,8 +728,9 @@ fn move_bolts(
     time: Res<Time>,
     mut hazards: MessageWriter<crate::abilities::HazardMsg>,
     mut q: Query<(Entity, &mut Transform, &mut EnemyBolt)>,
+    blessings: Res<crate::events::Blessings>,
 ) {
-    let dt = time.delta_secs();
+    let dt = time.delta_secs() * blessings.time_mult();
     for (e, mut t, mut b) in &mut q {
         t.translation += (b.vel * dt).extend(0.0);
         // Hafif nabız: mermi görünür olsun

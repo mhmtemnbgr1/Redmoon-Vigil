@@ -1,29 +1,18 @@
 //! Sonsuz zemin ve dekor (rapor bölüm 12).
 //!
-//! Zemin: bölümün kodla üretilen piksel sanatı dokusu (bkz. ground.rs), tek bir döşemeli
-//! sprite olarak kamerayı izler. Doku kendini dikişsiz tekrar ettiği için sonsuz görünür.
-//!
-//! Dekor iki katmandır, ikisi de kamera etrafında sarılır:
-//! - Büyük dekor (ağaç, çalı, mezar taşı, tabut): kümeler hâlinde (koru, mezar sırası), altında gölge.
-//!   Kümelerin arasında açık alanlar kalır.
-//! - Küçük dekor (ot öbeği, kemik, moloz): seyrek, çoğu kümelerin kenarında.
+//! Peyzaj planı (landscape.rs) `WORLD` boyunda tekrar eder. Zemin dokusu (ground.rs) bu planın
+//! yol, su ve döşemeleriyle boyanır; kamerayı tam adımlarla izleyen 3x3 sprite ile sonsuz görünür.
+//! Nesneler, ışık lekeleri ve sis de aynı adımla kamera etrafında sarılır.
 
-use crate::ground::{self, SCALE, SIZE};
+use crate::ground;
+use crate::glow::Glow;
+use crate::landscape::{self, Theme, WORLD};
+use crate::props::{PROP_SCALE, Prop};
 use crate::rng::Rng;
-use crate::sprites::Art;
 use crate::stages::Selection;
 use crate::{GameEntity, GameSet, GameState};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::sprite::SpriteImageMode;
-
-/// Büyük dekor ekranda 48 px (16 × 3), ağaçlar 64 px (16 × 4); küçük dekor 32 px
-const PROP: f32 = 48.0;
-const TREE: f32 = 64.0;
-const SMALL: f32 = 32.0;
-const DECOR_AREA: Vec2 = Vec2::new(2400.0, 1600.0);
-/// Zemin döşemesinin bir karesi ekranda kaç piksel
-const TILE_PX: f32 = SIZE as f32 * SCALE;
 
 /// Kamerayı izleyen zemin
 #[derive(Component)]
@@ -36,11 +25,27 @@ pub struct Obstacle {
     dy: f32,
 }
 
-/// Kamerayla sarılan dekor; `z` taban derinliği (aşağıdakiler öne çizilsin diye y'ye göre kayar)
+/// Kamerayla sarılan her şey
 #[derive(Component)]
-struct Decor {
-    z: f32,
+struct Wraps;
+
+/// Kare kare oynayan nesne (kamp ateşi, meşale)
+#[derive(Component)]
+struct Animated {
+    prop: &'static Prop,
+    offset: f32,
 }
+
+/// Alev ışığının titremesi
+#[derive(Component)]
+struct Flicker {
+    offset: f32,
+    alpha: f32,
+}
+
+/// Mezarlıkta yavaşça sürüklenen sis
+#[derive(Component)]
+struct Fog(f32);
 
 pub struct WorldPlugin;
 
@@ -48,16 +53,12 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Starting), spawn_world)
             .add_systems(PostUpdate, (follow_ground, wrap_decor))
+            .add_systems(Update, (animate, flicker, drift))
             .add_systems(
                 Update,
                 collide.after(GameSet::Movement).before(GameSet::Spatial).run_if(in_state(GameState::Playing)),
             );
     }
-}
-
-/// Dekor alanında rastgele bir nokta
-fn anywhere(rng: &mut Rng) -> Vec2 {
-    Vec2::new(rng.range(-0.5, 0.5) * DECOR_AREA.x, rng.range(-0.5, 0.5) * DECOR_AREA.y)
 }
 
 /// Aşağıda (önde) duran öne çizilsin
@@ -69,95 +70,123 @@ fn spawn_world(
     mut commands: Commands,
     server: Res<AssetServer>,
     sel: Res<Selection>,
+    glow: Res<Glow>,
     mut images: ResMut<Assets<Image>>,
     mut rng: ResMut<Rng>,
     mut clear: ResMut<ClearColor>,
 ) {
     let stage = sel.stage();
     clear.0 = stage.ground_tint;
+    let layout = landscape::build(stage.theme, &mut rng);
 
-    // ----- Zemin: ekranı rahatça kaplayan tek döşemeli sprite -----
-    let texture = images.add(ground::make(&stage.ground_style));
-    commands.spawn((
-        Ground,
-        GameEntity,
-        Sprite {
-            image: texture,
-            custom_size: Some(Vec2::new(TILE_PX * 10.0, TILE_PX * 7.0)),
-            image_mode: SpriteImageMode::Tiled { tile_x: true, tile_y: true, stretch_value: SCALE },
-            ..default()
-        },
-        Transform::from_xyz(0.0, 0.0, -10.0),
-    ));
-    let shadow = images.add(ground::shadow());
-
-    // ----- Büyük dekor: kümeler -----
-    let props: Vec<(Art, bool)> =
-        stage.decor.iter().map(|c| (Art::load(*c, &server), c.sheet.starts_with("Objects/Tree"))).collect();
-    let mut centers: Vec<Vec2> = Vec::new();
-    let mut placed = 0;
-    while placed < stage.decor_count && !props.is_empty() {
-        let center = anywhere(&mut rng);
-        // Kümeler birbirine çok yakın olmasın: arada açık alan kalsın
-        if centers.iter().any(|c| c.distance_squared(center) < 260.0 * 260.0) && rng.f32() < 0.8 {
-            continue;
-        }
-        centers.push(center);
-        // Bir küme çoğunlukla aynı türden birkaç parçadır (koru, mezar sırası)
-        let main = rng.index(props.len());
-        let n = 3 + rng.index(6);
-        let spread = 40.0 + n as f32 * 16.0;
-        let mut here: Vec<Vec2> = Vec::new();
-        for _ in 0..n {
-            let pos = center + rng.unit_vec() * rng.range(0.0, spread);
-            // Üst üste binmesin; oyuncunun başladığı yere de dekor koyma
-            if pos.length() < 150.0 || here.iter().any(|p| p.distance_squared(pos) < 34.0 * 34.0) {
-                continue;
-            }
-            here.push(pos);
-            let pick = if rng.f32() < 0.75 { main } else { rng.index(props.len()) };
-            let (art, tree) = &props[pick];
-            let size = if *tree { TREE } else { PROP };
-            commands
-                .spawn((
-                    Decor { z: -5.0 },
-                    // Ağacın gövdesi, mezar taşının dibi: küçük bir daire
-                    Obstacle { r: size * if *tree { 0.2 } else { 0.28 }, dy: -size * if *tree { 0.3 } else { 0.18 } },
-                    GameEntity,
-                    Sprite { color: stage.decor_tint, flip_x: rng.f32() < 0.5, ..art.sprite(size) },
-                    Transform::from_translation(pos.extend(depth(-5.0, pos))),
-                ))
-                .with_children(|c| {
-                    // Zemine oturtan gölge
+    // ----- Zemin: bir adımlık doku, çevresinde sekiz kopyası -----
+    let texture = images.add(ground::make(stage.theme, &layout));
+    commands
+        .spawn((Ground, GameEntity, Transform::from_xyz(0.0, 0.0, -10.0), Visibility::default()))
+        .with_children(|c| {
+            for x in -1..=1 {
+                for y in -1..=1 {
                     c.spawn((
-                        Sprite { image: shadow.clone(), custom_size: Some(Vec2::new(size * 0.8, size * 0.27)), ..default() },
-                        Transform::from_xyz(0.0, -size * 0.42, -0.6),
+                        Sprite { image: texture.clone(), custom_size: Some(WORLD), ..default() },
+                        Transform::from_translation((Vec2::new(x as f32, y as f32) * WORLD).extend(0.0)),
                     ));
-                });
-            placed += 1;
+                }
+            }
+        });
+
+    // ----- Nesneler -----
+    // Zemine uysun diye bölümün rengine boyanır (alevler boyanmaz)
+    let tint = match stage.theme {
+        Theme::Forest => Color::WHITE,
+        Theme::Graveyard => Color::srgb(0.84, 0.86, 0.96),
+        Theme::Dungeon => Color::srgb(0.74, 0.63, 0.66),
+    };
+    for item in &layout.items {
+        let prop = item.prop;
+        let base = if item.solid { -5.0 } else { -6.0 };
+        let (mut sprite, anchor) = prop.sprite(&server);
+        // Ayağı ortada olmayan nesne çevrilince kaymasın diye yalnız hareketsizler çevrilir
+        sprite.flip_x = item.flip && prop.frames == 1 && (prop.pivot[0] * 2.0 - prop.size[0]).abs() < 1.5;
+        if prop.frames == 1 {
+            sprite.color = tint;
+        }
+        let mut e = commands.spawn((Wraps, GameEntity, sprite, anchor, Transform::from_translation(item.pos.extend(depth(base, item.pos)))));
+        let [_, y, w, h] = prop.hit;
+        if item.solid && w > 0.0 {
+            e.insert(Obstacle { r: w * 0.45 * PROP_SCALE, dy: (prop.pivot[1] - (y + h * 0.5)) * PROP_SCALE });
+        }
+        if prop.frames > 1 {
+            e.insert(Animated { prop, offset: rng.f32() * 6.0 });
+        }
+        if let Some((shade, shade_anchor)) = prop.shadow(&server) {
+            e.with_children(|c| {
+                c.spawn((shade, shade_anchor, Transform::from_xyz(0.0, 0.0, -0.6)));
+            });
         }
     }
 
-    // ----- Küçük dekor: seyrek, çoğu kümelerin kenarında -----
-    let scatter: Vec<Art> = stage.scatter.iter().map(|c| Art::load(*c, &server)).collect();
-    for _ in 0..stage.scatter_count {
-        if scatter.is_empty() {
-            break;
-        }
-        let pos = if !centers.is_empty() && rng.f32() < 0.75 {
-            centers[rng.index(centers.len())] + rng.unit_vec() * rng.range(70.0, 200.0)
-        } else {
-            anywhere(&mut rng)
-        };
-        if pos.length() < 100.0 {
-            continue;
-        }
-        commands.spawn((
-            Decor { z: -6.0 },
+    // ----- Işık lekeleri: zeminin üstünde, nesnelerin altında -----
+    for light in &layout.lights {
+        let alpha = if light.flicker { 0.16 } else { 0.11 };
+        let mut e = commands.spawn((
+            Wraps,
             GameEntity,
-            Sprite { color: stage.decor_tint, flip_x: rng.f32() < 0.5, ..scatter[rng.index(scatter.len())].sprite(SMALL) },
-            Transform::from_translation(pos.extend(-6.0)),
+            Sprite {
+                image: glow.soft.clone(),
+                color: light.color.with_alpha(alpha),
+                custom_size: Some(Vec2::new(light.size, light.size * 0.7)),
+                ..default()
+            },
+            Transform::from_translation(light.at.extend(-7.0)),
         ));
+        if light.flicker {
+            e.insert(Flicker { offset: rng.f32() * 6.0, alpha });
+        }
+    }
+
+    // ----- Mezarlıkta sis -----
+    if stage.theme == Theme::Graveyard {
+        for _ in 0..26 {
+            let pos = Vec2::new(rng.range(-0.5, 0.5) * WORLD.x, rng.range(-0.5, 0.5) * WORLD.y);
+            commands.spawn((
+                Wraps,
+                Fog(rng.range(6.0, 16.0)),
+                GameEntity,
+                Sprite {
+                    image: glow.soft.clone(),
+                    color: Color::srgba(0.62, 0.68, 0.85, 0.07),
+                    custom_size: Some(Vec2::new(rng.range(260.0, 460.0), rng.range(90.0, 160.0))),
+                    ..default()
+                },
+                Transform::from_translation(pos.extend(-2.0)),
+            ));
+        }
+    }
+
+    commands.spawn((
+        GameEntity,
+        ImageNode { image_mode: NodeImageMode::Stretch, ..ImageNode::new(images.add(ground::red_moon())) },
+        Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+        GlobalZIndex(-1),
+    ));
+}
+
+fn animate(clock: Res<crate::RunClock>, mut q: Query<(&Animated, &mut Sprite)>) {
+    for (a, mut s) in &mut q {
+        s.rect = Some(a.prop.frame(((clock.elapsed * 10.0 + a.offset) as u32) % a.prop.frames));
+    }
+}
+
+fn flicker(clock: Res<crate::RunClock>, mut q: Query<(&Flicker, &mut Sprite)>) {
+    for (f, mut s) in &mut q {
+        let t = clock.elapsed * 7.0 + f.offset;
+        s.color.set_alpha(f.alpha + t.sin() * 0.025 + (t * 2.3).sin() * 0.018);
+    }
+}
+
+fn drift(time: Res<Time>, mut q: Query<(&Fog, &mut Transform)>) {
+    for (f, mut t) in &mut q {
+        t.translation.x += f.0 * time.delta_secs();
     }
 }
 
@@ -165,33 +194,22 @@ fn spawn_world(
 fn follow_ground(cam: Query<&Transform, With<Camera2d>>, mut ground: Query<&mut Transform, (With<Ground>, Without<Camera2d>)>) {
     let Ok(c) = cam.single() else { return };
     for mut t in &mut ground {
-        t.translation.x = (c.translation.x / TILE_PX).round() * TILE_PX;
-        t.translation.y = (c.translation.y / TILE_PX).round() * TILE_PX;
+        t.translation.x = (c.translation.x / WORLD.x).round() * WORLD.x;
+        t.translation.y = (c.translation.y / WORLD.y).round() * WORLD.y;
     }
 }
 
-fn wrap_decor(cam: Query<&Transform, With<Camera2d>>, mut decor: Query<(&Decor, &mut Transform), Without<Camera2d>>) {
+fn wrap_decor(cam: Query<&Transform, With<Camera2d>>, mut decor: Query<&mut Transform, (With<Wraps>, Without<Camera2d>)>) {
     let Ok(c) = cam.single() else { return };
     let center = c.translation.truncate();
-    for (d, mut t) in &mut decor {
+    for mut t in &mut decor {
         let off = t.translation.truncate() - center;
-        let mut moved = false;
-        if off.x > DECOR_AREA.x * 0.5 {
-            t.translation.x -= DECOR_AREA.x;
-            moved = true;
-        } else if off.x < -DECOR_AREA.x * 0.5 {
-            t.translation.x += DECOR_AREA.x;
-            moved = true;
+        // Derinlik ilk yerine göre kalır: komşu nesneler birlikte sarıldığı için sıraları bozulmaz
+        if off.x.abs() > WORLD.x * 0.5 {
+            t.translation.x -= WORLD.x * off.x.signum();
         }
-        if off.y > DECOR_AREA.y * 0.5 {
-            t.translation.y -= DECOR_AREA.y;
-            moved = true;
-        } else if off.y < -DECOR_AREA.y * 0.5 {
-            t.translation.y += DECOR_AREA.y;
-            moved = true;
-        }
-        if moved && d.z == -5.0 {
-            t.translation.z = depth(d.z, t.translation.truncate());
+        if off.y.abs() > WORLD.y * 0.5 {
+            t.translation.y -= WORLD.y * off.y.signum();
         }
     }
 }

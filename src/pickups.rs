@@ -42,7 +42,7 @@ pub struct LootMsg {
 }
 
 #[derive(Component)]
-struct LootItem(Loot);
+pub struct LootItem(pub Loot);
 
 #[derive(Resource)]
 struct LootArt {
@@ -85,13 +85,27 @@ pub struct Lv {
     pub level: u32,
     pub xp: u32,
     pub next: u32,
+    /// Henüz tam sayıya ulaşmamış tecrübe küsuratı
+    pub frac: f32,
     /// Henüz seçim ekranı gösterilmemiş seviye atlamaları
     pub pending: u32,
 }
 
 impl Default for Lv {
     fn default() -> Self {
-        Self { level: 1, xp: 0, next: xp_for_level(1), pending: 0 }
+        Self { level: 1, xp: 0, next: xp_for_level(1), pending: 0, frac: 0.0 }
+    }
+}
+
+impl Lv {
+    /// Küsuratı biriktirerek tecrübe ekler ve eklenen tam miktarı döndürür. Yuvarlamak yerine
+    /// biriktirilir: 1 değerindeki taşın %40 payı 0'a yuvarlanıp kaybolmasın
+    pub fn gain(&mut self, amount: f32) -> u32 {
+        self.frac += amount;
+        let whole = self.frac.floor();
+        self.frac -= whole;
+        self.xp += whole as u32;
+        whole as u32
     }
 }
 
@@ -258,12 +272,11 @@ fn magnet(
                 let step = (ppos - pos).normalize_or_zero() * m.0 * dt;
                 t.translation += step.extend(0.0);
                 if d2 < 16.0 * 16.0 {
-                    let gained = (gem.value as f32 * (1.0 + growth)).round() as u32;
-                    progress.get_mut(pid).xp += gained;
+                    let gained = progress.get_mut(pid).gain(gem.value as f32 * (1.0 + growth));
                     // Diğer yaşayan oyuncular da %40'ını alır (seviyeler yine kişisel)
                     for &(other, _, _, other_growth) in &party {
                         if other != pid {
-                            progress.get_mut(other).xp += (gem.value as f32 * 0.4 * (1.0 + other_growth)).round() as u32;
+                            progress.get_mut(other).gain(gem.value as f32 * 0.4 * (1.0 + other_growth));
                         }
                     }
                     run.get(pid).xp += gained;
@@ -307,6 +320,7 @@ fn collect_loot(
     mut buzz: MessageWriter<crate::rumble::RumbleMsg>,
     mut rng: ResMut<crate::rng::Rng>,
     mut power: MessageWriter<Power>,
+    mut juice: MessageWriter<crate::juice::Juice>,
     mut players: Query<(&Player, &Transform, &mut Stats, &mut Health, &mut Inventory, &crate::player::HeroBase), Without<Downed>>,
     mut loot: Query<(Entity, &mut Transform, &LootItem), Without<Player>>,
 ) {
@@ -352,13 +366,13 @@ fn collect_loot(
                 hp.max = fresh.max_hp;
                 hp.cur = (hp.cur + diff.max(0.0)).min(hp.max);
                 *stats = fresh;
-                sfx.write(PlaySfx(if r.cursed { Sfx::Hurt } else { Sfx::Chest }));
+                sfx.write(PlaySfx(if r.evolved { Sfx::Evolve } else if r.cursed { Sfx::Hurt } else { Sfx::Chest }));
             }
             Loot::Coin(v) => {
                 let g = ((v as f32) * (1.0 + stats.greed)).round() as u32;
                 gold.0 += g;
                 run.get(p.id).gold += g;
-                sfx.write(PlaySfx(Sfx::Gem));
+                sfx.write(PlaySfx(Sfx::Coin));
             }
             Loot::Potion => {
                 hp.cur = (hp.cur + POTION_HEAL).min(hp.max);
@@ -372,7 +386,8 @@ fn collect_loot(
             Loot::Bomb => {
                 power.write(Power::Bomb { pos: ppos, by: p.id });
                 banner.write(ShowBanner(crate::lang::t("KUTSAL PATLAMA!", "HOLY BLAST!").into(), Color::srgb(1.0, 0.9, 0.5)));
-                sfx.write(PlaySfx(Sfx::Chest));
+                sfx.write(PlaySfx(Sfx::Blast));
+                juice.write(crate::juice::Juice::BigBlast);
             }
         }
     }
@@ -433,7 +448,7 @@ fn powers(
                             amount: 99_999.0,
                             knock: Vec2::ZERO,
                             by,
-                            weapon: crate::weapons::WeaponKind::Aura,
+                            weapon: None,
                         });
                     }
                 }

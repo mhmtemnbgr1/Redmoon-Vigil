@@ -18,6 +18,7 @@
 //! Tehlikeli alanlar önce soluk kırmızı bir uyarı olarak görünür, sonra patlar; oyuncunun
 //! kaçmak için zamanı olur. Hasar player::contact_damage içinde uygulanır.
 
+use crate::chars::{BossMove, CharAnim, PlayAttack, PlayMove};
 use crate::enemy::{Boss, Enemy, EnemyArt, EnemyBolt, EnemyKind, spawn_enemy, EnemyAi};
 use crate::fx::{BurstMsg, Fx, FxArt, Spin};
 use crate::player::{Downed, Player};
@@ -78,6 +79,9 @@ enum Phase {
     Fading { t: f32, target: Vec2 },
     /// Ateş nefesi gibi süren saldırı
     Channel { t: f32, tick: f32, target: Vec2 },
+    /// Boss saldırıya hazırlanıyor: `t` dolunca saldırı çıkar. Animasyon `lead` saniye kala
+    /// başlar, böylece vurduğu kare saldırıyla aynı ana denk gelir. `jump`: sıçrama
+    Cast { t: f32, lead: f32, mv: Option<BossMove>, target: Vec2, jump: bool },
 }
 
 #[derive(Component)]
@@ -89,11 +93,15 @@ pub struct Ability {
     step: u32,
     /// Çağırılan yardımcıların can çarpanı (çağıranınki)
     scale: f32,
+    /// Öfkelenme animasyonu bir kez oynar
+    enraged: bool,
+    /// Yakındaki oyuncuya pençe / ısırık / çekiç hareketi için bekleme
+    melee: f32,
 }
 
 impl Ability {
     pub fn new(kind: EnemyKind, scale: f32, first: f32) -> Self {
-        Self { kind, timer: first, phase: Phase::Idle, step: 0, scale }
+        Self { kind, timer: first, phase: Phase::Idle, step: 0, scale, enraged: false, melee: 0.0 }
     }
 }
 
@@ -162,6 +170,10 @@ const FIRE: Color = Color::srgb(1.0, 0.5, 0.15);
 const FROST: Color = Color::srgb(0.5, 0.8, 1.0);
 const WEB: Color = Color::srgb(0.85, 0.85, 0.9);
 const DANGER: Color = Color::srgb(1.0, 0.2, 0.15);
+/// Kaya / toprak alanları: patlayınca ateş yerine toz kalkar
+/// Örümcek Ana'nın ineceği yer: koyu kızıl uyarı
+const LEAP: Color = Color::srgb(0.7, 0.16, 0.3);
+const STONE: Color = Color::srgb(0.75, 0.6, 0.4);
 
 /// Sıradan düşmanların yeteneği için ekrandaki mermi / alan sınırı
 const BOLT_BUDGET: usize = 90;
@@ -169,6 +181,105 @@ const HAZARD_BUDGET: usize = 8;
 
 /// Hazırlanırken düşmanın aldığı renk (oyuncu ne geleceğini görsün)
 const WINDUP_TINT: Color = Color::srgb(1.0, 0.9, 0.3);
+
+const BREATH_TIME: f32 = 0.6;
+
+/// Saldırıları animasyonla eşlenen bosslar
+fn is_boss_kind(k: EnemyKind) -> bool {
+    use EnemyKind::*;
+    matches!(k, VampireLord | Lich | Dragon | OrcWarlord | BoneKing | DemonLord | SpiderQueen | StoneGolem)
+}
+
+/// Mermilerin çıktığı yer: ejderhanın ve örümceğin ağzı
+fn mouth(kind: EnemyKind, pos: Vec2, dir: Vec2) -> Vec2 {
+    match kind {
+        // 2 boyutlu çizim yalnız sağa / sola bakar: ağız hep o yanda
+        EnemyKind::Dragon => pos + Vec2::new(dir.x.signum() * 108.0, -16.0),
+        EnemyKind::SpiderQueen => pos + Vec2::new(dir.x.signum() * 52.0, -18.0),
+        _ => pos,
+    }
+}
+
+/// Saldırının planı: (hazırlık süresi, yerde uyarı süresi, hareket, hareketin vurduğu ana kadar geçen
+/// süre, sıçrama mı). Kare numaraları 2 boyutlu boss sayfalarındaki sıra: ağız açılır / kol iner / yere konar.
+fn plan_cast(kind: EnemyKind, step: u32, anim: Option<&CharAnim>) -> (f32, f32, Option<BossMove>, f32, bool) {
+    use EnemyKind::*;
+    let (mv, frame, warn): (BossMove, usize, f32) = match (kind, step) {
+        (Dragon, 0) => (BossMove::Shot, 2, 0.0),
+        (Dragon, 1) => (BossMove::Roar, 1, 0.0),
+        (Dragon, _) => (BossMove::Slam, 3, 1.4),
+        (SpiderQueen, 0) => (BossMove::Shot, 2, 0.0),
+        (SpiderQueen, 1) => (BossMove::Roar, 1, 0.0),
+        (SpiderQueen, _) => (BossMove::Slam, 3, 1.1),
+        (StoneGolem, 0) => (BossMove::Slam, 3, 1.0),
+        (StoneGolem, 1) => (BossMove::Roar, 1, 1.4),
+        (StoneGolem, _) => (BossMove::Shot, 2, 1.1),
+        // Diğer bossların tek saldırı animasyonu var
+        _ => return (0.3, 0.0, None, 0.3, false),
+    };
+    let lead = anim.and_then(|a| a.move_times(mv, frame)).map_or(0.3, |t| t.0);
+    let total = warn.max(lead);
+    (total, if warn > 0.0 { total } else { 0.0 }, Some(mv), lead, kind == SpiderQueen && step == 2)
+}
+
+fn start_anim(commands: &mut Commands, entity: Entity, mv: Option<BossMove>, dir: Vec2) {
+    match mv {
+        Some(m) => commands.entity(entity).insert(PlayMove(m, dir)),
+        None => commands.entity(entity).insert(PlayAttack(dir)),
+    };
+}
+
+/// Yerdeki kırmızı uyarılar: hazırlık bitince (boss vurduğu anda) patlar
+#[allow(clippy::too_many_arguments)]
+fn telegraph(
+    hazards: &mut MessageWriter<HazardMsg>,
+    rng: &mut Rng,
+    kind: EnemyKind,
+    step: u32,
+    pos: Vec2,
+    target: Vec2,
+    party: &[Vec2],
+    damage: f32,
+    fuse: f32,
+) {
+    let mut zone = |pos: Vec2, radius: f32, damage: f32, fuse: f32, slow: f32, color: Color| {
+        hazards.write(HazardMsg { pos, radius, damage, fuse, linger: 0.2, slow, color });
+    };
+    match (kind, step) {
+        // Ejderha: oyuncuların çevresine göktaşları
+        (EnemyKind::Dragon, _) => {
+            for p in party {
+                for _ in 0..3 {
+                    let spot = *p + rng.unit_vec() * rng.range(0.0, 140.0);
+                    zone(spot, 70.0, damage * 0.6, fuse + rng.range(0.0, 0.5), 0.0, FIRE);
+                }
+            }
+        }
+        // Örümcek: ineceği yer
+        (EnemyKind::SpiderQueen, _) => zone(target, 110.0, damage, fuse, 2.0, LEAP),
+        // Golem: her oyuncuya doğru sırayla patlayan yer yarığı
+        (EnemyKind::StoneGolem, 0) => {
+            for p in party {
+                let to = (*p - pos).normalize_or(Vec2::X);
+                for i in 0..6 {
+                    zone(pos + to * (80.0 + i as f32 * 70.0), 48.0, damage * 0.8, fuse + i as f32 * 0.13, 0.0, STONE);
+                }
+            }
+        }
+        // Golem: kaya yağmuru
+        (EnemyKind::StoneGolem, 1) => {
+            for p in party {
+                zone(*p, 60.0, damage * 0.6, fuse, 0.0, STONE);
+                for _ in 0..4 {
+                    zone(*p + rng.unit_vec() * rng.range(80.0, 200.0), 60.0, damage * 0.6, fuse + rng.range(0.0, 0.7), 0.0, STONE);
+                }
+            }
+        }
+        // Golem: çekiç darbesi
+        (EnemyKind::StoneGolem, _) => zone(pos, 180.0, damage, fuse, 1.5, STONE),
+        _ => {}
+    }
+}
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn use_abilities(
@@ -180,10 +291,11 @@ fn use_abilities(
     mut hazards: MessageWriter<HazardMsg>,
     clock: Res<crate::RunClock>,
     players: Query<&Transform, (With<Player>, Without<Downed>, Without<Enemy>)>,
-    mut q: Query<(Entity, &mut Transform, &mut Sprite, &Enemy, &mut Ability, Option<&Boss>, Has<crate::enemy::Elite>), Without<Player>>,
+    mut q: Query<(Entity, &mut Transform, &mut Sprite, &Enemy, &mut Ability, Option<&Boss>, Has<crate::enemy::Elite>, Option<&CharAnim>), Without<Player>>,
     all: Query<(), With<Enemy>>,
     bolts: Query<(), With<EnemyBolt>>,
     live_hazards: Query<(), With<EnemyHazard>>,
+    blessings: Res<crate::events::Blessings>,
 ) {
     // Kalabalıkta ekran mermiyle dolmasın: sıradan düşmanlar bu sınırları aşınca bekler
     let busy = bolts.iter().count() > BOLT_BUDGET || live_hazards.iter().count() > HAZARD_BUDGET;
@@ -191,11 +303,11 @@ fn use_abilities(
     if party.is_empty() {
         return;
     }
-    let dt = time.delta_secs();
+    let dt = time.delta_secs() * blessings.time_mult();
     let mut alive = all.iter().count();
     // Yetenekler oyun ilerledikçe sıklaşır: ilk dakikada 2.5 kat seyrek, 6. dakikada tam
     let ramp = (0.4 + clock.elapsed / 60.0 * 0.1).min(1.0);
-    for (entity, mut t, mut sprite, e, mut ab, boss, elite) in &mut q {
+    for (entity, mut t, mut sprite, e, mut ab, boss, elite, anim) in &mut q {
         let pos = t.translation.truncate();
         let Some(target) = party.iter().copied().min_by(|a, b| a.distance_squared(pos).total_cmp(&b.distance_squared(pos))) else {
             continue;
@@ -206,6 +318,16 @@ fn use_abilities(
         let enraged = boss.is_some_and(|b| e.hp < b.max_hp * 0.5);
         let haste = if enraged { 0.6 } else { 1.0 };
         let kind = ab.kind;
+        // Saldırının ortasında araya girmesin
+        if enraged && !ab.enraged && matches!(ab.phase, Phase::Idle) {
+            ab.enraged = true;
+            if let Some((_, total)) = anim.and_then(|a| a.move_times(BossMove::Enrage, 0)) {
+                commands.entity(entity).insert((MoveOverride { vel: Vec2::ZERO, t: total }, PlayMove(BossMove::Enrage, dir)));
+                ab.timer = ab.timer.max(total);
+            }
+        }
+        // Bu karede hazırlığı biten boss saldırısı
+        let mut fire = false;
 
         // ----- Süren aşamalar -----
         match ab.phase {
@@ -248,20 +370,59 @@ fn use_abilities(
                 let mut tick = tick - dt;
                 if tick <= 0.0 {
                     tick = 0.07;
-                    // Ateş nefesi: hedefe doğru titreyen alevler
+                    // Ateş nefesi: ağızdan hedefe doğru titreyen alevler
                     let aim_dir = (aim - pos).normalize_or(dir);
-                    let a = aim_dir.to_angle() + rng.range(-0.35, 0.35);
-                    bolt(&mut commands, &fx, pos, Vec2::from_angle(a), rng.range(230.0, 290.0), e.damage * 0.3, Fx::Flame);
+                    let a = aim_dir.to_angle() + rng.range(-0.3, 0.3);
+                    bolt(&mut commands, &fx, mouth(kind, pos, aim_dir), Vec2::from_angle(a), rng.range(230.0, 290.0), e.damage * 0.3, Fx::Flame);
                 }
                 ab.phase = if left > 0.0 { Phase::Channel { t: left, tick, target: aim } } else { Phase::Idle };
                 continue;
             }
+            Phase::Cast { t: left, lead, mv, target: aim, jump } => {
+                let next = left - dt;
+                if left > lead && next <= lead {
+                    start_anim(&mut commands, entity, mv, (aim - pos).normalize_or(dir));
+                }
+                let mut jump = jump;
+                if jump && next <= LEAP_TIME {
+                    jump = false;
+                    commands.entity(entity).insert(MoveOverride { vel: (aim - pos) / next.max(0.05), t: next.max(0.05) });
+                }
+                if next > 0.0 {
+                    ab.phase = Phase::Cast { t: next, lead, mv, target: aim, jump };
+                    continue;
+                }
+                ab.phase = Phase::Idle;
+                fire = true;
+            }
             Phase::Idle => {}
         }
 
-        ab.timer -= dt * if boss.is_some() || elite { 1.0 } else { ramp };
-        if ab.timer > 0.0 {
-            continue;
+        if !fire {
+            // Boss yakındaki oyuncuya pençe / ısırık / çekiç hareketi yapar (hasar temastan gelir)
+            ab.melee -= dt;
+            if boss.is_some() && ab.melee <= 0.0 && dist < e.radius + 55.0 {
+                commands.entity(entity).insert(PlayAttack(dir));
+                ab.melee = 1.3;
+            }
+            ab.timer -= dt * if boss.is_some() || elite { 1.0 } else { ramp };
+            if ab.timer > 0.0 {
+                continue;
+            }
+            if is_boss_kind(kind) {
+                let (total, warn, mv, lead, jump) = plan_cast(kind, ab.step % 3, anim);
+                if warn > 0.0 {
+                    telegraph(&mut hazards, &mut rng, kind, ab.step % 3, pos, target, &party, e.damage, warn);
+                }
+                if lead >= total {
+                    start_anim(&mut commands, entity, mv, dir);
+                }
+                // Saldırı boyunca yerinde durur (animasyonun kalanı dahil)
+                let tail = mv.and_then(|m| anim.and_then(|a| a.move_times(m, 0))).map_or(0.3, |(_, len)| (len - lead).max(0.0));
+                commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: total + tail });
+                ab.phase = Phase::Cast { t: total, lead, mv, target, jump };
+                continue;
+            }
         }
         // Dalgada gelen İblis / Kurt Adam elit değildir: elit yeteneklerini kullanmaz
         if matches!(kind, EnemyKind::Demon | EnemyKind::Werewolf) && !elite {
@@ -275,8 +436,8 @@ fn use_abilities(
         }
 
         // ----- Yeni hareket -----
-        if !matches!(kind, EnemyKind::Bat | EnemyKind::Zombie) {
-            commands.entity(entity).insert(crate::chars::PlayAttack(dir));
+        if !matches!(kind, EnemyKind::Bat | EnemyKind::Zombie) && !is_boss_kind(kind) {
+            commands.entity(entity).insert(PlayAttack(dir));
         }
         use EnemyKind::*;
         match kind {
@@ -365,6 +526,15 @@ fn use_abilities(
                 }
                 ab.timer = rng.range(4.0, 5.0);
             }
+            VampireCount => {
+                // Yakındaysa üstüne atılır, uzaktaysa kan küresi fırlatır
+                if dist < 200.0 {
+                    commands.entity(entity).insert(MoveOverride { vel: dir * e.speed * 3.0, t: 0.4 });
+                } else if dist < 420.0 {
+                    bolt(&mut commands, &fx, pos, dir, 210.0, e.damage * 0.6, Fx::Blood);
+                }
+                ab.timer = rng.range(3.5, 4.5);
+            }
             Archer => {
                 if dist < 480.0 {
                     fan(&mut commands, &fx, pos, dir, 3, 0.4, 220.0, e.damage * 0.7, Fx::Arrow);
@@ -395,6 +565,42 @@ fn use_abilities(
                 }
                 ab.step += 1;
                 ab.timer = 3.5;
+            }
+            // ----- Ara bosslar -----
+            SpiderQueen => {
+                match ab.step % 3 {
+                    0 => {
+                        // Ağ yaylımı: her oyuncuya yavaşlatan beş ağ
+                        let from = mouth(kind, pos, dir);
+                        for p in &party {
+                            let base = (*p - pos).normalize_or(dir).to_angle();
+                            for i in 0..5 {
+                                let a = base + (i as f32 - 2.0) * 0.24;
+                                bolt_ex(&mut commands, &fx, from, Vec2::from_angle(a), 190.0, e.damage * 0.35, Fx::Web, 1.5, None, 3.5);
+                            }
+                        }
+                    }
+                    1 => {
+                        // Yavrular
+                        for i in 0..5 {
+                            if alive >= crate::enemy::MAX_ENEMIES {
+                                break;
+                            }
+                            let p = pos + Vec2::from_angle(i as f32 / 5.0 * TAU) * 80.0;
+                            spawn_enemy(&mut commands, &art, &mut rng, Spider, p, EnemyAi::Chase, ab.scale, 0.0);
+                            alive += 1;
+                        }
+                    }
+                    // Sıçrama hazırlıkta yapılır (bkz. telegraph ve Phase::Cast)
+                    _ => {}
+                }
+                ab.step += 1;
+                ab.timer = 3.4 * haste;
+            }
+            StoneGolem => {
+                // Bütün saldırıları hazırlık sırasında işaretlenir (bkz. telegraph)
+                ab.step += 1;
+                ab.timer = 3.0 * haste;
             }
             // ----- Bosslar -----
             VampireLord => {
@@ -445,28 +651,18 @@ fn use_abilities(
             }
             Dragon => {
                 match ab.step % 3 {
-                    0 => {
-                        // Ateş nefesi
-                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.3 });
-                        ab.phase = Phase::Channel { t: 1.2, tick: 0.0, target };
-                    }
+                    // Ateş nefesi: baş aşağıdayken sürer
+                    0 => ab.phase = Phase::Channel { t: BREATH_TIME, tick: 0.0, target },
                     1 => {
-                        // Hücum
-                        commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 0.7 });
-                        ab.phase = Phase::Windup { t: 0.7, target: target + dir * 120.0 };
+                        // Hücum: kükremenin sonunda ısırarak atılır
+                        commands.entity(entity).insert(PlayAttack(dir));
+                        release(&mut commands, &mut hazards, &mut ab, entity, pos, target + dir * 120.0, e.damage, &mut t);
                     }
-                    _ => {
-                        // Göktaşları: oyuncuların çevresine düşer
-                        for p in &party {
-                            for _ in 0..3 {
-                                let spot = *p + rng.unit_vec() * rng.range(0.0, 140.0);
-                                hazards.write(HazardMsg { pos: spot, radius: 70.0, damage: e.damage * 0.6, fuse: rng.range(1.2, 1.8), linger: 0.25, slow: 0.0, color: FIRE });
-                            }
-                        }
-                    }
+                    // Göktaşları hazırlıkta işaretlendi
+                    _ => {}
                 }
                 ab.step += 1;
-                ab.timer = 3.4 * haste;
+                ab.timer = 3.0 * haste;
             }
             OrcWarlord => {
                 match ab.step % 3 {
@@ -548,6 +744,9 @@ fn use_abilities(
     }
 }
 
+/// Örümcek Ana'nın sıçrayışta havada kaldığı süre
+const LEAP_TIME: f32 = 0.45;
+
 /// Hazırlığı biten hareketi yap (şimdilik: atılma)
 #[allow(clippy::too_many_arguments)]
 fn release(
@@ -562,6 +761,8 @@ fn release(
 ) {
     let dir = (aim - pos).normalize_or(Vec2::X);
     let (speed, time) = match ab.kind {
+        // Sıçrama: işaretli yere tam süresinde varır
+        EnemyKind::SpiderQueen => (pos.distance(aim) / LEAP_TIME, LEAP_TIME),
         EnemyKind::Wolf => (380.0, 0.4),
         EnemyKind::Werewolf => (460.0, 0.45),
         EnemyKind::Dragon => (520.0, 0.6),
@@ -595,17 +796,28 @@ fn tick_hazards(
     mut commands: Commands,
     time: Res<Time>,
     mut bursts: MessageWriter<BurstMsg>,
+    mut puffs: MessageWriter<crate::vfx::SpawnPuff>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut q: Query<(Entity, &mut EnemyHazard, &Transform)>,
+    mut sfx: MessageWriter<crate::sfx::PlaySfx>,
+    mut juice: MessageWriter<crate::juice::Juice>,
+    blessings: Res<crate::events::Blessings>,
 ) {
-    let dt = time.delta_secs();
+    let dt = time.delta_secs() * blessings.time_mult();
     for (e, mut h, t) in &mut q {
         let alpha = if h.fuse > 0.0 {
             h.fuse -= dt;
             if h.fuse <= 0.0 {
                 // Patlama anı: alanın rengine göre efekt
-                let fx = if h.slow > 0.0 { Fx::BlastFrost } else if h.color == SHADOW { Fx::BlastDark } else { Fx::BlastFire };
-                bursts.write(BurstMsg { fx, pos: t.translation.truncate(), size: h.radius * 1.6 });
+                sfx.write(crate::sfx::PlaySfx(crate::sfx::Sfx::Slam));
+                juice.write(crate::juice::Juice::Slam(h.radius));
+                let pos = t.translation.truncate();
+                if h.color == STONE || h.color == LEAP {
+                    puffs.write(crate::vfx::SpawnPuff { pos, size: h.radius * 1.8 });
+                } else {
+                    let fx = if h.slow > 0.0 { Fx::BlastFrost } else if h.color == SHADOW { Fx::BlastDark } else { Fx::BlastFire };
+                    bursts.write(BurstMsg { fx, pos, size: h.radius * 1.6 });
+                }
             }
             // Patlamaya yaklaştıkça yanıp söner
             0.15 + 0.25 * (1.0 - (h.fuse * 6.0).sin().abs() * 0.5)
