@@ -171,10 +171,9 @@ pub fn apply_powerups(save: &SaveData, stats: &mut Stats) {
 // ---------- Dükkân ekranı ----------
 
 const COLS: usize = 6;
-const BG: Color = Color::srgb(0.06, 0.05, 0.09);
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
-const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
-const TILE_BG: Color = Color::srgb(0.14, 0.12, 0.2);
+const GREY: Color = Color::srgb(0.76, 0.73, 0.80);
+const TILE_BG: Color = crate::ui::PANEL;
 const TILE_MAX: Color = Color::srgb(0.12, 0.2, 0.14);
 
 #[derive(Resource, Default)]
@@ -229,14 +228,15 @@ fn draw(
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                padding: UiRect::top(Val::Px(20.0)),
-                row_gap: Val::Px(12.0),
+                row_gap: Val::Px(8.0),
                 ..default()
             },
-            BackgroundColor(BG),
+            crate::ui::backdrop(&server),
             GlobalZIndex(10),
         ))
         .with_children(|root| {
+            // Üst boşluk (kök düğüme `padding` verilirse arka plan resmi de içeri çekiliyor)
+            root.spawn(Node { height: Val::Px(2.0), ..default() });
             root.spawn((Text(crate::lang::t("GÜÇLENDİRMELER", "POWER-UPS").into()), TextFont::from_font_size(40.0), TextColor(GOLD)));
             root.spawn((Text(format!("{}: {}", crate::lang::t("Altın", "Gold"), save.gold)), TextFont::from_font_size(22.0), TextColor(GOLD)));
 
@@ -259,17 +259,28 @@ fn draw(
                     detail(row, &save, &server, sel);
                 });
 
-            let recipes = EVOLUTIONS
-                .iter()
-                .map(|e| format!("{} ({}8) + {}  =  {}", e.weapon.name(), crate::lang::t("Sv.", "Lv."), e.passive.name(), crate::lang::tx(e.name)))
-                .collect::<Vec<_>>()
-                .join("\n");
             root.spawn((
-                Text(format!("{}\n{recipes}", crate::lang::t("SİLAH EVRİMLERİ (elitin sandığını açınca)", "WEAPON EVOLUTIONS (open an elite's chest)"))),
-                TextFont::from_font_size(12.0),
+                Text(crate::lang::t("SİLAH EVRİMLERİ (elitin sandığını açınca)", "WEAPON EVOLUTIONS (open an elite's chest)").into()),
+                TextFont::from_font_size(13.0),
                 TextColor(GREY),
-                TextLayout::justify(Justify::Center),
             ));
+            // Her kahramanın tarifleri kendi sütununda
+            root.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(24.0), ..default() }).with_children(|cols| {
+                for hero in &crate::heroes::HEROES {
+                    let recipes = EVOLUTIONS
+                        .iter()
+                        .filter(|e| hero.pool.contains(&e.weapon))
+                        .map(|e| format!("{} + {}\n= {}", e.weapon.name(), e.passive.name(), crate::lang::tx(e.name)))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    cols.spawn((
+                        Text(format!("{}\n{recipes}", crate::lang::tx(hero.name).to_uppercase())),
+                        TextFont::from_font_size(11.0),
+                        TextColor(GREY),
+                        TextLayout::justify(Justify::Center),
+                    ));
+                }
+            });
             root.spawn((
                 Text(format!(
                     "Yön: seç   Onay: satın al   Yenile (R / Y): hepsini iade et ({refund} altın)   Geri: çık"
@@ -302,7 +313,7 @@ fn tile(grid: &mut ChildSpawnerCommands, save: &SaveData, server: &AssetServer, 
         Interaction::default(),
         Node {
             width: Val::Px(104.0),
-            height: Val::Px(100.0),
+            height: Val::Px(86.0),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,

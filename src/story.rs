@@ -1,8 +1,9 @@
 //! Hikaye: oyunun ilk açılışında gösterilen giriş sahneleri, bölüm giriş yazıları ve
 //! boss yenilince gelen bölüm sonu yazıları.
 //!
-//! Giriş 5 sahnedir; metin harf harf yazılır. Onay: metni tamamla / sonraki sahne,
-//! Geri: hikayeyi atla. Ana menüdeki "Hikaye" ile tekrar izlenebilir.
+//! Giriş 5 sahnedir; her kahramanın da üç sahnelik bir geçmişi vardır (metinleri tales.rs'te)
+//! ve o kahramanla ilk koşudan önce anlatılır. Metin harf harf yazılır. Onay: metni tamamla /
+//! sonraki sahne, Geri: hikayeyi atla. Ana menüdeki "Hikaye"de Sol/Sağ ile hikayeler arasında gezilir.
 
 use crate::enemy::EnemyKind;
 use crate::heroes::HEROES;
@@ -10,11 +11,12 @@ use crate::input::{Action, Inputs};
 use crate::save::SaveData;
 use crate::sprites::{Art, Cell};
 use crate::stages::{STAGES, Selection};
+use crate::tales::{pick, tale};
 use crate::{GameEntity, GameState};
 use bevy::prelude::*;
 
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
-const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
+const GREY: Color = Color::srgb(0.76, 0.73, 0.80);
 /// Hikaye boyunca çalan gerilim müziği (CC0, bkz. CREDITS.md)
 pub const STORY_MUSIC: &str = "audio/music/dark_forest_theme.mp3";
 /// Saniyede yazılan harf
@@ -134,11 +136,53 @@ pub const STAGE_OUTRO: [&str; 3] = [
     "Ejderha düştü, lanetin kalbi sustu. Kızıl ay soluyor ve uzun gecenin ardından şafak sökün ediyor.",
 ];
 
+/// 0 = Kızıl Ay'ın girişi, 1.. = kahraman (HEROES sırası + 1)
+const REELS: usize = 1 + HEROES.len();
+
 #[derive(Resource, Default)]
 struct Play {
+    reel: usize,
     scene: usize,
     /// Yazılan harf sayısı (kesirli, zamanla artar)
     shown: f32,
+    /// Sırada bekleyen hikayeler
+    queue: Vec<usize>,
+    /// Hikayeler bitince koşu başlar (yoksa ana menüye dönülür)
+    then_run: bool,
+}
+
+/// Koşudan önce anlatılacak hikayeler (boşsa "Hikaye" menüsünden gelinmiştir)
+#[derive(Resource, Default)]
+pub struct StoryRequest(Vec<usize>);
+
+impl StoryRequest {
+    /// Partide geçmişi henüz anlatılmamış kahramanlar varsa onları sıraya koyar.
+    pub fn for_party(&mut self, sel: &Selection, save: &SaveData) -> bool {
+        self.0.clear();
+        for slot in &sel.party {
+            let reel = slot.hero + 1;
+            if save.tales_seen & (1 << slot.hero) == 0 && !self.0.contains(&reel) {
+                self.0.push(reel);
+            }
+        }
+        !self.0.is_empty()
+    }
+}
+
+fn scenes(reel: usize) -> usize {
+    if reel == 0 { SCENES.len() } else { tale(reel - 1).prologue.len() }
+}
+
+fn heading(reel: usize, scene: usize) -> String {
+    if reel == 0 {
+        return SCENES[scene].heading().to_string();
+    }
+    let t = tale(reel - 1);
+    format!("{}  •  {}", t.name, pick(t.prologue[scene].title))
+}
+
+fn body(reel: usize, scene: usize) -> &'static str {
+    if reel == 0 { SCENES[scene].body() } else { pick(tale(reel - 1).prologue[scene].text) }
 }
 
 #[derive(Component)]
@@ -169,12 +213,21 @@ impl Plugin for StoryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Play>()
             .init_resource::<IntroPending>()
+            .init_resource::<StoryRequest>()
             .add_systems(Startup, first_launch)
             .add_systems(
                 OnEnter(GameState::Story),
                 (
-                    |mut p: ResMut<Play>, mut m: MessageWriter<crate::sfx::PlayMusic>| {
-                        *p = Play::default();
+                    |mut p: ResMut<Play>, mut req: ResMut<StoryRequest>, mut m: MessageWriter<crate::sfx::PlayMusic>| {
+                        let mut queue = std::mem::take(&mut req.0);
+                        *p = Play { then_run: !queue.is_empty(), ..default() };
+                        if !queue.is_empty() {
+                            p.reel = queue.remove(0);
+                            p.queue = queue;
+                        } else if let Some(r) = std::env::var("VAMPIR_REEL").ok().and_then(|v| v.parse::<usize>().ok()) {
+                            // Otomatik test: istenen kahramanın hikayesini fotoğrafla
+                            p.reel = r % REELS;
+                        }
                         m.write(crate::sfx::PlayMusic(Some(STORY_MUSIC)));
                     },
                     draw_scene,
@@ -195,12 +248,28 @@ fn first_launch(save: Res<SaveData>, mut next: ResMut<NextState<GameState>>) {
     }
 }
 
-fn finish(save: &mut SaveData, next: &mut NextState<GameState>) {
-    if !save.story_seen {
-        save.story_seen = true;
+/// Bu hikayeyi izlenmiş say; sıradakine, yoksa koşuya / ana menüye geç.
+/// Yeni hikaye başladıysa `true` döner.
+fn advance_reel(play: &mut Play, save: &mut SaveData, next: &mut NextState<GameState>) -> bool {
+    let dirty = if play.reel == 0 {
+        !std::mem::replace(&mut save.story_seen, true)
+    } else {
+        let bit = 1 << (play.reel - 1);
+        let new = save.tales_seen & bit == 0;
+        save.tales_seen |= bit;
+        new
+    };
+    if dirty {
         save.store();
     }
-    next.set(GameState::MainMenu);
+    if !play.queue.is_empty() {
+        play.reel = play.queue.remove(0);
+        play.scene = 0;
+        play.shown = 0.0;
+        return true;
+    }
+    next.set(if play.then_run { GameState::Starting } else { GameState::MainMenu });
+    false
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -209,49 +278,58 @@ fn story_input(
     inputs: Res<Inputs>,
     mouse: Res<ButtonInput<MouseButton>>,
     server: Res<AssetServer>,
+    chars: Res<crate::chars::CharArt>,
     mut play: ResMut<Play>,
     mut save: ResMut<SaveData>,
     mut next: ResMut<NextState<GameState>>,
     old: Query<Entity, With<StoryUi>>,
 ) {
-    if inputs.just(Action::Back) || inputs.just(Action::Pause) {
-        finish(&mut save, &mut next);
+    let len = body(play.reel, play.scene).chars().count() as f32;
+    let browse = !play.then_run;
+    let turn = if inputs.just(Action::Right) { 1 } else if inputs.just(Action::Left) { REELS - 1 } else { 0 };
+    if browse && turn != 0 {
+        // Başka hikayeye geç
+        play.reel = (play.reel + turn) % REELS;
+        play.scene = 0;
+        play.shown = 0.0;
+    } else if inputs.just(Action::Back) || inputs.just(Action::Pause) {
+        if !advance_reel(&mut play, &mut save, &mut next) {
+            return;
+        }
+    } else if inputs.just(Action::Confirm) || mouse.just_pressed(MouseButton::Left) {
+        if play.shown < len {
+            // Önce metni tamamla
+            play.shown = len;
+            return;
+        }
+        if play.scene + 1 < scenes(play.reel) {
+            play.scene += 1;
+            play.shown = 0.0;
+        } else if !advance_reel(&mut play, &mut save, &mut next) {
+            return;
+        }
+    } else {
         return;
     }
-    if !(inputs.just(Action::Confirm) || mouse.just_pressed(MouseButton::Left)) {
-        return;
-    }
-    let len = SCENES[play.scene].body().chars().count() as f32;
-    if play.shown < len {
-        // Önce metni tamamla
-        play.shown = len;
-        return;
-    }
-    if play.scene + 1 >= SCENES.len() {
-        finish(&mut save, &mut next);
-        return;
-    }
-    play.scene += 1;
-    play.shown = 0.0;
     for e in &old {
         commands.entity(e).despawn();
     }
-    spawn_scene(&mut commands, &server, play.scene);
+    spawn_scene(&mut commands, &server, &chars, &play);
 }
 
-fn draw_scene(mut commands: Commands, server: Res<AssetServer>, play: Res<Play>) {
-    spawn_scene(&mut commands, &server, play.scene);
+fn draw_scene(mut commands: Commands, server: Res<AssetServer>, chars: Res<crate::chars::CharArt>, play: Res<Play>) {
+    spawn_scene(&mut commands, &server, &chars, &play);
 }
 
 fn typewriter(time: Res<Time<Real>>, mut play: ResMut<Play>, mut q: Query<&mut Text, With<StoryText>>) {
-    let scene = &SCENES[play.scene];
-    let len = scene.body().chars().count() as f32;
+    let text = body(play.reel, play.scene);
+    let len = text.chars().count() as f32;
     // Otomatik testte ekran görüntüsü tam metni göstersin
     let speed = if std::env::var_os("VAMPIR_TEST").is_some() { 10_000.0 } else { TYPE_SPEED };
     play.shown = (play.shown + time.delta_secs() * speed).min(len);
     let n = play.shown as usize;
     for mut t in &mut q {
-        let s: String = scene.body().chars().take(n).collect();
+        let s: String = text.chars().take(n).collect();
         if t.0 != s {
             t.0 = s;
         }
@@ -288,8 +366,25 @@ fn cast_cells(cast: Cast) -> Vec<(Cell, f32)> {
     }
 }
 
-fn spawn_scene(commands: &mut Commands, server: &AssetServer, index: usize) {
-    let scene = &SCENES[index];
+/// Kahraman hikayelerinin arka plan rengi
+const HERO_BG: [Color; 4] = [
+    Color::srgb(0.04, 0.09, 0.05),
+    Color::srgb(0.05, 0.05, 0.13),
+    Color::srgb(0.10, 0.05, 0.04),
+    Color::srgb(0.11, 0.08, 0.03),
+];
+
+fn spawn_scene(commands: &mut Commands, server: &AssetServer, chars: &crate::chars::CharArt, play: &Play) {
+    let (reel, index) = (play.reel, play.scene);
+    let scene = (reel == 0).then(|| &SCENES[index]);
+    let bg = scene.map_or_else(|| HERO_BG[reel - 1], |s| s.bg);
+    // Kızıl gece sahnelerinde figürlerin arkasında ay durur
+    let moon = scene.map_or(index == 1, |s| matches!(s.cast, Cast::Moon));
+    let hint = if play.then_run {
+        crate::lang::t("Onay: devam   •   Geri: hikayeyi atla", "Confirm: continue   •   Back: skip story")
+    } else {
+        crate::lang::t("Onay: devam   •   Sol/Sağ: başka hikaye   •   Geri: ana menü", "Confirm: continue   •   Left/Right: other stories   •   Back: main menu")
+    };
     commands
         .spawn((
             StoryUi,
@@ -304,12 +399,12 @@ fn spawn_scene(commands: &mut Commands, server: &AssetServer, index: usize) {
                 row_gap: Val::Px(26.0),
                 ..default()
             },
-            BackgroundColor(scene.bg),
+            BackgroundColor(bg),
             GlobalZIndex(40),
         ))
         .with_children(|root| {
             // Sahne başlığı
-            root.spawn((Text(scene.heading().to_uppercase()), TextFont::from_font_size(44.0), TextColor(GOLD)));
+            root.spawn((Text(heading(reel, index)), TextFont::from_font_size(40.0), TextColor(GOLD)));
 
             // Figürler (ilk sahnede arkalarında kızıl ay)
             root.spawn(Node {
@@ -321,7 +416,7 @@ fn spawn_scene(commands: &mut Commands, server: &AssetServer, index: usize) {
                 ..default()
             })
             .with_children(|row| {
-                if matches!(scene.cast, Cast::Moon) {
+                if moon {
                     row.spawn((
                         Node {
                             position_type: PositionType::Absolute,
@@ -334,18 +429,27 @@ fn spawn_scene(commands: &mut Commands, server: &AssetServer, index: usize) {
                         BackgroundColor(Color::srgb(0.65, 0.08, 0.1)),
                     ));
                 }
-                for (cell, size) in cast_cells(scene.cast) {
-                    figure(row, server, cell, size);
+                match scene {
+                    Some(s) => {
+                        for (cell, size) in cast_cells(s.cast) {
+                            figure(row, server, cell, size);
+                        }
+                    }
+                    None => {
+                        // Kahramanın oyundaki görseli, büyük
+                        let (portrait, size) = chars.hero(reel - 1).portrait();
+                        row.spawn((portrait, Node { width: Val::Px(200.0 * size.x / size.y), height: Val::Px(200.0), ..default() }));
+                    }
                 }
             });
 
             // Harf harf yazılan metin
-            root.spawn(Node { width: Val::Px(900.0), min_height: Val::Px(90.0), justify_content: JustifyContent::Center, ..default() })
+            root.spawn(Node { width: Val::Px(980.0), min_height: Val::Px(110.0), justify_content: JustifyContent::Center, ..default() })
                 .with_children(|c| {
                     c.spawn((
                         StoryText,
                         Text::default(),
-                        TextFont::from_font_size(24.0),
+                        TextFont::from_font_size(21.0),
                         TextColor(Color::WHITE),
                         TextLayout::justify(Justify::Center),
                     ));
@@ -354,7 +458,7 @@ fn spawn_scene(commands: &mut Commands, server: &AssetServer, index: usize) {
             // Sahne noktaları: dolu = izlenen
             root.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(10.0), ..default() })
                 .with_children(|dots| {
-                    for i in 0..SCENES.len() {
+                    for i in 0..scenes(reel) {
                         dots.spawn((
                             Node { width: Val::Px(12.0), height: Val::Px(12.0), ..default() },
                             BackgroundColor(if i <= index { GOLD } else { Color::srgb(0.25, 0.22, 0.3) }),
@@ -362,7 +466,7 @@ fn spawn_scene(commands: &mut Commands, server: &AssetServer, index: usize) {
                     }
                 });
             root.spawn((
-                Text(crate::lang::t("Onay: devam   •   Geri: hikayeyi atla", "Confirm: continue   •   Back: skip story").into()),
+                Text(hint.into()),
                 TextFont::from_font_size(15.0),
                 TextColor(GREY),
             ));
@@ -386,7 +490,7 @@ fn show_stage_intro(mut commands: Commands, mut pending: ResMut<IntroPending>, s
     }
     commands
         .spawn((
-            StageIntro(6.0),
+            StageIntro(8.0),
             GameEntity,
             Node {
                 position_type: PositionType::Absolute,
@@ -403,7 +507,12 @@ fn show_stage_intro(mut commands: Commands, mut pending: ResMut<IntroPending>, s
         ))
         .with_children(|c| {
             c.spawn((Text(crate::lang::tx(STAGES[i].name).to_uppercase()), TextFont::from_font_size(36.0), TextColor(GOLD)));
-            c.spawn((Text(text.into()), TextFont::from_font_size(18.0), TextColor(Color::WHITE)));
+            c.spawn((Text(text.into()), TextFont::from_font_size(17.0), TextColor(Color::WHITE)));
+            for slot in &sel.party {
+                let t = tale(slot.hero);
+                let line = pick(t.arrive[i.min(t.arrive.len() - 1)]);
+                c.spawn((Text(format!("{}: \"{line}\"", t.name)), TextFont::from_font_size(16.0), TextColor(Color::srgb(0.85, 0.78, 1.0))));
+            }
         });
 }
 

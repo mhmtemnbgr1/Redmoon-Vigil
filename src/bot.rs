@@ -106,6 +106,7 @@ fn crowd(threats: &[Threat], p: Vec2, t: f32, comfort: f32) -> f32 {
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn think(
     time: Res<Time>,
+    clock: Res<RunClock>,
     mut brain: ResMut<BotBrain>,
     players: Query<(&Player, &Transform, &Health, &Stats, &Inventory), Without<Downed>>,
     enemies: Query<(&Transform, &Enemy, Has<Boss>), (Without<Brazier>, Without<Defanged>)>,
@@ -144,10 +145,12 @@ fn think(
             .filter_map(|w| match w.kind {
                 WeaponKind::Orbit => Some(75.0 * w.stats(stats).area),
                 WeaponKind::Aura => Some(60.0 * w.stats(stats).area.min(1.5)),
+                WeaponKind::Sword => Some(crate::arsenal::SWORD_RANGE * w.stats(stats).area),
+                WeaponKind::Frost => Some(crate::arsenal::FROST_RADIUS * w.stats(stats).area),
                 _ => None,
             })
             .fold(0.0f32, f32::max);
-        let melee_only = inv.weapons.iter().all(|w| matches!(w.kind, WeaponKind::Orbit | WeaponKind::Aura | WeaponKind::Whip));
+        let melee_only = inv.weapons.iter().all(|w| matches!(w.kind, WeaponKind::Orbit | WeaponKind::Aura | WeaponKind::Whip | WeaponKind::Sword | WeaponKind::Frost));
         let comfort = if melee_only { 30.0 } else if reach > 0.0 { 55.0 } else { 90.0 };
 
         // Yakındaki taşlar: çok ve yakın olanın çektiği yön
@@ -232,6 +235,13 @@ fn think(
         }
         brain.dirs[id] = best.1;
         brain.dash[id] = crowd(&threats, pos + best.1 * speed * 0.15, 0.15, comfort) > 1.2;
+        // VAMPIR_STILL=<sn>: bu andan sonra hiç kıpırdamayan oyuncu (0 = baştan).
+        // Dengeli oyunda duran oyuncu kazanamamalı
+        let still = std::env::var("VAMPIR_STILL").ok().and_then(|v| v.parse::<f32>().ok());
+        if still.is_some_and(|at| clock.elapsed >= at) {
+            brain.dirs[id] = Vec2::ZERO;
+            brain.dash[id] = false;
+        }
     }
 }
 

@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 mod abilities;
+mod arsenal;
 mod beam;
 mod bot;
 mod bond;
@@ -49,6 +50,9 @@ mod special;
 mod spatial;
 mod sprites;
 mod stages;
+mod strips;
+mod tales;
+mod ui;
 mod story;
 mod testmode;
 mod vfx;
@@ -113,8 +117,9 @@ pub enum GameSet {
     Pickup,
 }
 
-/// Türkçe karakterleri (ş, ğ, ı, İ...) içeren piksel font. Bevy'nin varsayılan fontunda bunlar yok.
-const FONT: &[u8] = include_bytes!("../assets/fonts/PixelifySans.ttf");
+/// Oyunun piksel yazı tipi (Movix arayüz takımından, Türkçe harfleri tam).
+/// Keskin durması için boyutlar `ui` modülünde ekran pikselinin tam katına yuvarlanır.
+const FONT: &[u8] = include_bytes!("../assets/fonts/Redmoon.ttf");
 
 fn main() {
     let seed = std::time::SystemTime::now()
@@ -172,6 +177,7 @@ fn main() {
         ))
         .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin, respawn::RespawnPlugin))
         .add_plugins(rings::RingsPlugin)
+        .add_plugins((strips::StripsPlugin, ui::UiThemePlugin, arsenal::ArsenalPlugin))
         .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin))
         .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, juice::JuicePlugin, vfx::VfxPlugin, testmode::TestModePlugin, bot::BotPlugin))
         .add_systems(Startup, (setup_camera, install_font, load_bindings))

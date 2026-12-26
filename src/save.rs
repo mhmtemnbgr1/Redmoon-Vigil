@@ -32,6 +32,8 @@ pub struct SaveData {
     pub bind_pad: HashMap<String, String>,
     /// Giriş hikayesi bir kez izlendi mi (ilk açılışta otomatik gösterilir)
     pub story_seen: bool,
+    /// Geçmişi anlatılmış kahramanlar (bit başına bir kahraman)
+    pub tales_seen: u8,
     /// Kol titreşim gücü 0-10 (0 = kapalı)
     pub rumble: u8,
     pub language: crate::lang::Lang,
@@ -55,6 +57,7 @@ impl Default for SaveData {
             bind_keys: HashMap::default(),
             bind_pad: HashMap::default(),
             story_seen: false,
+            tales_seen: 0,
             rumble: 7,
             language: crate::lang::Lang::Tr,
             fx_alpha: 10,
@@ -79,6 +82,7 @@ impl SaveData {
                 "damage_numbers" => s.damage_numbers = v != "0",
                 "screen_shake" => s.screen_shake = v != "0",
                 "story_seen" => s.story_seen = v == "1",
+                "tales_seen" => s.tales_seen = v.parse().unwrap_or(0),
                 "rumble" => s.rumble = v.parse::<u8>().unwrap_or(7).min(10),
                 "language" => s.language = crate::lang::Lang::from_id(v),
                 "fx_alpha" => s.fx_alpha = v.parse::<u8>().unwrap_or(10).clamp(2, 10),
@@ -128,6 +132,7 @@ impl SaveData {
             self.language.id(),
             self.fx_alpha
         );
+        text += &format!("tales_seen={}\n", self.tales_seen);
         for (i, t) in self.best.iter().enumerate() {
             text += &format!("best_{i}={t:.1}\n");
         }

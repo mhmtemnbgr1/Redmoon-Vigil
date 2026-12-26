@@ -1,17 +1,20 @@
 //! Oynanabilir kahramanlar. Her biri: görsel, başlangıç silahı ve stat farkları.
 
+use crate::items::PassiveKind as P;
 use crate::player::Stats;
 use crate::sprites::Cell;
-use crate::weapons::WeaponKind;
+use crate::weapons::WeaponKind as W;
 
 pub struct HeroDef {
     pub name: &'static str,
     pub desc: &'static str,
     /// DawnLike görseli
     pub cell: Cell,
-    pub weapon: WeaponKind,
-    /// Seviye atlarken ve sandıktan çıkabilecek silahlar (başlangıç silahı dahil)
-    pub pool: &'static [WeaponKind],
+    pub weapon: W,
+    /// Yalnız bu kahramanın silahları (başlangıç silahı dahil); kahramanlar arasında ortak silah yok
+    pub pool: &'static [W],
+    /// Yetenek ağacı: her silahın evrim pasifi ve destek pasifleri
+    pub passives: &'static [P],
     pub max_hp: f32,
     pub armor: f32,
     pub move_speed: f32,
@@ -39,24 +42,26 @@ impl HeroDef {
 pub const HEROES: [HeroDef; 4] = [
     HeroDef {
         name: "Avcı",
-        desc: "Hızlı ve çevik. Fırlatma bıçaklarıyla başlar. +%10 hız, +20 can, yavaş can yenileme. 10. ve 20. seviyede +1 mermi",
+        desc: "Çevik nişancı: bıçak, bumerang, kırbaç ve kapan. +%10 hız, +20 can. Her seviyede +%0.5 kritik şansı",
         cell: Cell::anim("Characters/Player", 2, 3),
-        weapon: WeaponKind::Knife,
-        pool: &[WeaponKind::Knife, WeaponKind::Boomerang, WeaponKind::Whip, WeaponKind::FireWand, WeaponKind::Lightning],
+        weapon: W::Knife,
+        pool: &[W::Knife, W::Boomerang, W::Whip, W::Trap],
+        passives: &[P::Crit, P::Might, P::Lifesteal, P::MoveSpeed, P::MaxHp, P::Magnet],
         max_hp: 120.0,
         armor: 0.0,
         move_speed: 0.10,
         cooldown: 0.0,
-        recovery: 0.3,
+        recovery: 0.2,
         might: 0.0,
         unlock_after: 0,
     },
     HeroDef {
         name: "Büyücü",
-        desc: "Kırılgan ama güçlü. Sihirli okla başlar. -%10 bekleme, -10 can. 5. seviyede +1 mermi, her seviyede +%1 hasar (en fazla %30)",
+        desc: "Kırılgan ama güçlü: sihirli ok, ateş, yıldırım ve buz. -%10 bekleme, -10 can. 6. seviyede +1 mermi, her seviyede +%1 hasar (en fazla %20)",
         cell: Cell::anim("Characters/Player", 6, 3),
-        weapon: WeaponKind::MagicBolt,
-        pool: &[WeaponKind::MagicBolt, WeaponKind::FireWand, WeaponKind::Lightning, WeaponKind::HolyWater, WeaponKind::Orbit],
+        weapon: W::MagicBolt,
+        pool: &[W::MagicBolt, W::FireWand, W::Lightning, W::Frost],
+        passives: &[P::Amount, P::Cooldown, P::Area, P::Ward, P::MaxHp, P::Magnet],
         max_hp: 90.0,
         armor: 0.0,
         move_speed: 0.0,
@@ -67,10 +72,11 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Şövalye",
-        desc: "Ağır zırhlı. Dönen baltalarla başlar. +1 zırh, +10 can, -%10 hız. Her seviyede +2 can, her 12 seviyede +1 zırh",
+        desc: "Ağır zırhlı: balta, kılıç, kalkan ve deprem. +1 zırh, +10 can, -%10 hız. Her seviyede +2 can, her 12 seviyede +1 zırh",
         cell: Cell::anim("Characters/Player", 1, 3),
-        weapon: WeaponKind::Orbit,
-        pool: &[WeaponKind::Orbit, WeaponKind::Whip, WeaponKind::Aura, WeaponKind::Boomerang, WeaponKind::Knife],
+        weapon: W::Orbit,
+        pool: &[W::Orbit, W::Sword, W::Quake, W::Shield],
+        passives: &[P::Armor, P::Thorns, P::MaxHp, P::Might, P::Recovery, P::Magnet],
         max_hp: 110.0,
         armor: 1.0,
         move_speed: -0.10,
@@ -81,15 +87,16 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Rahip",
-        desc: "Kutsal hale ve kutsal suyla başlar. Şifa Alanı: çevresindeki alanda duran herkes iyileşir. Her seviyede +%0.5 alan",
+        desc: "Hale ve kutsal suyla başlar; ışık mızrağı ve güneş sütunu. Şifa Alanı: yanında duran herkes iyileşir. Her seviyede +%0.5 alan",
         cell: Cell::anim("Characters/Player", 1, 4),
-        weapon: WeaponKind::Aura,
-        pool: &[WeaponKind::Aura, WeaponKind::HolyWater, WeaponKind::Lightning, WeaponKind::MagicBolt, WeaponKind::Orbit],
+        weapon: W::Aura,
+        pool: &[W::Aura, W::HolyWater, W::Lance, W::Smite],
+        passives: &[P::Recovery, P::Faith, P::Cooldown, P::Luck, P::MaxHp, P::Magnet],
         max_hp: 100.0,
         armor: 0.0,
         move_speed: 0.0,
         cooldown: 0.0,
-        recovery: 0.3,
+        recovery: 0.2,
         might: 0.0,
         unlock_after: 2,
     },
@@ -99,12 +106,12 @@ pub const HEROES: [HeroDef; 4] = [
 pub fn innate(hero: usize, level: u32, s: &mut Stats) {
     let l = level as f32;
     match hero {
-        // Avcı: 10. ve 20. seviyede +1 mermi
-        0 => s.amount += (level / 10).min(2),
-        // Büyücü: 5. seviyede +1 mermi; her seviyede +%1 hasar, en fazla %30
+        // Avcı: her seviyede +%0.5 kritik şansı, en fazla %10
+        0 => s.crit += (l * 0.005).min(0.10),
+        // Büyücü: 6. seviyede +1 mermi (kalabalığa karşı tek hedefli kalmasın), her seviyede +%1 hasar, en fazla %20
         1 => {
-            s.amount += u32::from(level >= 5);
-            s.might += (l * 0.01).min(0.3);
+            s.amount += u32::from(level >= 6);
+            s.might += (l * 0.01).min(0.2);
         }
         // Şövalye: her seviyede +2 can, her 12 seviyede +1 zırh
         2 => {
@@ -113,5 +120,22 @@ pub fn innate(hero: usize, level: u32, s: &mut Stats) {
         }
         // Rahip: her seviyede +%0.5 alan, en fazla %15
         _ => s.area += (l * 0.005).min(0.15),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::weapons::{ALL_WEAPONS, EVOLUTIONS};
+
+    #[test]
+    fn silahlar_kahramana_ozel_ve_evrim_pasifi_agacta() {
+        for &w in &ALL_WEAPONS {
+            let owners: Vec<_> = HEROES.iter().filter(|h| h.pool.contains(&w)).collect();
+            assert_eq!(owners.len(), 1, "{w:?} tek kahramanın olmalı");
+            let evo = EVOLUTIONS.iter().find(|e| e.weapon == w).expect("her silahın evrimi var");
+            assert!(owners[0].passives.contains(&evo.passive), "{w:?} evrim pasifi {} ağacında yok", owners[0].name);
+        }
+        assert!(HEROES.iter().all(|h| h.pool.contains(&h.weapon)));
     }
 }

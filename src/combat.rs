@@ -66,7 +66,7 @@ fn apply_damage(
     mut rng: ResMut<Rng>,
     save: Res<crate::save::SaveData>,
     mut next: ResMut<NextState<GameState>>,
-    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>)>,
+    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>)>,
     numbers: Query<(), With<DamageNumber>>,
     (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings, mut juice): (
         ResMut<crate::enemy::Endless>,
@@ -74,7 +74,7 @@ fn apply_damage(
         Res<crate::stages::Selection>,
         MessageWriter<crate::hud::ShowBanner>,
         crate::chars::CorpseQuery,
-        Query<(&crate::player::Player, &crate::player::Stats, &mut crate::player::Health), Without<crate::player::Downed>>,
+        Query<(&crate::player::Player, &crate::player::Stats, &mut crate::player::PlayerState, &mut crate::player::Health), Without<crate::player::Downed>>,
         Res<crate::events::Blessings>,
         MessageWriter<crate::juice::Juice>,
     ),
@@ -87,10 +87,20 @@ fn apply_damage(
         if dead.contains(&msg.target) {
             continue;
         }
-        let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier, is_mid)) = enemies.get_mut(msg.target) else { continue };
+        let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits)) = enemies.get_mut(msg.target) else { continue };
         // Taşan hasar sayılmaz
         // Güç Sunağı etkinse oyuncu hasarı artar
-        let amount = msg.amount * blessings.damage_mult();
+        let mut amount = msg.amount * blessings.damage_mult();
+        // Kritik vuruş yalnız silah hasarında
+        let mut crit = false;
+        if msg.weapon.is_some() {
+            if let Some((_, st, ..)) = killers.iter().find(|(pl, ..)| pl.id == msg.by) {
+                crit = st.crit > 0.0 && rng.f32() < st.crit;
+            }
+            if crit {
+                amount *= 2.0;
+            }
+        }
         let dealt = amount.min(e.hp.max(0.0));
         {
             let ps = run.get(msg.by);
@@ -111,8 +121,8 @@ fn apply_damage(
                 DamageNumber { life: 0.6 },
                 GameEntity,
                 Text2d(format!("{}", amount.round() as i32)),
-                TextFont::from_font_size(14.0),
-                TextColor(Color::WHITE),
+                TextFont::from_font_size(if crit { 22.0 } else { 14.0 }),
+                TextColor(if crit { Color::srgb(1.0, 0.8, 0.25) } else { Color::WHITE }),
                 Transform::from_translation((pos + Vec2::new(0.0, e.radius + 6.0)).extend(50.0)),
             ));
         }
@@ -159,10 +169,15 @@ fn apply_damage(
             }
             commands.entity(msg.target).despawn();
             kills.0 += 1;
+            if let Some(s) = splits {
+                commands.spawn((crate::enemy::SplitAt { pos, scale: s.0 }, GameEntity));
+            }
             // Vampir Dişi: öldüren oyuncu can kazanır
-            for (pl, st, mut hp) in &mut killers {
+            for (pl, st, mut state, mut hp) in &mut killers {
                 if pl.id == msg.by && st.lifesteal > 0.0 {
-                    hp.cur = (hp.cur + st.lifesteal).min(hp.max);
+                    let heal = st.lifesteal.min(state.leech);
+                    state.leech -= heal;
+                    hp.cur = (hp.cur + heal).min(hp.max);
                 }
             }
             {

@@ -22,6 +22,8 @@ pub const BASE_SPEED: f32 = 170.0;
 const PLAYER_SIZE: f32 = 48.0;
 /// Hasar aldıktan sonraki dokunulmazlık süresi.
 const IFRAMES: f32 = 0.35;
+/// Vampir Dişi en fazla saniyede `lifesteal` × bu kadar can verir
+const LEECH_PER_SEC: f32 = 2.0;
 
 /// Oyuncu numarasına göre renk (can barı ve etiket)
 pub const PLAYER_COLORS: [Color; 3] =
@@ -62,6 +64,10 @@ pub struct PlayerState {
     /// Dönen Baltalar silahı: açı ve oluşturulan balta sayısı
     pub orbit_angle: f32,
     pub orbit_spawned: u32,
+    /// Bu saniye Vampir Dişi ile daha ne kadar can alınabilir
+    pub leech: f32,
+    /// Mana Kalkanı yeniden hazır olana kadar kalan süre
+    pub ward_timer: f32,
 }
 
 impl Default for PlayerState {
@@ -78,6 +84,8 @@ impl Default for PlayerState {
             aura_pulse: 0.0,
             orbit_angle: 0.0,
             orbit_spawned: 0,
+            leech: 0.0,
+            ward_timer: 0.0,
         }
     }
 }
@@ -117,6 +125,14 @@ pub struct Stats {
     pub defang: f32,
     /// Öldürme başına yenilenen can
     pub lifesteal: f32,
+    /// Kritik vuruş ihtimali (kritik 2 kat vurur)
+    pub crit: f32,
+    /// Mana Kalkanı'nın yenilenme süresi (0 = yok)
+    pub ward: f32,
+    /// Değen düşmana verilen hasar
+    pub thorns: f32,
+    /// İnanç seviyesi: şifa alanı ve kutsal su
+    pub faith: f32,
 }
 
 impl Default for Stats {
@@ -145,6 +161,10 @@ impl Default for Stats {
             charm: 0,
             defang: 0.0,
             lifesteal: 0.0,
+            crit: 0.0,
+            ward: 0.0,
+            thorns: 0.0,
+            faith: 0.0,
         }
     }
 }
@@ -374,6 +394,7 @@ fn contact_damage(
     mut banner: MessageWriter<ShowBanner>,
     mut juice: MessageWriter<crate::juice::Juice>,
     blessings: Res<crate::events::Blessings>,
+    mut dmg: MessageWriter<crate::combat::DamageMsg>,
 ) {
     let alive_before = q.iter().count();
     let mut downed = 0;
@@ -386,9 +407,11 @@ fn contact_damage(
         let mut total = 0.0;
         // Ölçüm için: temas, mermi ve alan hasarı ayrı ayrı
         let mut by = [0.0f32; 3];
+        let mut touching = Vec::new();
         grid.query(pos, PLAYER_RADIUS, |en| {
             if en.pos.distance_squared(pos) < (en.radius + PLAYER_RADIUS).powi(2) {
                 total += en.damage;
+                touching.push((en.entity, en.pos));
             }
         });
         total *= blessings.enemy_damage_mult();
@@ -419,6 +442,20 @@ fn contact_damage(
             continue;
         }
         by[2] = total - by[0] - by[1];
+        // Diken Zırh: değenler de yara alır
+        if stats.thorns > 0.0 {
+            for (target, at) in touching {
+                let knock = (at - pos).normalize_or_zero() * 90.0;
+                dmg.write(crate::combat::DamageMsg { target, amount: stats.thorns * (1.0 + stats.might), knock, by: p.id, weapon: None });
+            }
+        }
+        // Mana Kalkanı hazırsa darbeyi yutar
+        if stats.ward > 0.0 && state.ward_timer <= 0.0 {
+            state.ward_timer = stats.ward;
+            state.invuln = 0.8;
+            sfx.write(PlaySfx(Sfx::Orbit));
+            continue;
+        }
         let hit = (total - stats.armor).max(1.0);
         let real = hit.min(hp.cur.max(0.0));
         run.get(p.id).taken += real;
@@ -464,8 +501,12 @@ fn contact_damage(
     }
 }
 
-fn regen(time: Res<Time>, mut q: Query<(&Stats, &mut Health), (With<Player>, Without<Downed>)>) {
-    for (stats, mut hp) in &mut q {
+fn regen(time: Res<Time>, mut q: Query<(&Stats, &mut PlayerState, &mut Health), (With<Player>, Without<Downed>)>) {
+    for (stats, mut state, mut hp) in &mut q {
+        state.ward_timer -= time.delta_secs();
+        // Vampir Dişi'nin saniyelik sınırı dolar
+        let cap = stats.lifesteal * LEECH_PER_SEC;
+        state.leech = (state.leech + cap * time.delta_secs()).min(cap);
         hp.max = stats.max_hp;
         hp.cur = (hp.cur + stats.recovery * time.delta_secs()).min(hp.max);
     }

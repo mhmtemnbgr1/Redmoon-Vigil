@@ -26,10 +26,8 @@ Oyunun krediler ekranında (ana menü veya ölüm ekranında **C**) bu liste gö
 
 ## Font
 
-- **Pixelify Sans** — The Pixelify Sans Project Authors — **SIL Open Font License 1.1**
-  https://github.com/eifetx/Pixelify-Sans
-  Ücretsiz, ticari kullanım serbest. Tek koşul: lisans metni (`assets/fonts/PixelifySans-OFL.txt`) oyunla birlikte dağıtılmalı.
-  Neden gerekli: Bevy'nin varsayılan fontunda Türkçe karakterler (ş, ğ, ı, İ, ç, ö, ü) yok; CC0 piksel fontların hiçbirinde de yoktu.
+- **Redmoon** (`assets/fonts/Redmoon.ttf`): projenin kendi piksel yazı tipi; Movix arayüz takımından
+  (`redmoon`) alınıp TTF'ye çevrildi.
 
 ## Ses
 

@@ -20,6 +20,7 @@ use crate::rng::Rng;
 use crate::scoreboard::RunStats;
 use crate::sfx::{PlaySfx, Sfx};
 use crate::spatial::EnemyGrid;
+use crate::strips::{Art, Strips};
 use crate::{GameEntity, GameSet, GameState};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -53,7 +54,7 @@ const GOLD: Color = Color::srgb(1.0, 0.82, 0.25);
 pub fn describe(hero: usize) -> (&'static str, &'static str) {
     use crate::lang::t;
     match hero {
-        0 => (t("Ok Yağmuru", "Arrow Rain"), t("kalabalığın üstüne ok yağdırır", "rains arrows on the crowd")),
+        0 => (t("Ok Yağmuru", "Arrow Rain"), t("seninle yürüyen bir ok yağmuru", "a storm of arrows that follows you")),
         1 => (t("Zaman Büyüsü", "Time Spell"), t("düşmanları 6 sn ağır çekime alır", "slows enemies for 6s")),
         2 => (t("Kalkan Hamlesi", "Shield Charge"), t("kalabalığı yarıp geçer", "charges through the crowd")),
         _ => (t("Büyük Şifa", "Great Heal"), t("herkesi iyileştirir, düşmanı iter", "heals everyone, pushes enemies back")),
@@ -214,9 +215,9 @@ fn activate(
     mut commands: Commands,
     inputs: Res<Inputs>,
     grid: Res<EnemyGrid>,
-    glow: Res<Glow>,
+    (glow, strips): (Res<Glow>, Res<Strips>),
     mut blessings: ResMut<Blessings>,
-    mut q: Query<(&Player, &Hero, &mut Special, &mut PlayerState, &Transform, &mut Health), Without<Downed>>,
+    mut q: Query<(Entity, &Player, &Hero, &mut Special, &mut PlayerState, &Transform, &mut Health), Without<Downed>>,
     mut fallen: Query<&mut crate::respawn::Respawn>,
     mut dmg: MessageWriter<DamageMsg>,
     progress: Res<Progress>,
@@ -227,7 +228,7 @@ fn activate(
 ) {
     // Büyük Şifa herkese işler: döngü bitince uygulanır
     let mut heal = false;
-    for (p, hero, mut s, mut state, t, hp) in &mut q {
+    for (owner, p, hero, mut s, mut state, t, hp) in &mut q {
         if s.charge < 1.0 || s.active > 0.0 {
             continue;
         }
@@ -249,19 +250,18 @@ fn activate(
         info!("OZEL P{} kahraman{} t{:.0}", p.id + 1, hero.0, clock.elapsed);
         match hero.0 {
             0 => {
-                // Hedef: yakındaki düşmanların ortası
-                let (mut sum, mut n) = (Vec2::ZERO, 0);
-                grid.query(pos, 330.0, |o| {
-                    sum += o.pos;
-                    n += 1;
-                });
-                s.aim = if n > 0 { sum / n as f32 } else { pos + state.facing.normalize_or(Vec2::X) * 150.0 };
+                // Yağmur Avcı'nın çevresine yağar ve onunla birlikte yürür
+                s.aim = pos;
                 s.active = RAIN_TIME;
-                commands.spawn((
-                    Wave { life: RAIN_TIME, max: RAIN_TIME, from: ring(RAIN_RADIUS), to: ring(RAIN_RADIUS), color: Color::srgba(1.0, 0.75, 0.3, 0.45) },
-                    GameEntity,
-                    Sprite { image: glow.halo.clone(), custom_size: Some(Vec2::splat(ring(RAIN_RADIUS))), ..default() },
-                    Transform::from_translation(s.aim.extend(3.0)),
+                // 128px karede halkanın yarıçapı ~62px
+                let (look, anchor, anim) = strips.play(Art::RainZone, RAIN_RADIUS / 62.0);
+                let size = 128.0 * RAIN_RADIUS / 62.0;
+                commands.entity(owner).with_child((
+                    Wave { life: RAIN_TIME, max: RAIN_TIME, from: size, to: size, color: Color::WHITE.with_alpha(0.9) },
+                    look,
+                    anchor,
+                    anim,
+                    Transform::from_xyz(0.0, 0.0, -7.0),
                 ));
                 sfx.write(PlaySfx(Sfx::Volley));
             }
@@ -304,7 +304,7 @@ fn activate(
         }
     }
     if heal {
-        for (_, _, mut s, mut state, t, mut hp) in &mut q {
+        for (_, _, _, mut s, mut state, t, mut hp) in &mut q {
             s.shield = 1.5;
             hp.cur = (hp.cur + hp.max * HEAL_SHARE).min(hp.max);
             state.invuln = state.invuln.max(1.5);
@@ -344,6 +344,7 @@ fn run(
         let might = 1.0 + stats.might;
         match hero.0 {
             0 => {
+                s.aim = t.translation.truncate();
                 for _ in 0..3 {
                     let off = rng.unit_vec() * rng.f32().sqrt() * RAIN_RADIUS;
                     let spot = s.aim + off;
@@ -424,38 +425,22 @@ fn bars(
     }
 }
 
-/// Güç hazırken ayağın altında nabız gibi atan altın halka
+/// Güç hazırken ayağın altında yanan altın mühür. Oyuncunun çocuğu: onunla birebir yürür.
 fn rings(
     mut commands: Commands,
-    time: Res<Time>,
-    glow: Res<Glow>,
-    players: Query<(Entity, &Special, &Transform), (With<Player>, Without<Downed>)>,
-    mut rings: Query<(Entity, &ReadyRing, &mut Transform, &mut Sprite), Without<Player>>,
+    strips: Res<Strips>,
+    players: Query<(Entity, &Special), (With<Player>, Without<Downed>)>,
+    rings: Query<(Entity, &ReadyRing)>,
 ) {
-    let pulse = (time.elapsed_secs() * 5.0).sin();
-    for (e, ring, ..) in &rings {
-        if !players.get(ring.0).is_ok_and(|(_, s, _)| s.charge >= 1.0) {
+    for (e, ring) in &rings {
+        if !players.get(ring.0).is_ok_and(|(_, s)| s.charge >= 1.0) {
             commands.entity(e).despawn();
         }
     }
-    for (owner, s, pt) in &players {
-        if s.charge < 1.0 {
-            continue;
-        }
-        let at = (pt.translation.truncate() + Vec2::new(0.0, -20.0)).extend(3.5);
-        match rings.iter_mut().find(|r| r.1.0 == owner) {
-            Some((_, _, mut t, mut sprite)) => {
-                t.translation = at;
-                sprite.color = GOLD.with_alpha(0.55 + 0.25 * pulse);
-            }
-            None => {
-                commands.spawn((
-                    ReadyRing(owner),
-                    GameEntity,
-                    Sprite { image: glow.halo.clone(), color: GOLD.with_alpha(0.6), custom_size: Some(Vec2::splat(58.0)), ..default() },
-                    Transform::from_translation(at),
-                ));
-            }
+    for (owner, s) in &players {
+        if s.charge >= 1.0 && !rings.iter().any(|(_, r)| r.0 == owner) {
+            let (look, anchor, anim) = strips.play(Art::Ready, 1.7);
+            commands.entity(owner).with_child((ReadyRing(owner), look, anchor, anim, Transform::from_xyz(0.0, -22.0, -0.6)));
         }
     }
 }

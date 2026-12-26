@@ -35,7 +35,7 @@ struct Row(usize);
 
 const ROWS: usize = 10;
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
-const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
+const GREY: Color = Color::srgb(0.76, 0.73, 0.80);
 
 pub struct SettingsPlugin;
 
@@ -118,7 +118,7 @@ fn draw(
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(12.0),
+                row_gap: Val::Px(8.0),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.04, 0.03, 0.07, 0.97)),
@@ -137,7 +137,7 @@ fn draw(
                         width: Val::Px(560.0),
                         flex_direction: FlexDirection::Row,
                         justify_content: JustifyContent::SpaceBetween,
-                        padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
+                        padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
                         border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },

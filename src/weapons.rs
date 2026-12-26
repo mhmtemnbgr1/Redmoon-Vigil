@@ -1,13 +1,15 @@
 //! Silahlar. Her silah bir *arketip* (davranış) + seviye tablosu (veri).
 //! Rapor bölüm 4.
 
+use crate::arsenal::{self, FROST_RADIUS};
 use crate::combat::DamageMsg;
 use crate::enemy::Enemy;
 use crate::items::{Inventory, Mark, PassiveKind, WeaponSlot};
 use crate::player::{Downed, Player, PlayerState, Stats};
 use crate::spatial::EnemyGrid;
+use crate::strips::{Art as Strip, Strips};
 use crate::sprites::{Art, Cell};
-use crate::{GameEntity, GameSet, GameState};
+use crate::{GameEntity, GameSet};
 use crate::sfx::{PlaySfx, Sfx};
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_4, TAU};
@@ -36,18 +38,39 @@ pub enum WeaponKind {
     FireWand,
     /// Kırbaç: baktığın yana (ve seviyeyle arkana) yatay vuruş
     Whip,
+    /// Kapan: olduğun yere bırakılır, basan düşmanı ve çevresini ısırır
+    Trap,
+    /// Don halkası: etrafındakilere vurur ve yavaşlatır
+    Frost,
+    /// Kılıç: en yakın düşmana doğru geniş yay
+    Sword,
+    /// Yer sarsıntısı: nişan yönünde ilerleyen yarık
+    Quake,
+    /// Fırlatılan kalkan: düşmandan düşmana seker
+    Shield,
+    /// Işık mızrağı: düz bir hatta herkesi deler
+    Lance,
+    /// Güneş sütunu: en güçlü düşmanların tepesine iner
+    Smite,
 }
 
-pub const ALL_WEAPONS: [WeaponKind; 9] = [
-    WeaponKind::FireWand,
-    WeaponKind::Whip,
-    WeaponKind::MagicBolt,
+pub const ALL_WEAPONS: [WeaponKind; 16] = [
     WeaponKind::Knife,
-    WeaponKind::Aura,
-    WeaponKind::Orbit,
-    WeaponKind::Lightning,
-    WeaponKind::HolyWater,
     WeaponKind::Boomerang,
+    WeaponKind::Whip,
+    WeaponKind::Trap,
+    WeaponKind::MagicBolt,
+    WeaponKind::FireWand,
+    WeaponKind::Lightning,
+    WeaponKind::Frost,
+    WeaponKind::Orbit,
+    WeaponKind::Sword,
+    WeaponKind::Quake,
+    WeaponKind::Shield,
+    WeaponKind::Aura,
+    WeaponKind::HolyWater,
+    WeaponKind::Lance,
+    WeaponKind::Smite,
 ];
 
 /// Seviye başına bonus türleri.
@@ -99,6 +122,13 @@ impl WeaponKind {
             Self::Boomerang => crate::lang::tx("Bumerang"),
             Self::FireWand => crate::lang::tx("Ateş Asası"),
             Self::Whip => crate::lang::tx("Kırbaç"),
+            Self::Trap => crate::lang::tx("Avcı Kapanı"),
+            Self::Frost => crate::lang::tx("Don Halkası"),
+            Self::Sword => crate::lang::tx("Kılıç Savurma"),
+            Self::Quake => crate::lang::tx("Yer Sarsıntısı"),
+            Self::Shield => crate::lang::tx("Kalkan Fırlatma"),
+            Self::Lance => crate::lang::tx("Işık Mızrağı"),
+            Self::Smite => crate::lang::tx("Güneş Sütunu"),
         }
     }
 
@@ -113,17 +143,24 @@ impl WeaponKind {
             Self::Boomerang => crate::lang::tx("Gidip geri dönen bumerang fırlatır"),
             Self::FireWand => crate::lang::tx("Değdiği yerde patlayan ateş topları atar"),
             Self::Whip => crate::lang::tx("Yanlara geniş kırbaç darbeleri vurur"),
+            Self::Trap => crate::lang::tx("Yere kapan kurar; basanı ısırır ve tutar"),
+            Self::Frost => crate::lang::tx("Etrafındakileri dondurup yavaşlatır"),
+            Self::Sword => crate::lang::tx("Yakındaki düşmanlara geniş kılıç savurur"),
+            Self::Quake => crate::lang::tx("Yeri yarıp ileri doğru sarsıntı gönderir"),
+            Self::Shield => crate::lang::tx("Düşmandan düşmana seken kalkan fırlatır"),
+            Self::Lance => crate::lang::tx("Bir hattaki herkesi delen ışık mızrağı"),
+            Self::Smite => crate::lang::tx("En güçlü düşmanın üstüne güneş indirir"),
         }
     }
 
     fn base(self) -> WStats {
         match self {
-            Self::MagicBolt => WStats { damage: 10.0, cooldown: 0.85, amount: 1, pierce: 2, speed: 450.0, duration: 2.0, area: 1.0, knockback: 120.0 },
-            Self::Knife => WStats { damage: 11.0, cooldown: 0.6, amount: 1, pierce: 2, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
+            Self::MagicBolt => WStats { damage: 10.0, cooldown: 0.85, amount: 1, pierce: 2, speed: 450.0, duration: 2.0, area: 1.0, knockback: 55.0 },
+            Self::Knife => WStats { damage: 10.0, cooldown: 0.75, amount: 1, pierce: 2, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
             // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 60px, en fazla 1.5 kat)
             Self::Aura => WStats { damage: 4.5, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
             // Orbit: speed = dönüş hızı (rad/sn), cooldown = aynı düşmana tekrar vurma süresi
-            Self::Orbit => WStats { damage: 16.0, cooldown: 0.5, amount: 3, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
+            Self::Orbit => WStats { damage: 16.0, cooldown: 0.5, amount: 2, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
             // Yıldırım: amount = düşen yıldırım sayısı, area = çarpma yarıçapı çarpanı (taban 45px)
             Self::Lightning => WStats { damage: 16.0, cooldown: 2.2, amount: 2, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 30.0 },
             // Kutsal Su: damage = 0.4 sn'de bir verilen hasar, duration = alanın ömrü, area = yarıçap (taban 55px)
@@ -134,6 +171,19 @@ impl WeaponKind {
             Self::FireWand => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 1, speed: 300.0, duration: 2.2, area: 1.0, knockback: 60.0 },
             // Kırbaç: area = vuruş boyu çarpanı (taban 170x48px), amount 2 = arkaya da vurur
             Self::Whip => WStats { damage: 12.0, cooldown: 1.35, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 140.0 },
+            // Kapan: cooldown = yeni kapan süresi, duration = yerde kalma, area = ısırma yarıçapı
+            Self::Trap => WStats { damage: 32.0, cooldown: 2.4, amount: 1, pierce: 0, speed: 0.0, duration: 8.0, area: 1.0, knockback: 60.0 },
+            // Don: area = halka yarıçapı (taban 120px)
+            Self::Frost => WStats { damage: 11.0, cooldown: 3.6, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 35.0 },
+            // Kılıç: area = menzil (taban 95px), amount 2 = arkaya da savurur
+            Self::Sword => WStats { damage: 22.0, cooldown: 1.15, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 160.0 },
+            // Deprem: amount = yarık kolu sayısı
+            Self::Quake => WStats { damage: 26.0, cooldown: 3.2, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 120.0 },
+            // Kalkan: pierce = sekme sayısı
+            Self::Shield => WStats { damage: 20.0, cooldown: 2.0, amount: 1, pierce: 3, speed: 430.0, duration: 2.2, area: 1.0, knockback: 150.0 },
+            Self::Lance => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 4, speed: 500.0, duration: 1.2, area: 1.0, knockback: 60.0 },
+            // Güneş Sütunu: amount = vurulan düşman sayısı
+            Self::Smite => WStats { damage: 45.0, cooldown: 3.0, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 20.0 },
         }
     }
 
@@ -141,15 +191,22 @@ impl WeaponKind {
     pub fn levels(self) -> &'static [&'static [Bonus]] {
         use Bonus::*;
         match self {
-            Self::MagicBolt => &[&[Amount(1)], &[Cooldown(0.2)], &[Amount(1)], &[Damage(10.0)], &[Amount(1)], &[Pierce(1)], &[Damage(10.0)]],
-            Self::Knife => &[&[Amount(1)], &[Amount(1), Damage(5.0)], &[Amount(1)], &[Pierce(1)], &[Amount(1)], &[Amount(1), Damage(5.0)], &[Pierce(1)]],
+            Self::MagicBolt => &[&[Amount(1)], &[Cooldown(0.15)], &[Damage(6.0)], &[Amount(1)], &[Damage(8.0)], &[Pierce(1)], &[Damage(10.0)]],
+            Self::Knife => &[&[Amount(1)], &[Damage(5.0)], &[Amount(1)], &[Pierce(1)], &[Cooldown(0.1)], &[Amount(1)], &[Damage(5.0)]],
             Self::Aura => &[&[Area(0.2), Damage(1.0)], &[Cooldown(0.1), Damage(0.5)], &[Area(0.15), Damage(0.5)], &[Cooldown(0.1), Damage(1.0)], &[Area(0.15), Damage(0.5)], &[Cooldown(0.1), Damage(0.5)], &[Area(0.15), Damage(1.0)]],
-            Self::Orbit => &[&[Amount(1)], &[Speed(0.3)], &[Damage(10.0)], &[Amount(1)], &[Area(0.25)], &[Speed(0.3)], &[Amount(1), Damage(10.0)]],
-            Self::Lightning => &[&[Amount(1)], &[Damage(8.0)], &[Cooldown(0.3)], &[Amount(1)], &[Area(0.3)], &[Damage(10.0)], &[Amount(1)]],
+            Self::Orbit => &[&[Amount(1)], &[Speed(0.3)], &[Damage(10.0)], &[Amount(1)], &[Area(0.25)], &[Speed(0.3)], &[Damage(10.0)]],
+            Self::Lightning => &[&[Amount(1)], &[Damage(8.0)], &[Cooldown(0.3)], &[Amount(1)], &[Area(0.3)], &[Damage(10.0)], &[Damage(10.0)]],
             Self::HolyWater => &[&[Amount(1)], &[Area(0.2)], &[Damage(3.0)], &[Cooldown(0.5)], &[Amount(1)], &[Area(0.2)], &[Damage(4.0)]],
             Self::Boomerang => &[&[Damage(5.0)], &[Amount(1)], &[Speed(0.2)], &[Damage(8.0)], &[Amount(1)], &[Area(0.3)], &[Damage(10.0)]],
             Self::FireWand => &[&[Damage(6.0)], &[Amount(1)], &[Area(0.25)], &[Cooldown(0.25)], &[Damage(8.0)], &[Amount(1)], &[Area(0.25)]],
             Self::Whip => &[&[Amount(1)], &[Damage(5.0)], &[Area(0.15), Damage(3.0)], &[Damage(5.0)], &[Area(0.15)], &[Damage(5.0)], &[Cooldown(0.2)]],
+            Self::Trap => &[&[Amount(1)], &[Damage(10.0)], &[Area(0.2)], &[Cooldown(0.3)], &[Damage(12.0)], &[Amount(1)], &[Damage(15.0)]],
+            Self::Frost => &[&[Damage(5.0)], &[Area(0.15)], &[Cooldown(0.3)], &[Damage(6.0)], &[Cooldown(0.3)], &[Area(0.2)], &[Damage(8.0)]],
+            Self::Sword => &[&[Damage(6.0)], &[Amount(1)], &[Area(0.15)], &[Cooldown(0.15)], &[Damage(8.0)], &[Area(0.15)], &[Damage(10.0)]],
+            Self::Quake => &[&[Damage(8.0)], &[Area(0.2)], &[Amount(1)], &[Cooldown(0.3)], &[Damage(10.0)], &[Amount(1)], &[Damage(12.0)]],
+            Self::Shield => &[&[Pierce(1)], &[Damage(6.0)], &[Amount(1)], &[Pierce(1)], &[Damage(8.0)], &[Cooldown(0.3)], &[Pierce(2)]],
+            Self::Lance => &[&[Amount(1)], &[Damage(5.0)], &[Amount(1)], &[Pierce(2)], &[Damage(7.0)], &[Amount(1)], &[Damage(8.0)]],
+            Self::Smite => &[&[Damage(12.0)], &[Amount(1)], &[Cooldown(0.3)], &[Damage(15.0)], &[Area(0.3)], &[Amount(1)], &[Damage(20.0)]],
         }
     }
 
@@ -181,12 +238,12 @@ impl WeaponKind {
         }
         if evolved {
             // Evrim: belirgin şekilde güçlü bir sürüm
-            s.damage *= 1.6;
-            s.cooldown *= 0.7;
-            s.area *= 1.25;
-            s.pierce += 3;
+            s.damage *= 1.5;
+            s.cooldown *= 0.8;
+            s.area *= 1.2;
+            s.pierce += 2;
             if s.amount > 0 {
-                s.amount += 2;
+                s.amount += 1;
             }
             speed_mult += 0.2;
         }
@@ -195,6 +252,9 @@ impl WeaponKind {
         s.cooldown *= (1.0 - p.cooldown).max(0.1);
         s.area *= 1.0 + p.area;
         s.duration *= 1.0 + p.duration;
+        if self == Self::HolyWater {
+            s.duration *= 1.0 + 0.1 * p.faith;
+        }
         if s.amount > 0 {
             s.amount += p.amount;
         }
@@ -209,16 +269,23 @@ pub struct Evolution {
     pub name: &'static str,
 }
 
-pub const EVOLUTIONS: [Evolution; 9] = [
-    Evolution { weapon: WeaponKind::FireWand, passive: PassiveKind::Cooldown, name: "Cehennem Asası" },
-    Evolution { weapon: WeaponKind::Whip, passive: PassiveKind::MaxHp, name: "Kanlı Kamçı" },
-    Evolution { weapon: WeaponKind::Lightning, passive: PassiveKind::Amount, name: "Gök Gürültüsü" },
-    Evolution { weapon: WeaponKind::HolyWater, passive: PassiveKind::Area, name: "Kutsal Sel" },
+pub const EVOLUTIONS: [Evolution; 16] = [
+    Evolution { weapon: WeaponKind::Knife, passive: PassiveKind::Crit, name: "Hançer Kasırgası" },
     Evolution { weapon: WeaponKind::Boomerang, passive: PassiveKind::Might, name: "Kan Hilali" },
-    Evolution { weapon: WeaponKind::MagicBolt, passive: PassiveKind::Growth, name: "Arkan Fırtına" },
-    Evolution { weapon: WeaponKind::Knife, passive: PassiveKind::MoveSpeed, name: "Hançer Kasırgası" },
-    Evolution { weapon: WeaponKind::Aura, passive: PassiveKind::Recovery, name: "Kutsal Ateş" },
+    Evolution { weapon: WeaponKind::Whip, passive: PassiveKind::Lifesteal, name: "Kanlı Kamçı" },
+    Evolution { weapon: WeaponKind::Trap, passive: PassiveKind::MoveSpeed, name: "Cehennem Kapanı" },
+    Evolution { weapon: WeaponKind::MagicBolt, passive: PassiveKind::Amount, name: "Arkan Fırtına" },
+    Evolution { weapon: WeaponKind::FireWand, passive: PassiveKind::Cooldown, name: "Cehennem Asası" },
+    Evolution { weapon: WeaponKind::Lightning, passive: PassiveKind::Area, name: "Gök Gürültüsü" },
+    Evolution { weapon: WeaponKind::Frost, passive: PassiveKind::Ward, name: "Mutlak Sıfır" },
     Evolution { weapon: WeaponKind::Orbit, passive: PassiveKind::Armor, name: "Ölüm Çarkı" },
+    Evolution { weapon: WeaponKind::Sword, passive: PassiveKind::Thorns, name: "Yargı Kılıcı" },
+    Evolution { weapon: WeaponKind::Quake, passive: PassiveKind::MaxHp, name: "Dünya Kıran" },
+    Evolution { weapon: WeaponKind::Shield, passive: PassiveKind::Might, name: "Aegis" },
+    Evolution { weapon: WeaponKind::Aura, passive: PassiveKind::Recovery, name: "Kutsal Ateş" },
+    Evolution { weapon: WeaponKind::HolyWater, passive: PassiveKind::Faith, name: "Kutsal Sel" },
+    Evolution { weapon: WeaponKind::Lance, passive: PassiveKind::Cooldown, name: "Şafak Mızrakları" },
+    Evolution { weapon: WeaponKind::Smite, passive: PassiveKind::Luck, name: "Güneş Yargısı" },
 ];
 
 impl WeaponSlot {
@@ -319,8 +386,14 @@ struct HolyPool {
     max: f32,
 }
 
-const POOL_COLOR: Color = Color::srgb(0.55, 0.82, 1.0);
 const POOL_TICK: f32 = 0.4;
+
+/// Her isabetten sonra en yakın vurulmamış düşmana dönen mermi (kalkan)
+#[derive(Component)]
+struct Bounce;
+
+/// Sekmede sıradaki hedefin aranacağı uzaklık
+const BOUNCE_RANGE: f32 = 260.0;
 
 /// Değince patlayan mermi (yarıçap)
 #[derive(Component)]
@@ -353,7 +426,6 @@ impl Plugin for WeaponsPlugin {
                 commands.insert_resource(WeaponArt {
                     dagger: Art::load(Cell::still("Items/ShortWep", 0, 0), &server),
                     axe: Art::load(Cell::still("Items/MedWep", 0, 1), &server),
-                    boomerang: Art::load(Cell::still("Items/Wand", 7, 2), &server),
                     flask: Art::load(Cell::still("Items/Potion", 5, 2), &server),
                 });
             })
@@ -371,8 +443,6 @@ struct WeaponArt {
     dagger: Art,
     /// Balta (dönen silah)
     axe: Art,
-    /// Bumerang
-    boomerang: Art,
     /// Kutsal su şişesi
     flask: Art,
 }
@@ -390,7 +460,8 @@ fn spawn_projectile(
     owner: u8,
     weapon: WeaponKind,
 ) -> Entity {
-    look.color = look.color.with_alpha(look.color.alpha() * crate::fx::alpha());
+    // Kendi mermilerimiz biraz saydam: düşman mermisi aralarında seçilebilsin
+    look.color = look.color.with_alpha(crate::fx::alpha() * 0.85);
     commands.spawn((
         Projectile {
             vel: dir * w.speed,
@@ -417,9 +488,9 @@ fn spawn_projectile(
 fn fire_weapons(
     mut commands: Commands,
     time: Res<Time>,
-    art: Res<WeaponArt>,
+    (art, strips, traps): (Res<WeaponArt>, Res<Strips>, Query<&arsenal::Trap>),
     mut players: Query<(Entity, &Player, &Transform, &Stats, &PlayerState, &mut Inventory), Without<Downed>>,
-    enemies: Query<&Transform, (With<Enemy>, Without<Player>)>,
+    enemies: Query<(&Transform, &Enemy), Without<Player>>,
     fx: Res<crate::fx::FxArt>,
     grid: Res<EnemyGrid>,
     glow: Res<crate::glow::Glow>,
@@ -439,7 +510,7 @@ fn fire_weapons(
         let list = targets.get_or_insert_with(|| {
             let mut v: Vec<(f32, Vec2)> = enemies
                 .iter()
-                .map(|t| {
+                .map(|(t, _)| {
                     let ep = t.translation.truncate();
                     (ep.distance_squared(ppos), ep)
                 })
@@ -462,7 +533,10 @@ fn fire_weapons(
         let w = slot.stats(stats);
         slot.timer = w.cooldown;
         // Hedefi olmayan silah ateş etmez, ses de çıkarmaz
-        let idle = matches!(slot.kind, WeaponKind::MagicBolt | WeaponKind::Lightning | WeaponKind::FireWand) && nearest(1).is_empty();
+        let idle = matches!(
+            slot.kind,
+            WeaponKind::MagicBolt | WeaponKind::Lightning | WeaponKind::FireWand | WeaponKind::Sword | WeaponKind::Shield | WeaponKind::Lance | WeaponKind::Smite
+        ) && nearest(1).is_empty();
         let sound = match slot.kind {
             WeaponKind::MagicBolt => Some(Sfx::Bolt),
             WeaponKind::Knife => Some(Sfx::Knife),
@@ -471,6 +545,13 @@ fn fire_weapons(
             WeaponKind::Boomerang => Some(Sfx::Boomerang),
             WeaponKind::FireWand => Some(Sfx::Fireball),
             WeaponKind::Whip => Some(Sfx::Whip),
+            WeaponKind::Trap => Some(Sfx::Flask),
+            WeaponKind::Frost => Some(Sfx::Orbit),
+            WeaponKind::Sword => Some(Sfx::Whip),
+            WeaponKind::Quake => Some(Sfx::Blast),
+            WeaponKind::Shield => Some(Sfx::Boomerang),
+            WeaponKind::Lance => Some(Sfx::Bolt),
+            WeaponKind::Smite => Some(Sfx::Thunder),
             _ => None,
         };
         if let Some(s) = sound.filter(|_| !idle) {
@@ -569,10 +650,12 @@ fn fire_weapons(
                 let n = w.amount as f32;
                 for i in 0..w.amount {
                     let dir = Vec2::from_angle(aim.to_angle() + (i as f32 - (n - 1.0) * 0.5) * 0.5);
-                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 14.0, art.boomerang.sprite(40.0), 0.0, pid, WeaponKind::Boomerang);
+                    let (look, anchor, anim) = strips.play(Strip::Boomerang, 1.7);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 14.0, look, 0.0, pid, WeaponKind::Boomerang);
                     commands.entity(id).insert((
+                        anchor,
+                        anim,
                         Boomerang { owner: player_entity, dir, speed: w.speed, t: 0.0, total: w.duration, returning: false },
-                        crate::fx::Spin(14.0),
                     ));
                 }
             }
@@ -607,20 +690,86 @@ fn fire_weapons(
                     for e in hits {
                         dmg.write(DamageMsg { target: e, amount: w.damage, knock: Vec2::new(s, 0.0) * w.knockback, by: pid, weapon: Some(WeaponKind::Whip) });
                     }
-                    // Hilal biçimli kesik izi, vuruş yönüne doğru
-                    commands.spawn((
-                        Flash { life: 0.2, max: 0.2 },
-                        GameEntity,
-                        Sprite {
-                            image: glow.slash.clone(),
-                            color: Color::srgba(1.0, 0.95, 0.88, 0.95),
-                            custom_size: Some(Vec2::new(half.x * 2.3, half.y * 2.6)),
-                            flip_x: s < 0.0,
-                            ..default()
-                        },
-                        Transform::from_translation(center.extend(9.3))
-                            .with_rotation(Quat::from_rotation_z(if s < 0.0 { 0.25 } else { -0.25 })),
-                    ));
+                    // Deri kamçı: sap oyuncunun elinde, ucu vuruş yönünde şaklar
+                    let (mut look, mut anchor, anim) = strips.play(Strip::Whip, 2.0 * w.area);
+                    if s < 0.0 {
+                        look.flip_x = true;
+                        anchor.0.x = -anchor.0.x;
+                    }
+                    let hand = ppos + Vec2::new(s * 8.0, 2.0 + (i / 2) as f32 * 22.0);
+                    commands.spawn((look, anchor, anim, GameEntity, Transform::from_translation(hand.extend(9.3))));
+                }
+            }
+            WeaponKind::Trap => {
+                // Yerde en fazla adet × 3 kapan
+                if traps.iter().filter(|t| t.owner == pid).count() < (w.amount * 3) as usize {
+                    for i in 0..w.amount {
+                        let spot = if i == 0 { ppos } else { ppos + rng.unit_vec() * rng.range(45.0, 90.0) };
+                        arsenal::place_trap(&mut commands, &strips, pid, spot + Vec2::new(0.0, -14.0), &w);
+                    }
+                }
+            }
+            WeaponKind::Frost => {
+                // Ek adet: biraz uzağa, en yakın düşmanın üstüne ikinci halka
+                if nearest(1).first().is_none_or(|t| t.distance(ppos) > FROST_RADIUS * w.area * 2.5) {
+                    slot.timer = 0.3;
+                    continue;
+                }
+                let spots = nearest(12);
+                for i in 0..w.amount {
+                    let center = if i == 0 { ppos } else { spots[rng.index(spots.len())] };
+                    arsenal::frost_nova(&mut commands, &strips, &grid, &mut dmg, pid, center, &w);
+                }
+            }
+            WeaponKind::Sword => {
+                let dir = nearest(1).first().map(|t| (*t - ppos).normalize_or(state.facing)).unwrap_or(state.facing);
+                arsenal::sword_slash(&mut commands, &strips, &grid, &mut dmg, pid, ppos, dir, &w);
+            }
+            WeaponKind::Quake => {
+                let dir = nearest(1).first().map(|t| (*t - ppos).normalize_or(state.facing)).unwrap_or(state.facing);
+                arsenal::quake(&mut commands, pid, ppos, dir, &w);
+            }
+            WeaponKind::Shield => {
+                let list = nearest(w.amount as usize);
+                if list.is_empty() {
+                    slot.timer = 0.2;
+                    continue;
+                }
+                for i in 0..w.amount as usize {
+                    let dir = (list[i % list.len()] - ppos).normalize_or(state.facing);
+                    let dir = Vec2::from_angle(dir.to_angle() + (i / list.len()) as f32 * 0.6);
+                    let (look, anchor, anim) = strips.play(Strip::Shield, 1.6);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 15.0, look, 0.0, pid, WeaponKind::Shield);
+                    commands.entity(id).insert((anchor, anim, Bounce));
+                }
+            }
+            WeaponKind::Lance => {
+                let Some(first) = nearest(1).first().copied() else {
+                    slot.timer = 0.2;
+                    continue;
+                };
+                let aim = (first - ppos).normalize_or(state.facing).to_angle();
+                for i in 0..w.amount {
+                    let dir = Vec2::from_angle(aim + i as f32 / w.amount as f32 * TAU);
+                    let (look, anchor, anim) = strips.play(Strip::Lance, 2.0);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 13.0, look, 0.0, pid, WeaponKind::Lance);
+                    commands.entity(id).insert((anchor, anim));
+                }
+            }
+            WeaponKind::Smite => {
+                // En canlı (elit, boss) düşmanlar önce
+                let mut list: Vec<(f32, Vec2)> = enemies
+                    .iter()
+                    .map(|(t, e)| (e.hp, t.translation.truncate()))
+                    .filter(|(_, p)| p.distance_squared(ppos) < AIM_RANGE * AIM_RANGE * 0.45)
+                    .collect();
+                if list.is_empty() {
+                    slot.timer = 0.2;
+                    continue;
+                }
+                list.sort_by(|a, b| b.0.total_cmp(&a.0));
+                for i in 0..w.amount as usize {
+                    arsenal::smite(&mut commands, &strips, &grid, &mut dmg, pid, list[i % list.len()].1, &w);
                 }
             }
             _ => {}
@@ -649,10 +798,10 @@ fn projectile_hits(
     grid: Res<EnemyGrid>,
     mut dmg: MessageWriter<DamageMsg>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
-    mut q: Query<(Entity, &Transform, &mut Projectile, Option<&Explosive>)>,
+    mut q: Query<(Entity, &Transform, &mut Projectile, Option<&Explosive>, Has<Bounce>)>,
     mut sfx: MessageWriter<PlaySfx>,
 ) {
-    for (e, t, mut p, explosive) in &mut q {
+    for (e, t, mut p, explosive, bounces) in &mut q {
         if p.pierce <= 0 {
             continue;
         }
@@ -663,6 +812,10 @@ fn projectile_hits(
                 hit_now.push((o.entity, o.pos));
             }
         });
+        // Kalkan kare başına tek düşmana vurur, sonra sıradakine döner
+        if bounces {
+            hit_now.truncate(1);
+        }
         for (target, tpos) in hit_now {
             if p.pierce <= 0 {
                 break;
@@ -687,6 +840,19 @@ fn projectile_hits(
                 }
                 bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::BlastFire, pos: tpos, size: r * 2.0 });
                 sfx.write(PlaySfx(Sfx::Blast));
+            }
+            if bounces {
+                let mut next: Option<(f32, Vec2)> = None;
+                grid.query(tpos, BOUNCE_RANGE, |o| {
+                    let d = o.pos.distance_squared(tpos);
+                    if d < BOUNCE_RANGE * BOUNCE_RANGE && !p.hits.contains(&o.entity) && next.is_none_or(|n| d < n.0) {
+                        next = Some((d, o.pos));
+                    }
+                });
+                if let Some((_, to)) = next {
+                    let speed = p.vel.length();
+                    p.vel = (to - pos).normalize_or_zero() * speed;
+                }
             }
         }
         if p.pierce <= 0 {
@@ -885,7 +1051,7 @@ fn holy_pools(
         }
         let born = ((pool.max - pool.life) / 0.2).min(1.0);
         let dying = (pool.life / 0.5).min(1.0);
-        sprite.color = POOL_COLOR.with_alpha(0.5 * born * dying * crate::fx::alpha());
+        sprite.color = Color::WHITE.with_alpha(0.85 * born * dying * crate::fx::alpha());
         pool.tick -= dt;
         if pool.tick > 0.0 {
             continue;
@@ -919,7 +1085,7 @@ fn flashes(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut F
 fn flasks(
     mut commands: Commands,
     time: Res<Time>,
-    glow: Res<crate::glow::Glow>,
+    strips: Res<Strips>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
     mut puffs: MessageWriter<crate::vfx::SpawnPuff>,
     mut q: Query<(Entity, &mut Flask, &mut Transform)>,
@@ -940,11 +1106,9 @@ fn flasks(
         let pool = f.pool;
         bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::Spark, pos: f.to, size: 48.0 });
         puffs.write(crate::vfx::SpawnPuff { pos: f.to, size: pool.radius * 1.2 });
-        commands.spawn((
-            pool,
-            GameEntity,
-            Sprite { image: glow.halo.clone(), color: POOL_COLOR.with_alpha(0.0), custom_size: Some(Vec2::splat(pool.radius * 2.0)), ..default() },
-            Transform::from_translation(f.to.extend(0.8)),
-        ));
+        // 64px karede su yarıçapı ~30px
+        let (mut look, anchor, anim) = strips.play(Strip::Pool, pool.radius / 30.0);
+        look.color.set_alpha(0.0);
+        commands.spawn((pool, GameEntity, look, anchor, anim, Transform::from_translation(f.to.extend(0.8))));
     }
 }

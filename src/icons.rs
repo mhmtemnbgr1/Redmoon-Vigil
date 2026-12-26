@@ -19,6 +19,13 @@ pub fn weapon(k: WeaponKind) -> Cell {
         WeaponKind::Boomerang => item("Items/Wand", 7, 2),
         WeaponKind::FireWand => item("Items/Wand", 1, 0),
         WeaponKind::Whip => item("Items/LongWep", 0, 0),
+        WeaponKind::Trap => item("Items/Tool", 3, 2),
+        WeaponKind::Frost => item("Items/Wand", 3, 2),
+        WeaponKind::Sword => item("Items/MedWep", 0, 0),
+        WeaponKind::Quake => item("Items/Rock", 2, 1),
+        WeaponKind::Shield => item("Items/Shield", 4, 0),
+        WeaponKind::Lance => item("Items/LongWep", 7, 0),
+        WeaponKind::Smite => item("Items/Light", 2, 0),
     }
 }
 
@@ -33,9 +40,12 @@ pub fn passive(k: PassiveKind) -> Cell {
         PassiveKind::Armor => item("Items/Shield", 2, 0),
         PassiveKind::Recovery => item("Items/Potion", 0, 0),
         PassiveKind::Amount => item("Items/Ammo", 0, 0),
-        PassiveKind::Growth => item("Items/Book", 1, 0),
         PassiveKind::Lifesteal => item("Items/Flesh", 4, 0),
         PassiveKind::Luck => item("Items/Amulet", 3, 1),
+        PassiveKind::Crit => item("Items/Ring", 4, 0),
+        PassiveKind::Ward => item("Items/Amulet", 1, 0),
+        PassiveKind::Thorns => item("Items/Armor", 1, 0),
+        PassiveKind::Faith => item("Items/Book", 1, 0),
     }
 }
 

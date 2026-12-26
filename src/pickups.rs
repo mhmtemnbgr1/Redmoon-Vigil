@@ -140,10 +140,10 @@ pub fn xp_for_level(level: u32) -> u32 {
         _ => 5 + 18 * 10 + 20 * 13 + (level - 39) * 16,
     };
     // Seviyeler yavaş gelsin: oyun sık bölünmesin, karakter başta hızla güçlenmesin ve
-    // altınla alınan kalıcı güçlendirmeler anlamını korusun. 1. seviyede ×2.5, 15. seviyeye
-    // doğru ×1.5'e iner (hedef: 5. seviye ~2.5 dk, 10. seviye ~5-6 dk)
+    // altınla alınan kalıcı güçlendirmeler anlamını korusun. 1. seviyede ×2, 15. seviyeye
+    // doğru ×1.8'e iner
     let early = ((15.0 - level as f32) / 14.0).clamp(0.0, 1.0);
-    (base as f32 * (1.5 + 1.0 * early)).round() as u32
+    (base as f32 * (1.8 + 0.2 * early)).round() as u32
 }
 
 /// Taşın değerine göre (görsel sırası, ekrandaki boyut)

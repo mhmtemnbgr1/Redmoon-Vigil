@@ -12,12 +12,8 @@ use crate::stages::{STAGES, Selection};
 use bevy::app::AppExit;
 use bevy::prelude::*;
 
-const BG: Color = Color::srgb(0.06, 0.05, 0.09);
-const OPTION_BG: Color = Color::srgb(0.16, 0.13, 0.22);
-const OPTION_FOCUS: Color = Color::srgb(0.32, 0.25, 0.46);
-const OPTION_LOCKED: Color = Color::srgb(0.1, 0.1, 0.12);
-const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
-const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
+use crate::ui::{EDGE, GOLD, PANEL as OPTION_BG, PANEL_FOCUS as OPTION_FOCUS, PANEL_LOCKED as OPTION_LOCKED, RADIUS};
+const GREY: Color = Color::srgb(0.76, 0.73, 0.80);
 
 #[derive(Component)]
 struct MenuOption {
@@ -98,6 +94,7 @@ fn spawn_menu(
     subtitle: &str,
     options: Vec<Item>,
     footer: &str,
+    backdrop: ImageNode,
 ) {
     commands
         .spawn((
@@ -109,21 +106,21 @@ fn spawn_menu(
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(12.0),
+                row_gap: Val::Px(9.0),
                 ..default()
             },
-            BackgroundColor(BG),
+            backdrop,
             GlobalZIndex(10),
         ))
         .with_children(|root| {
             if let Some(logo) = logo {
-                root.spawn((ImageNode::new(logo), Node { width: Val::Px(128.0), height: Val::Px(128.0), ..default() }));
+                root.spawn((ImageNode::new(logo), Node { width: Val::Px(96.0), height: Val::Px(96.0), ..default() }));
             }
             root.spawn((Text(title.into()), TextFont::from_font_size(48.0), TextColor(GOLD)));
             if !subtitle.is_empty() {
                 root.spawn((Text(subtitle.into()), TextFont::from_font_size(18.0), TextColor(GREY)));
             }
-            root.spawn(Node { height: Val::Px(12.0), ..default() });
+            root.spawn(Node { height: Val::Px(6.0), ..default() });
             for (i, item) in options.into_iter().enumerate() {
                 let locked = item.locked;
                 root.spawn((
@@ -136,10 +133,11 @@ fn spawn_menu(
                         padding: UiRect::all(Val::Px(10.0)),
                         column_gap: Val::Px(16.0),
                         border: UiRect::all(Val::Px(2.0)),
+                        border_radius: BorderRadius::all(Val::Px(RADIUS)),
                         ..default()
                     },
                     BackgroundColor(if locked { OPTION_LOCKED } else { OPTION_BG }),
-                    BorderColor::all(Color::NONE),
+                    BorderColor::all(EDGE),
                 ))
                 .with_children(|row| {
                     if let Some(image) = item.image {
@@ -212,7 +210,7 @@ fn paint_options(focus: Res<Focus>, mut q: Query<(&MenuOption, &mut BackgroundCo
     for (o, mut bg, mut border) in &mut q {
         let focused = o.index == focus.0 && !o.locked;
         bg.0 = if o.locked { OPTION_LOCKED } else if focused { OPTION_FOCUS } else { OPTION_BG };
-        *border = BorderColor::all(if focused { GOLD } else { Color::NONE });
+        *border = BorderColor::all(if focused { GOLD } else { EDGE });
     }
 }
 
@@ -234,11 +232,12 @@ fn main_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServe
             Item::text(crate::lang::t("Oyna", "Play")),
             Item { desc: format!("{}: {}", crate::lang::t("Altın", "Gold"), save.gold), ..Item::text(crate::lang::t("Güçlendirmeler", "Power-ups")) },
             Item { desc: crate::lang::t("Ses, ekran, dil ve tuş atamaları", "Sound, display, language and controls").into(), ..Item::text(crate::lang::t("Ayarlar", "Settings")) },
-            Item { desc: crate::lang::t("Kızıl ayın hikayesini yeniden izle", "Watch the story of the red moon again").into(), ..Item::text(crate::lang::t("Hikaye", "Story")) },
+            Item { desc: crate::lang::t("Kızıl ay ve dört nöbetçinin hikayeleri", "The red moon and the tales of the four watchers").into(), ..Item::text(crate::lang::t("Hikaye", "Story")) },
             Item::text(crate::lang::t("Krediler", "Credits")),
             Item::text(crate::lang::t("Çıkış", "Quit")),
         ],
         crate::lang::t("Klavye: WASD + Enter  •  Kol: sol çubuk + A / Çarpı  •  Esc / Start: duraklat        v0.4", "Keyboard: WASD + Enter  •  Pad: left stick + A / Cross  •  Esc / Start: pause        v0.4"),
+        crate::ui::backdrop(&server),
     );
 }
 
@@ -291,7 +290,7 @@ fn stage_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServ
             Item { head: crate::lang::tx(s.name).into(), desc, locked, image }
         })
         .collect();
-    spawn_menu(&mut commands, GameState::StageSelect, None, crate::lang::t("BÖLÜM SEÇ", "SELECT STAGE"), "", options, crate::lang::t("Onay: başla   Geri: oyuncu seçimine dön", "Confirm: start   Back: player select"));
+    spawn_menu(&mut commands, GameState::StageSelect, None, crate::lang::t("BÖLÜM SEÇ", "SELECT STAGE"), "", options, crate::lang::t("Onay: başla   Geri: oyuncu seçimine dön", "Confirm: start   Back: player select"), crate::ui::backdrop(&server));
 }
 
 fn stage_menu_input(
@@ -300,12 +299,15 @@ fn stage_menu_input(
     options: Query<(&Interaction, &MenuOption)>,
     mut sel: ResMut<Selection>,
     mut next: ResMut<NextState<GameState>>,
+    mut story: ResMut<crate::story::StoryRequest>,
+    save: Res<SaveData>,
 ) {
     if inputs.just(Action::Back) {
         next.set(GameState::CharacterSelect);
     } else if let Some(i) = chosen(&inputs, &mut focus, &options) {
         sel.stage = i;
-        next.set(GameState::Starting);
+        // Partide hikayesi anlatılmamış kahraman varsa önce onu dinle
+        next.set(if story.for_party(&sel, &save) { GameState::Story } else { GameState::Starting });
     }
 }
 
@@ -329,7 +331,7 @@ Chiptune Battle Music  •  Chipped Urgency
 Dark Forest Theme (cynicmusic, pixelsphere.org)  •  CC0
 
 FONT
-Pixelify Sans  •  The Pixelify Sans Project Authors  •  SIL Open Font License 1.1
+Redmoon piksel yazı tipi  •  Movix ile çizildi
 
 Asset'ler OpenGameArt.org ve Google Fonts üzerinden.
 Teşekkürler!";

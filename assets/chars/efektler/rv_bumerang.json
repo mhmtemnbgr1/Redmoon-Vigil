@@ -1,0 +1,40 @@
+{
+ "format": "movix.sprites/1",
+ "kind": "effect",
+ "effect": "rv_bumerang",
+ "animation": "rv_bumerang",
+ "source": "movix",
+ "generator": "movix.pixstyle",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 26,
+ "fps": 18.182,
+ "frames": 4,
+ "durations": [
+  0.055,
+  0.055,
+  0.055,
+  0.055
+ ],
+ "loop": true,
+ "directions": [
+  "right"
+ ],
+ "frame_size": [
+  26,
+  26
+ ],
+ "pivot": [
+  13,
+  13
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "right": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "free",
+ "translucent": true
+}

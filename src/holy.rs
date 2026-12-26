@@ -99,7 +99,8 @@ fn heal_field(
             continue;
         }
         field.tick = TICK;
-        let heal = heal_per_sec(progress.get(p.id).level as f32) * TICK;
+        // İnanç pasifi: seviye başına +%15 şifa
+        let heal = heal_per_sec(progress.get(p.id).level as f32) * (1.0 + 0.15 * stats.faith) * TICK;
         // Efekt her 3 tikte bir (1.5 sn): sürekli yanıp sönmesin
         field.pulse = (field.pulse + 1) % 3;
         for (ally, ot, mut hp) in &mut party {

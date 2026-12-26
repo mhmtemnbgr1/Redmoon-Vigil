@@ -13,7 +13,7 @@ use crate::settings::KeepCursor;
 use bevy::prelude::*;
 
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
-const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
+const GREY: Color = Color::srgb(0.76, 0.73, 0.80);
 /// Eylem satırları + "Varsayılanlara dön" + "Geri"
 const ROWS: usize = ACTIONS.len() + 2;
 

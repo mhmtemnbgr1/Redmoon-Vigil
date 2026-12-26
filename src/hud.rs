@@ -97,18 +97,18 @@ fn spawn_hud(mut commands: Commands, server: Res<AssetServer>) {
                     top: Val::Px(0.0),
                     left: Val::Px(0.0),
                     width: Val::Percent(100.0),
-                    height: Val::Px(18.0),
-                    border: UiRect::bottom(Val::Px(2.0)),
+                    height: Val::Px(22.0),
+                    border: UiRect::bottom(Val::Px(3.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.05, 0.05, 0.12)),
-                BorderColor::all(Color::srgb(0.25, 0.22, 0.35)),
+                BackgroundColor(Color::srgb(0.07, 0.04, 0.08)),
+                BorderColor::all(Color::srgb(0.62, 0.45, 0.18)),
             ))
             .with_children(|p| {
                 p.spawn((
                     XpFill,
                     Node { width: Val::Percent(0.0), height: Val::Percent(100.0), ..default() },
-                    BackgroundColor(Color::srgb(0.25, 0.5, 1.0)),
+                    BackgroundColor(Color::srgb(0.18, 0.42, 0.85)),
                 ));
                 p.spawn((
                     LevelText,
@@ -119,18 +119,29 @@ fn spawn_hud(mut commands: Commands, server: Res<AssetServer>) {
                 ));
             });
 
-            // Ortada büyük süre, altında bölüm adı ve boss sayacı
+            // Ortada büyük süre, altında bölüm adı ve boss sayacı (koyu panelde: zeminde kaybolmasın)
             root.spawn(Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(22.0),
+                top: Val::Px(26.0),
                 width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 ..default()
             })
-            .with_children(|c| {
-                c.spawn((TimerText, Text::default(), TextFont::from_font_size(36.0), TextColor(Color::WHITE)));
-                c.spawn((SubText, Text::default(), TextFont::from_font_size(14.0), TextColor(GREY)));
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::axes(Val::Px(18.0), Val::Px(2.0)),
+                        border_radius: BorderRadius::all(Val::Px(crate::ui::RADIUS)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.05, 0.03, 0.07, 0.62)),
+                ))
+                .with_children(|c| {
+                    c.spawn((TimerText, Text::default(), TextFont::from_font_size(30.0), TextColor(Color::WHITE)));
+                    c.spawn((SubText, Text::default(), TextFont::from_font_size(13.0), TextColor(Color::srgb(0.82, 0.8, 0.86))));
+                });
             });
 
             // Sağ üst: altın ve öldürme
@@ -171,7 +182,7 @@ fn spawn_hud(mut commands: Commands, server: Res<AssetServer>) {
                 Visibility::Hidden,
                 Node {
                     position_type: PositionType::Absolute,
-                    top: Val::Px(92.0),
+                    top: Val::Px(100.0),
                     left: Val::Percent(25.0),
                     width: Val::Percent(50.0),
                     flex_direction: FlexDirection::Column,
@@ -671,14 +682,18 @@ fn show_game_over(
     kills: Res<KillCount>,
     gold: Res<RunGold>,
     endless: Res<Endless>,
+    sel: Res<Selection>,
 ) {
     let survived = survival_for(clock.elapsed - endless.banked_time);
+    // Düşen her kahramanın son sözü
+    let fallen: Vec<&str> = sel.party.iter().map(|s| crate::tales::pick(crate::tales::tale(s.hero).fallen)).collect();
     spawn_overlay_with(
         &mut commands,
         GameState::GameOver,
         Color::srgba(0.1, 0.0, 0.0, 0.85),
         vec![
             (crate::lang::t("ÖLDÜN", "YOU DIED").into(), 56.0, Color::srgb(0.9, 0.15, 0.15)),
+            (fallen.join("\n"), 18.0, Color::srgb(0.85, 0.78, 1.0)),
             (summary(&clock, &progress, &kills, &gold), 22.0, Color::WHITE),
             (if crate::lang::en() { format!("Survival bonus included: +{survived} gold") } else { format!("Hayatta kalma ödülü dahil: +{survived} altın") }, 16.0, GOLD),
             (crate::lang::t("Altınını ana menüdeki Güçlendirmeler'de harcayabilirsin", "Spend your gold on Power-ups in the main menu").into(), 16.0, GREY),
@@ -700,6 +715,18 @@ fn show_victory(
         (crate::lang::t("BÖLÜM TAMAMLANDI!", "STAGE CLEARED!").into(), 52.0, GOLD),
         (if crate::lang::en() { format!("{} cleansed", crate::lang::tx(sel.stage().name)) } else { format!("{} temizlendi", sel.stage().name) }, 24.0, Color::WHITE),
         (crate::story::stage_outro(sel.stage).into(), 18.0, Color::srgb(0.85, 0.8, 1.0)),
+        (
+            sel.party
+                .iter()
+                .map(|s| {
+                    let t = crate::tales::tale(s.hero);
+                    crate::tales::pick(t.victory[sel.stage.min(t.victory.len() - 1)])
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            18.0,
+            Color::srgb(1.0, 0.82, 0.55),
+        ),
         (summary(&clock, &progress, &kills, &gold), 20.0, Color::WHITE),
         (if crate::lang::en() { format!("Stage reward included: +{} gold", victory_bonus(sel.stage)) } else { format!("Bölüm ödülü dahil: +{} altın", victory_bonus(sel.stage)) }, 18.0, GOLD),
     ];

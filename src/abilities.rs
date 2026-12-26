@@ -34,6 +34,10 @@ pub struct MoveOverride {
     pub t: f32,
 }
 
+/// Patlamaya başlayan şişkin ceset: süre dolunca yok olur
+#[derive(Component)]
+pub struct Fused(pub f32);
+
 /// Zombi ölünce bu kadar canla bir kez kalkar
 #[derive(Component)]
 pub struct Reanimate(pub f32);
@@ -52,6 +56,11 @@ pub struct EnemyHazard {
 }
 
 impl EnemyHazard {
+    /// Cadı'nın zehir birikintisi mi
+    pub fn poison(&self) -> bool {
+        self.color == POISON
+    }
+
     pub fn active(&self) -> bool {
         self.fuse <= 0.0 && self.linger > 0.0
     }
@@ -111,7 +120,17 @@ impl Plugin for AbilitiesPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<HazardMsg>()
             .add_systems(Startup, crate::beam::load)
-            .add_systems(Update, (use_abilities, crate::beam::tick, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
+            .add_systems(Update, (use_abilities, burst_bloats, crate::beam::tick, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
+    }
+}
+
+fn burst_bloats(mut commands: Commands, time: Res<Time>, mut puffs: MessageWriter<crate::vfx::SpawnPuff>, mut q: Query<(Entity, &Transform, &mut Fused)>) {
+    for (e, t, mut f) in &mut q {
+        f.0 -= time.delta_secs();
+        if f.0 <= 0.0 {
+            puffs.write(crate::vfx::SpawnPuff { pos: t.translation.truncate(), size: 96.0 });
+            commands.entity(e).despawn();
+        }
     }
 }
 
@@ -171,6 +190,7 @@ const FIRE: Color = Color::srgb(1.0, 0.5, 0.15);
 const FROST: Color = Color::srgb(0.5, 0.8, 1.0);
 const WEB: Color = Color::srgb(0.85, 0.85, 0.9);
 const DANGER: Color = Color::srgb(1.0, 0.2, 0.15);
+const POISON: Color = Color::srgb(0.35, 0.95, 0.2);
 /// Kaya / toprak alanları: patlayınca ateş yerine toz kalkar
 /// Örümcek Ana'nın ineceği yer: koyu kızıl uyarı
 const LEAP: Color = Color::srgb(0.7, 0.16, 0.3);
@@ -351,7 +371,13 @@ fn use_abilities(
                     continue;
                 }
                 // Hedefin yanında belir
-                let spot = aim + rng.unit_vec() * if kind == EnemyKind::Ghost { 110.0 } else { 160.0 };
+                let spot = aim
+                    + rng.unit_vec()
+                        * match kind {
+                            EnemyKind::Ghost => 110.0,
+                            EnemyKind::Shade => 90.0,
+                            _ => 160.0,
+                        };
                 t.translation.x = spot.x;
                 t.translation.y = spot.y;
                 sprite.color = e.base_color;
@@ -422,13 +448,15 @@ fn use_abilities(
             continue;
         }
         // Bosslar her zaman saldırır; diğerleri ekran doluysa biraz bekler (yalnızca hareket yetenekleri hariç)
-        if busy && boss.is_none() && !matches!(kind, EnemyKind::Bat | EnemyKind::Imp | EnemyKind::Zombie) {
+        if busy && boss.is_none() && !matches!(kind, EnemyKind::Bat | EnemyKind::Imp | EnemyKind::Zombie | EnemyKind::Boar | EnemyKind::Bloat) {
             ab.timer = rng.range(0.5, 1.5);
             continue;
         }
 
         // ----- Yeni hareket -----
-        if !matches!(kind, EnemyKind::Bat | EnemyKind::Zombie) && !is_boss_kind(kind) {
+        // Yeni türlerin saldırı karesi yalnız gerçekten saldırırken oynar (aşağıda)
+        let own_anim = matches!(kind, EnemyKind::Boar | EnemyKind::Bloat | EnemyKind::Slime | EnemyKind::Slimeling | EnemyKind::Witch | EnemyKind::Shade);
+        if !matches!(kind, EnemyKind::Bat | EnemyKind::Zombie) && !is_boss_kind(kind) && !own_anim {
             commands.entity(entity).insert(PlayAttack(dir));
         }
         use EnemyKind::*;
@@ -512,6 +540,44 @@ fn use_abilities(
                     ab.timer = 0.5;
                 }
             }
+            Boar => {
+                // Atılma: dur, sarıya dön, sonra oyuncunun ötesine kadar düz koş
+                if dist < 330.0 && dist > 70.0 {
+                    commands.entity(entity).insert((MoveOverride { vel: Vec2::ZERO, t: 0.6 }, PlayAttack(dir)));
+                    ab.phase = Phase::Windup { t: 0.6, target: target + dir * 90.0 };
+                    ab.timer = rng.range(3.5, 4.5);
+                } else {
+                    ab.timer = 0.4;
+                }
+            }
+            Bloat => {
+                // Dibine gelince şişer ve patlar; patlama başladıktan sonra öldürmek durdurmaz
+                if dist < 75.0 {
+                    commands.entity(entity).insert((MoveOverride { vel: Vec2::ZERO, t: 1.0 }, PlayAttack(dir), Fused(0.8)));
+                    hazards.write(HazardMsg { pos, radius: 80.0, damage: e.damage, fuse: 0.8, linger: 0.15, slow: 0.0, color: DANGER });
+                    ab.timer = 99.0;
+                } else {
+                    ab.timer = 0.15;
+                }
+            }
+            Witch => {
+                if dist < 520.0 {
+                    commands.entity(entity).insert(PlayAttack(dir));
+                    hazards.write(HazardMsg { pos: target, radius: 62.0, damage: e.damage * 0.6, fuse: 0.9, linger: 3.0, slow: 1.0, color: POISON });
+                    ab.timer = rng.range(5.0, 6.5);
+                } else {
+                    ab.timer = 0.8;
+                }
+            }
+            Shade => {
+                if dist > 130.0 && dist < 560.0 {
+                    ab.phase = Phase::Fading { t: 0.5, target };
+                    ab.timer = rng.range(3.5, 5.0);
+                } else {
+                    ab.timer = 0.8;
+                }
+            }
+            Slime | Slimeling => ab.timer = 99.0,
             Wraith => {
                 if dist < 440.0 {
                     fan(&mut commands, &fx, pos, dir, 3, 0.6, 180.0, e.damage * 0.5, Fx::Shadow);
@@ -761,6 +827,7 @@ fn release(
         // Sıçrama: işaretli yere tam süresinde varır
         EnemyKind::SpiderQueen => (pos.distance(aim) / LEAP_TIME, LEAP_TIME),
         EnemyKind::Wolf => (380.0, 0.4),
+        EnemyKind::Boar => (430.0, 0.6),
         EnemyKind::Werewolf => (460.0, 0.45),
         EnemyKind::Dragon => (520.0, 0.6),
         EnemyKind::OrcWarlord => (500.0, 0.55),

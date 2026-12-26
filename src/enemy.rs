@@ -33,6 +33,17 @@ pub enum EnemyKind {
     Wraith,
     /// Üstüne atılıp kan küresi fırlatan soylu vampir
     VampireCount,
+    /// Hazırlanıp düz bir çizgide atılır
+    Boar,
+    /// Yaklaşınca şişip patlar
+    Bloat,
+    /// Ölünce iki damlaya bölünür
+    Slime,
+    Slimeling,
+    /// Uzakta durur, oyuncunun ayağının altına zehir döker
+    Witch,
+    /// Kaybolup oyuncunun yanında belirir
+    Shade,
     // Uzaktan saldıranlar
     Archer,
     Necromancer,
@@ -53,7 +64,13 @@ pub enum EnemyKind {
     StoneGolem,
 }
 
-pub const ALL_KINDS: [EnemyKind; 23] = [
+pub const ALL_KINDS: [EnemyKind; 29] = [
+    EnemyKind::Boar,
+    EnemyKind::Bloat,
+    EnemyKind::Slime,
+    EnemyKind::Slimeling,
+    EnemyKind::Witch,
+    EnemyKind::Shade,
     EnemyKind::SpiderQueen,
     EnemyKind::StoneGolem,
     EnemyKind::VampireCount,
@@ -116,6 +133,13 @@ fn def(kind: EnemyKind) -> EnemyDef {
         Brute => d(80.0, 16.0, 50.0, 20.0, 8, 0.7, c("Characters/Undead", 6, 0), 64.0),
         Wraith => d(45.0, 14.0, 85.0, 14.0, 5, 0.4, c("Characters/Undead", 2, 5), 48.0),
         VampireCount => d(55.0, 13.0, 90.0, 13.0, 7, 0.4, c("Characters/Undead", 1, 7), 48.0),
+        // Movix 2 boyutlu çizimler (iri piksel, yalnız sağ / sol)
+        Boar => d(34.0, 12.0, 72.0, 14.0, 4, 0.4, c("Characters/Dog", 0, 4), 44.0),
+        Bloat => d(20.0, 17.0, 68.0, 13.0, 3, 0.2, c("Characters/Undead", 1, 0), 50.0),
+        Slime => d(42.0, 10.0, 55.0, 15.0, 4, 0.3, c("Characters/Pest", 1, 4), 36.0),
+        Slimeling => d(12.0, 7.0, 88.0, 9.0, 1, 0.1, c("Characters/Pest", 1, 4), 22.0),
+        Witch => d(34.0, 10.0, 62.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 58.0),
+        Shade => d(30.0, 14.0, 82.0, 12.0, 5, 0.2, c("Characters/Undead", 0, 4), 52.0),
         Archer => d(22.0, 6.0, 75.0, 12.0, 5, 0.2, c("Characters/Humanoid", 1, 5), 48.0),
         Necromancer => d(30.0, 6.0, 65.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 48.0),
         FireImp => d(26.0, 6.0, 90.0, 11.0, 6, 0.1, c("Characters/Demon", 2, 3), 40.0),
@@ -152,6 +176,12 @@ impl EnemyKind {
             Brute => crate::lang::tx("Ogre"),
             Wraith => crate::lang::tx("Ruh Biçen"),
             VampireCount => crate::lang::tx("Vampir Kontu"),
+            Boar => crate::lang::tx("Yaban Domuzu"),
+            Bloat => crate::lang::tx("Şişkin Ceset"),
+            Slime => crate::lang::tx("Kan Balçığı"),
+            Slimeling => crate::lang::tx("Balçık Damlası"),
+            Witch => crate::lang::tx("Bataklık Cadısı"),
+            Shade => crate::lang::tx("Gölge"),
             Archer => crate::lang::tx("Haydut Okçu"),
             Necromancer => crate::lang::tx("Nekromant"),
             FireImp => crate::lang::tx("Ateş İblisi"),
@@ -191,6 +221,17 @@ pub struct Enemy {
     pub xp: u32,
     pub kb_resist: f32,
     pub base_color: Color,
+}
+
+/// Ölünce iki damlaya bölünür (değer: damlaların can çarpanı)
+#[derive(Component)]
+pub struct Splits(pub f32);
+
+/// Bölünen bir düşmanın öldüğü yer: damlalar burada doğar
+#[derive(Component)]
+pub struct SplitAt {
+    pub pos: Vec2,
+    pub scale: f32,
 }
 
 /// Zararsız doğmuş düşman (Dişsizleştir güçlendirmesi)
@@ -312,7 +353,7 @@ impl Plugin for EnemyPlugin {
                 Update,
                 separation.after(crate::spatial::rebuild_grid).in_set(GameSet::Spatial),
             )
-            .add_systems(Update, (spawner, hit_flash).in_set(GameSet::Pickup))
+            .add_systems(Update, (spawner, hit_flash, toughen, split).in_set(GameSet::Pickup))
             .add_observer(defang);
     }
 }
@@ -340,6 +381,8 @@ pub fn spawn_enemy(
     curse: f32,
 ) -> Entity {
     let d = def(kind);
+    // Cadı kalabalıkla birlikte gelse de mesafesini korur
+    let ai = if kind == EnemyKind::Witch { EnemyAi::Ranged { cooldown: 1.0 } } else { ai };
     let anim = crate::chars::CharAnim::new(&art.0[&kind], d.size * crate::chars::enemy_scale(kind), rng.f32());
     let (sprite, anchor) = anim.sprite();
     // Her düşmanın kendi yeteneği (ilk kullanımı rastgele gecikmeli: hepsi aynı anda yapmasın)
@@ -365,8 +408,11 @@ pub fn spawn_enemy(
             Transform::from_translation(pos.extend(5.0)),
         ))
         .id();
-    if matches!(kind, EnemyKind::Bat | EnemyKind::Ghost | EnemyKind::Wraith) {
+    if matches!(kind, EnemyKind::Bat | EnemyKind::Ghost | EnemyKind::Wraith | EnemyKind::Shade) {
         commands.entity(id).insert(Flying);
+    }
+    if kind == EnemyKind::Slime {
+        commands.entity(id).insert(Splits(hp_scale));
     }
     if kind == EnemyKind::Zombie {
         // Zombi ölünce bir kez yarı canla kalkabilir
@@ -402,7 +448,9 @@ fn spawner(
     // Zorluk: dakika başına +%15 can, bölüm çarpanı, Curse
     // Zorluk: dakika başına +%25, takım seviyesi başına +%2, ortak oyunda oyuncu başına +%40
     let party_size = party.iter().count().max(1) as f32;
-    let hp_scale = (1.0 + minute as f32 * 0.22)
+    // 3. dakikadan sonra can artışı hızlanır: güçlenen oyuncuya kalabalık da yetişir
+    let late = minute.saturating_sub(3) as f32;
+    let hp_scale = (1.0 + minute as f32 * 0.22 + late * late * 0.02)
         * (1.0 + progress.top_level() as f32 * 0.01)
         * (1.0 + (party_size - 1.0) * 0.4)
         * stage.hp_mult
@@ -486,8 +534,8 @@ fn spawner(
     // Uzaktan saldıranlar: ~7 sn'de bir, aynı anda en fazla 2 + dakika/2 tane
     s.ranged_timer -= time.delta_secs();
     if s.ranged_timer <= 0.0 {
-        s.ranged_timer = 7.0 / (1.0 + curse);
-        let max_ranged = ((2 + minute as usize / 2) as f32 * (1.0 + (party_size - 1.0) * 0.5)) as usize;
+        s.ranged_timer = if minute >= 3 { 5.5 } else { 7.0 } / (1.0 + curse);
+        let max_ranged = ((2.0 + minute as f32 * 0.7) * (1.0 + (party_size - 1.0) * 0.5)) as usize;
         if shooters.iter().count() < max_ranged {
             let pos = ppos + rng.unit_vec() * SPAWN_RING;
             let kind = stage.ranged;
@@ -536,7 +584,7 @@ fn move_enemies(
     clock: Res<RunClock>,
     player: Query<(Entity, &Transform), (With<Player>, Without<Enemy>, Without<Downed>)>,
     mut enemies: Query<
-        (Entity, &mut Transform, &mut Sprite, &Enemy, &EnemyAi, &mut Knockback, Option<&mut crate::abilities::MoveOverride>),
+        (Entity, &mut Transform, &mut Sprite, &Enemy, &EnemyAi, &mut Knockback, Option<&mut crate::abilities::MoveOverride>, Option<&crate::arsenal::Chill>, Has<Boss>),
         Without<Player>,
     >,
     blessings: Res<crate::events::Blessings>,
@@ -547,7 +595,7 @@ fn move_enemies(
     }
     let dt = time.delta_secs() * blessings.time_mult();
     let decay = (-10.0 * dt).exp();
-    for (entity, mut t, mut sprite, e, ai, mut kb, over) in &mut enemies {
+    for (entity, mut t, mut sprite, e, ai, mut kb, over, chill, boss) in &mut enemies {
         if let Some(mut o) = over {
             o.t -= dt;
             let vel = o.vel + kb.0;
@@ -593,7 +641,9 @@ fn move_enemies(
                 }
             }
         };
-        let vel = dir * e.speed * blessings.enemy_speed_mult() + kb.0;
+        // Don halkası ve kapan yavaşlatır (bossları değil)
+        let slow = chill.filter(|_| !boss).map_or(1.0, |c| c.slow);
+        let vel = dir * e.speed * slow * blessings.enemy_speed_mult() + kb.0;
         kb.0 *= decay;
         t.translation += (vel * dt).extend(0.0);
         if dir.x != 0.0 {
@@ -665,6 +715,31 @@ fn hit_flash(
         } else {
             sprite.color = e.base_color;
             commands.entity(entity).remove::<HitFlash>();
+        }
+    }
+}
+
+fn split(mut commands: Commands, art: Res<EnemyArt>, mut rng: ResMut<Rng>, q: Query<(Entity, &SplitAt)>) {
+    for (e, s) in &q {
+        for side in [-18.0, 18.0] {
+            spawn_enemy(&mut commands, &art, &mut rng, EnemyKind::Slimeling, s.pos + Vec2::new(side, 0.0), EnemyAi::Chase, s.scale, 0.0);
+        }
+        commands.entity(e).despawn();
+    }
+}
+
+/// Geç dakikalarda doğan düşman yalnız canlı değil, daha sert, hızlı ve zor itilir olur.
+/// Yoksa güçlenen oyuncu yerinde durarak bile kalabalığı geri püskürtebiliyordu.
+fn toughen(clock: Res<RunClock>, mut q: Query<(&mut Enemy, Has<Boss>), Added<Enemy>>) {
+    let m = clock.minute() as f32;
+    for (mut e, boss) in &mut q {
+        // Hasar ancak 3. dakikadan sonra artar: güçlendirmesi olmayan yeni oyuncu ilk dakikalarda ezilmesin
+        e.damage *= 1.0 + (m - 3.0).max(0.0) * if boss { 0.045 } else { 0.07 };
+        if !boss {
+            e.speed *= 1.0 + m * 0.015;
+            if e.kb_resist < 0.9 {
+                e.kb_resist = (e.kb_resist + m * 0.05).min(0.9);
+            }
         }
     }
 }

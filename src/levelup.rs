@@ -12,7 +12,7 @@
 
 use crate::icons;
 use crate::input::{Action, Device, Frame, Inputs};
-use crate::items::{ALL_PASSIVES, Inventory, MAX_PASSIVES, MAX_WEAPONS, PassiveKind, WeaponSlot, links_of, owns};
+use crate::items::{Inventory, MAX_PASSIVES, MAX_WEAPONS, PassiveKind, WeaponSlot, links_of, owns};
 use crate::pickups::Progress;
 use crate::player::{Downed, Health, HeroBase, PLAYER_COLORS, Player, PlayerState, Stats};
 use crate::rng::Rng;
@@ -119,7 +119,7 @@ fn build_offer(inv: &Inventory, stats: &Stats, banned: &[Ban], rng: &mut Rng) ->
         }
     }
     if inv.passives.len() < MAX_PASSIVES {
-        for k in ALL_PASSIVES {
+        for &k in inv.passive_pool {
             if !inv.passives.iter().any(|(p, _)| *p == k) {
                 pool.push((Choice::NewPassive(k), 0.8));
             }
@@ -151,6 +151,8 @@ fn build_offer(inv: &Inventory, stats: &Stats, banned: &[Ban], rng: &mut Rng) ->
 /// Bir pasifin uyum/çatışma satırları: (metin, renk). Eşi sende varsa vurgulanır.
 fn link_lines(k: PassiveKind, inv: &Inventory) -> Vec<(String, Color)> {
     links_of(k)
+        // Yalnız bu kahramanın ağacındaki eşler
+        .filter(|l| inv.passive_pool.contains(&l.other(k)))
         .map(|l| {
             let other = l.other(k);
             let have = owns(inv, other);
@@ -341,7 +343,7 @@ fn pick(
             chosen = Some(b.0);
         }
     }
-    if test.is_some() {
+    if test.is_some_and(|t| !t.hold_levelup) {
         // Denge botu makul bir oyuncu gibi seçer: silah yükselt, yeni silah al, yoksa ilk seçenek
         chosen = Some(if crate::bot::enabled() {
             let offer = &screen.offer;
@@ -524,6 +526,7 @@ fn draw(
                         padding: UiRect::all(Val::Px(10.0)),
                         column_gap: Val::Px(14.0),
                         border: UiRect::all(Val::Px(3.0)),
+                        border_radius: BorderRadius::all(Val::Px(crate::ui::RADIUS)),
                         ..default()
                     },
                     BackgroundColor(bg),
@@ -607,6 +610,7 @@ fn draw(
                         });
                 }
             });
+            draw_tree(root, inv, &server);
             let mut help = vec![crate::lang::t("Yukarı/aşağı + Onay, 1-4 ya da fare: seç", "Up/down + Confirm, 1-4 or mouse: choose").to_string()];
             if c.rerolls > 0 {
                 help.push(format!("{} ({})", crate::lang::t("Yenile", "Reroll"), c.rerolls));
@@ -624,4 +628,74 @@ fn draw(
                 TextColor(Color::srgb(0.5, 0.5, 0.55)),
             ));
         });
+}
+
+/// Sağdaki yetenek ağacı: kahramanın dört dalı. Her dal bir silah + onu evrimleştiren yetenek.
+fn draw_tree(root: &mut ChildSpawnerCommands, inv: &Inventory, server: &AssetServer) {
+    let hero = &crate::heroes::HEROES[inv.hero];
+    let dim = Color::srgb(0.45, 0.43, 0.52);
+    let have = Color::srgb(0.55, 0.95, 0.6);
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(20.0),
+            top: Val::Percent(10.0),
+            width: Val::Px(270.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(6.0),
+            padding: UiRect::all(Val::Px(10.0)),
+            border: UiRect::all(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.08, 0.07, 0.12, 0.92)),
+        BorderColor::all(Color::srgb(0.45, 0.38, 0.2)),
+    ))
+    .with_children(|panel| {
+        panel.spawn((
+            Text(format!("{} — {}", crate::lang::tx(hero.name), crate::lang::t("YETENEK AĞACI", "SKILL TREE"))),
+            TextFont::from_font_size(15.0),
+            TextColor(GOLD),
+        ));
+        for &w in hero.pool {
+            let Some(evo) = crate::weapons::EVOLUTIONS.iter().find(|e| e.weapon == w) else { continue };
+            let slot = inv.weapons.iter().find(|s| s.kind == w);
+            let talent = inv.passives.iter().find(|(k, _)| *k == evo.passive).map(|(_, l)| *l);
+            let done = slot.is_some_and(|s| s.evolved);
+            panel
+                .spawn((
+                    Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(2.0), padding: UiRect::all(Val::Px(4.0)), border: UiRect::all(Val::Px(1.0)), ..default() },
+                    BorderColor::all(if done { GOLD } else if slot.is_some() { have } else { Color::srgb(0.25, 0.23, 0.32) }),
+                ))
+                .with_children(|branch| {
+                    let rows = [
+                        (icons::weapon(w), format!("{}  {}/{}", w.name(), slot.map_or(0, |s| s.level), WEAPON_MAX_LEVEL), slot.is_some()),
+                        (icons::passive(evo.passive), format!("+ {}  {}/{}", evo.passive.name(), talent.unwrap_or(0), evo.passive.max_level()), talent.is_some()),
+                    ];
+                    for (icon, text, owned) in rows {
+                        branch
+                            .spawn(Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() })
+                            .with_children(|r| {
+                                r.spawn((Art::load(icon, server).ui(), Node { width: Val::Px(20.0), height: Val::Px(20.0), ..default() }));
+                                r.spawn((Text(text), TextFont::from_font_size(12.0), TextColor(if owned { have } else { dim })));
+                            });
+                    }
+                    branch.spawn((Text(format!("= {}", crate::lang::tx(evo.name))), TextFont::from_font_size(12.0), TextColor(if done { GOLD } else { dim })));
+                });
+        }
+        // Destek yetenekleri (evrime bağlı olmayanlar)
+        let support: Vec<String> = hero
+            .passives
+            .iter()
+            .filter(|p| !crate::weapons::EVOLUTIONS.iter().any(|e| e.passive == **p && hero.pool.contains(&e.weapon)))
+            .map(|p| {
+                let lvl = inv.passives.iter().find(|(k, _)| k == p).map_or(0, |(_, l)| *l);
+                format!("{} {lvl}/{}", p.name(), p.max_level())
+            })
+            .collect();
+        panel.spawn((
+            Text(format!("{}: {}", crate::lang::t("Destek", "Support"), support.join(", "))),
+            TextFont::from_font_size(12.0),
+            TextColor(GREY),
+        ));
+    });
 }

@@ -4,8 +4,8 @@ use crate::player::Stats;
 use crate::weapons::WeaponKind;
 use bevy::prelude::*;
 
-/// Vampire Survivors 6+6 verir; bizde 4+4: her seçim önemli, her koşu farklı bir build
-pub const MAX_WEAPONS: usize = 4;
+/// Her kahramanın 4 özel silahı var, koşuda 3 tanesi taşınır: her koşuda biri dışarıda kalır.
+pub const MAX_WEAPONS: usize = 3;
 pub const MAX_PASSIVES: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,27 +19,19 @@ pub enum PassiveKind {
     Armor,
     Recovery,
     Amount,
-    Growth,
-    /// Her öldürme can yeniler
+    /// Her öldürme can yeniler (saniyede sınırlı)
     Lifesteal,
     /// Şans: sandıktan lanet daha az çıkar, 4. seçenek ihtimali artar
     Luck,
+    /// Avcı: kritik vuruş ihtimali
+    Crit,
+    /// Büyücü: aralıklarla bir darbeyi yutan mana kalkanı
+    Ward,
+    /// Şövalye: değen düşman hasar alır
+    Thorns,
+    /// Rahip: şifa alanı ve kutsal su güçlenir
+    Faith,
 }
-
-pub const ALL_PASSIVES: [PassiveKind; 12] = [
-    PassiveKind::Lifesteal,
-    PassiveKind::Luck,
-    PassiveKind::Might,
-    PassiveKind::Area,
-    PassiveKind::Cooldown,
-    PassiveKind::MoveSpeed,
-    PassiveKind::Magnet,
-    PassiveKind::MaxHp,
-    PassiveKind::Armor,
-    PassiveKind::Recovery,
-    PassiveKind::Amount,
-    PassiveKind::Growth,
-];
 
 impl PassiveKind {
     pub fn name(self) -> &'static str {
@@ -53,9 +45,12 @@ impl PassiveKind {
             Self::Armor => crate::lang::tx("Kalkan Tılsımı"),
             Self::Recovery => crate::lang::tx("Yaşam Otu"),
             Self::Amount => crate::lang::tx("İkiz Ayna"),
-            Self::Growth => crate::lang::tx("Bilgelik Kitabı"),
             Self::Lifesteal => crate::lang::tx("Vampir Dişi"),
             Self::Luck => crate::lang::tx("Şans Tılsımı"),
+            Self::Crit => crate::lang::tx("Keskin Göz"),
+            Self::Ward => crate::lang::tx("Mana Kalkanı"),
+            Self::Thorns => crate::lang::tx("Diken Zırh"),
+            Self::Faith => crate::lang::tx("İnanç"),
         }
     }
 
@@ -68,11 +63,14 @@ impl PassiveKind {
             Self::Magnet => crate::lang::tx("+%30 toplama yarıçapı"),
             Self::MaxHp => crate::lang::tx("+20 maksimum can"),
             Self::Armor => crate::lang::tx("+1 zırh"),
-            Self::Recovery => crate::lang::tx("+0.3 can/sn yenilenme"),
+            Self::Recovery => crate::lang::tx("+0.2 can/sn yenilenme"),
             Self::Amount => crate::lang::tx("+1 mermi (tüm silahlar)"),
-            Self::Growth => crate::lang::tx("+%8 tecrübe"),
-            Self::Lifesteal => crate::lang::tx("Her öldürme +0.4 can yeniler"),
+            Self::Lifesteal => crate::lang::tx("Her öldürme +0.3 can (saniyede sınırlı)"),
             Self::Luck => crate::lang::tx("+%15 şans (sandıktan daha az lanet)"),
+            Self::Crit => crate::lang::tx("+%7 kritik şansı (kritik 2 kat vurur)"),
+            Self::Ward => crate::lang::tx("Bir darbeyi yutar; daha sık yenilenir"),
+            Self::Thorns => crate::lang::tx("Sana değen düşman hasar alır"),
+            Self::Faith => crate::lang::tx("+%15 şifa, kutsal su daha uzun yanar"),
         }
     }
 
@@ -143,6 +141,8 @@ pub struct Inventory {
     pub cursed_passives: Vec<PassiveKind>,
     /// Kahramanın alabileceği silahlar
     pub pool: &'static [WeaponKind],
+    /// Kahramanın yetenek ağacındaki pasifler
+    pub passive_pool: &'static [PassiveKind],
     /// Kahramanın sırası (HEROES): seviye bonusu için
     pub hero: usize,
 }
@@ -151,6 +151,7 @@ impl Inventory {
     pub fn starting(weapon: WeaponKind, hero: usize) -> Self {
         Self {
             pool: crate::heroes::HEROES[hero].pool,
+            passive_pool: crate::heroes::HEROES[hero].passives,
             hero,
             weapons: vec![WeaponSlot { kind: weapon, level: 1, timer: 0.3, evolved: false, mark: Mark::None }],
             passives: Vec::new(),
@@ -185,11 +186,15 @@ impl Inventory {
                 PassiveKind::Magnet => s.magnet += 0.30 * l,
                 PassiveKind::MaxHp => s.max_hp += 20.0 * l,
                 PassiveKind::Armor => s.armor += l,
-                PassiveKind::Recovery => s.recovery += 0.3 * l,
+                PassiveKind::Recovery => s.recovery += 0.2 * l,
                 PassiveKind::Amount => s.amount += lvl as u32,
-                PassiveKind::Growth => s.growth += 0.08 * l,
-                PassiveKind::Lifesteal => s.lifesteal += 0.4 * l,
+                PassiveKind::Lifesteal => s.lifesteal += 0.3 * l,
                 PassiveKind::Luck => s.luck += 0.15 * l,
+                PassiveKind::Crit => s.crit += 0.07 * l,
+                PassiveKind::Ward if l > 0.0 => s.ward = 20.0 - 2.0 * l,
+                PassiveKind::Ward => {}
+                PassiveKind::Thorns => s.thorns += 8.0 * l,
+                PassiveKind::Faith => s.faith += l,
             }
         }
         // Eşya uyumları ve çatışmaları
@@ -215,25 +220,29 @@ pub struct Link {
     pub apply: fn(&mut Stats, f32),
 }
 
-pub const LINKS: [Link; 9] = [
-    Link { a: PassiveKind::Might, b: PassiveKind::Cooldown, name: "Savaş Ritmi", synergy: true,
-        desc: "+%4 hasar, -%2 bekleme", apply: |s, n| { s.might += 0.04 * n; s.cooldown += 0.02 * n; } },
+pub const LINKS: [Link; 11] = [
     Link { a: PassiveKind::Area, b: PassiveKind::Amount, name: "Genişleyen Yansıma", synergy: true,
         desc: "+%6 alan", apply: |s, n| s.area += 0.06 * n },
     Link { a: PassiveKind::MoveSpeed, b: PassiveKind::Magnet, name: "Avcı İçgüdüsü", synergy: true,
         desc: "+%5 hız, +%15 mıknatıs", apply: |s, n| { s.move_speed += 0.05 * n; s.magnet += 0.15 * n; } },
     Link { a: PassiveKind::MaxHp, b: PassiveKind::Recovery, name: "Canlılık", synergy: true,
-        desc: "+10 can, +0.15 iyileşme", apply: |s, n| { s.max_hp += 10.0 * n; s.recovery += 0.15 * n; } },
-    Link { a: PassiveKind::Growth, b: PassiveKind::Cooldown, name: "Bilge Sabır", synergy: true,
-        desc: "+%4 tecrübe", apply: |s, n| s.growth += 0.04 * n },
+        desc: "+10 can, +0.1 iyileşme", apply: |s, n| { s.max_hp += 10.0 * n; s.recovery += 0.1 * n; } },
+    Link { a: PassiveKind::Crit, b: PassiveKind::Might, name: "Ölümcül Hassasiyet", synergy: true,
+        desc: "+%3 kritik şansı", apply: |s, n| s.crit += 0.03 * n },
+    Link { a: PassiveKind::Armor, b: PassiveKind::Thorns, name: "Demir Diken", synergy: true,
+        desc: "+4 diken hasarı", apply: |s, n| s.thorns += 4.0 * n },
+    Link { a: PassiveKind::Cooldown, b: PassiveKind::Ward, name: "Hızlı Mühür", synergy: true,
+        desc: "Kalkan 0.5 sn erken yenilenir", apply: |s, n| s.ward -= 0.5 * n },
+    Link { a: PassiveKind::Faith, b: PassiveKind::Luck, name: "İlahi Talih", synergy: true,
+        desc: "+%5 alan", apply: |s, n| s.area += 0.05 * n },
     Link { a: PassiveKind::Might, b: PassiveKind::Armor, name: "Öfke ve Temkin", synergy: false,
         desc: "-%6 hasar", apply: |s, n| s.might -= 0.06 * n },
     Link { a: PassiveKind::MoveSpeed, b: PassiveKind::MaxHp, name: "Ağır Gövde", synergy: false,
         desc: "-%6 hız", apply: |s, n| s.move_speed -= 0.06 * n },
     Link { a: PassiveKind::Amount, b: PassiveKind::Cooldown, name: "Dağınık Odak", synergy: false,
         desc: "+%5 bekleme (yavaşlar)", apply: |s, n| s.cooldown -= 0.05 * n },
-    Link { a: PassiveKind::Magnet, b: PassiveKind::Growth, name: "Doyumsuzluk", synergy: false,
-        desc: "-%4 tecrübe", apply: |s, n| s.growth -= 0.04 * n },
+    Link { a: PassiveKind::Recovery, b: PassiveKind::Armor, name: "Ağır Uyku", synergy: false,
+        desc: "-%5 hız", apply: |s, n| s.move_speed -= 0.05 * n },
 ];
 
 impl Link {

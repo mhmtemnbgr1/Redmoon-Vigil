@@ -15,7 +15,7 @@ use bevy::prelude::*;
 
 const MAX_PLAYERS: usize = 3;
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
-const GREY: Color = Color::srgb(0.6, 0.6, 0.65);
+const GREY: Color = Color::srgb(0.76, 0.73, 0.80);
 
 struct Slot {
     device: Device,
@@ -119,6 +119,7 @@ fn draw(
     mut lobby: ResMut<Lobby>,
     save: Res<SaveData>,
     chars: Res<crate::chars::CharArt>,
+    server: Res<AssetServer>,
     pads: Query<(Entity, &Gamepad)>,
     old: Query<Entity, With<LobbyUi>>,
 ) {
@@ -141,10 +142,10 @@ fn draw(
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(18.0),
+                row_gap: Val::Px(14.0),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.06, 0.05, 0.09)),
+            crate::ui::backdrop(&server),
             GlobalZIndex(10),
         ))
         .with_children(|root| {
@@ -161,17 +162,18 @@ fn draw(
                         let slot = lobby.slots.get(i);
                         row.spawn((
                             Node {
-                                width: Val::Px(300.0),
-                                height: Val::Px(440.0),
+                                width: Val::Px(400.0),
+                                height: Val::Px(540.0),
                                 flex_direction: FlexDirection::Column,
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
-                                row_gap: Val::Px(10.0),
-                                padding: UiRect::all(Val::Px(14.0)),
+                                row_gap: Val::Px(8.0),
+                                padding: UiRect::all(Val::Px(10.0)),
                                 border: UiRect::all(Val::Px(3.0)),
+                                border_radius: BorderRadius::all(Val::Px(crate::ui::RADIUS)),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.12, 0.1, 0.17)),
+                            BackgroundColor(crate::ui::PANEL),
                             BorderColor::all(match slot {
                                 Some(s) if s.ready => color,
                                 Some(_) => Color::srgb(0.5, 0.45, 0.6),
@@ -179,7 +181,11 @@ fn draw(
                             }),
                         ))
                         .with_children(|c| {
-                            c.spawn((Text(format!("P{}", i + 1)), TextFont::from_font_size(30.0), TextColor(color)));
+                            let head = match slot {
+                                Some(s) => format!("P{}  •  {}", i + 1, device_name(s.device, &pads)),
+                                None => format!("P{}", i + 1),
+                            };
+                            c.spawn((Text(head), TextFont::from_font_size(24.0), TextColor(color)));
                             match slot {
                                 None => {
                                     c.spawn((
@@ -191,15 +197,21 @@ fn draw(
                                 }
                                 Some(s) => {
                                     let hero = &HEROES[s.hero];
-                                    c.spawn((Text(device_name(s.device, &pads)), TextFont::from_font_size(15.0), TextColor(GREY)));
                                     // Oyundaki 8 yönlü görselin önden bekleme karesi (oranı korunur)
                                     let (portrait, size) = chars.hero(s.hero).portrait();
                                     c.spawn((
                                         portrait,
-                                        Node { width: Val::Px(110.0 * size.x / size.y), height: Val::Px(110.0), ..default() },
+                                        Node { width: Val::Px(72.0 * size.x / size.y), height: Val::Px(72.0), ..default() },
                                     ));
                                     let arrows = if s.ready { crate::lang::tx(hero.name).to_string() } else { format!("<   {}   >", crate::lang::tx(hero.name)) };
                                     c.spawn((Text(arrows), TextFont::from_font_size(24.0), TextColor(Color::WHITE)));
+                                    let tale = crate::tales::tale(s.hero);
+                                    c.spawn((
+                                        Text(format!("{}, {}", tale.name, crate::tales::pick(tale.tag))),
+                                        TextFont::from_font_size(13.0),
+                                        TextColor(Color::srgb(0.85, 0.78, 1.0)),
+                                        TextLayout::justify(Justify::Center),
+                                    ));
                                     let (power, what) = crate::special::describe(s.hero.min(3));
                                     c.spawn((
                                         Text(format!("{}: {power}\n{what}", crate::lang::t("Özel güç", "Special"))),
@@ -211,10 +223,10 @@ fn draw(
                                         Text(format!(
                                             "{}\n{}: {}\n{}: {}",
                                             crate::lang::tx(hero.desc),
-                                            crate::lang::t("Başlangıç", "Starts with"),
-                                            hero.weapon.name(),
                                             crate::lang::t("Silahları", "Weapons"),
-                                            hero.pool.iter().map(|k| k.name()).collect::<Vec<_>>().join(", ")
+                                            hero.pool.iter().map(|k| k.name()).collect::<Vec<_>>().join(", "),
+                                            crate::lang::t("Yetenekleri", "Talents"),
+                                            hero.passives.iter().map(|p| p.name()).collect::<Vec<_>>().join(", ")
                                         )),
                                         TextFont::from_font_size(13.0),
                                         TextColor(GREY),

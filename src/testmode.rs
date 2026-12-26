@@ -22,6 +22,8 @@ pub struct TestMode {
     next_shot: usize,
     exit_after: f32,
     paused_once: bool,
+    /// Seviye ekranı fotoğraflanana kadar bot seçim yapmaz
+    pub hold_levelup: bool,
 }
 
 pub struct TestModePlugin;
@@ -36,9 +38,11 @@ impl Plugin for TestModePlugin {
             next_shot: 0,
             exit_after: 104.0,
             paused_once: false,
+            hold_levelup: std::env::var_os("VAMPIR_ARSENAL").is_some(),
         })
         .add_systems(Startup, start)
-        .add_systems(OnEnter(GameState::Playing), boss_jump)
+        .add_systems(OnEnter(GameState::Playing), (boss_jump, arsenal_jump, bestiary))
+        .add_systems(Update, levelup_shot.run_if(in_state(GameState::LevelUp)))
         .add_systems(Update, shots.run_if(in_state(GameState::Playing)))
         .add_systems(Update, menu_shots.run_if(
             in_state(GameState::MainMenu)
@@ -135,6 +139,10 @@ fn menu_shots(
 
 /// Test modunda botun yürüyüş yönü: geniş daireler (her bot farklı fazda).
 pub fn auto_direction(clock: &RunClock, bot: u8) -> Vec2 {
+    // Düşman vitrininde oyuncu durur ki saldırılar görülsün
+    if std::env::var_os("VAMPIR_BESTIARY").is_some() {
+        return Vec2::ZERO;
+    }
     Vec2::from_angle(clock.elapsed * 0.35 + bot as f32 * 2.1)
 }
 
@@ -286,5 +294,87 @@ fn boss_jump(
     // Botlar 1. seviyede: boss saldırıları görülebilsin diye ölümsüz olsunlar
     for mut st in &mut players {
         st.invuln = 1.0e6;
+    }
+}
+
+/// VAMPIR_ARSENAL=<seviye>: kahramanın dört silahını birden verip 4. dakikaya atlar
+/// (silah efektlerini ve seviye ekranını fotoğraflamak için).
+fn arsenal_jump(
+    mut clock: ResMut<RunClock>,
+    mut players: Query<(&mut crate::items::Inventory, &mut crate::player::PlayerState), With<crate::player::Player>>,
+    mut test: ResMut<TestMode>,
+    mut done: Local<bool>,
+) {
+    let Some(level) = std::env::var("VAMPIR_ARSENAL").ok().and_then(|v| v.parse::<u8>().ok()) else { return };
+    if *done {
+        return;
+    }
+    *done = true;
+    for (mut inv, mut state) in &mut players {
+        for &kind in inv.pool {
+            if inv.weapon_level(kind).is_none() {
+                inv.weapons.push(crate::items::WeaponSlot { kind, level: 1, timer: 0.5, evolved: false, mark: crate::items::Mark::None });
+            }
+        }
+        for slot in &mut inv.weapons {
+            slot.level = level.clamp(1, crate::weapons::WEAPON_MAX_LEVEL);
+        }
+        // Uzun süre fotoğraf çekilebilsin
+        state.invuln = 1.0e6;
+    }
+    let t0 = 240.0;
+    clock.elapsed = t0;
+    test.shots = [4.0, 8.0, 12.0, 16.0, 20.0, 24.0].iter().map(|s| t0 + s).collect();
+    test.next_shot = 0;
+    test.exit_after = t0 + 26.0;
+    test.paused_once = true;
+}
+
+/// VAMPIR_BESTIARY=1: yeni düşman türlerini oyuncunun çevresine dizip fotoğraflar.
+fn bestiary(
+    mut commands: Commands,
+    art: Res<crate::enemy::EnemyArt>,
+    mut rng: ResMut<crate::rng::Rng>,
+    mut players: Query<(&Transform, &mut crate::player::PlayerState), With<crate::player::Player>>,
+    mut test: ResMut<TestMode>,
+    mut clock: ResMut<RunClock>,
+    mut done: Local<bool>,
+) {
+    if *done || std::env::var_os("VAMPIR_BESTIARY").is_none() {
+        return;
+    }
+    *done = true;
+    let mut at = Vec2::ZERO;
+    for (t, mut state) in &mut players {
+        state.invuln = 1.0e6;
+        at = t.translation.truncate();
+    }
+    use crate::enemy::EnemyKind::*;
+    for (i, kind) in [Boar, Bloat, Slime, Slimeling, Witch, Shade].into_iter().enumerate() {
+        let a = i as f32 / 6.0 * std::f32::consts::TAU;
+        // Can çarpanı yüksek: fotoğraf çekilene kadar ölmesinler
+        let pos = at + Vec2::new(a.cos() * 300.0, a.sin() * 210.0);
+        crate::enemy::spawn_enemy(&mut commands, &art, &mut rng, kind, pos, crate::enemy::EnemyAi::Chase, 60.0, 0.0);
+    }
+    // Saldırılar oyunun ilerisinde sıklaşır: 6. dakikadan bak
+    clock.elapsed = 360.0;
+    test.shots = [1.8, 2.8, 3.6, 4.6, 6.0].iter().map(|s| 360.0 + s).collect();
+    test.next_shot = 0;
+    test.exit_after = 368.0;
+    test.paused_once = true;
+}
+
+/// İlk seviye ekranını (yetenek ağacıyla) fotoğraflar.
+fn levelup_shot(mut commands: Commands, mut test: ResMut<TestMode>, mut frames: Local<u32>) {
+    if !test.hold_levelup {
+        return;
+    }
+    *frames += 1;
+    if *frames == 30 {
+        let path = format!("{}/seviye.png", test.dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if *frames == 60 {
+        test.hold_levelup = false;
     }
 }
