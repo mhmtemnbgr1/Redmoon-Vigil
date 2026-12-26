@@ -24,6 +24,8 @@ pub struct TestMode {
     paused_once: bool,
     /// Seviye ekranı fotoğraflanana kadar bot seçim yapmaz
     pub hold_levelup: bool,
+    /// Antlaşma ekranı fotoğraflanana kadar bot seçim yapmaz (VAMPIR_PACT=1)
+    pub hold_pact: bool,
 }
 
 pub struct TestModePlugin;
@@ -39,14 +41,17 @@ impl Plugin for TestModePlugin {
             exit_after: 104.0,
             paused_once: false,
             hold_levelup: std::env::var_os("VAMPIR_ARSENAL").is_some(),
+            hold_pact: std::env::var_os("VAMPIR_PACT").is_some(),
         })
         .add_systems(Startup, start)
         .add_systems(OnEnter(GameState::Playing), (boss_jump, arsenal_jump, bestiary))
         .add_systems(Update, levelup_shot.run_if(in_state(GameState::LevelUp)))
+        .add_systems(Update, pact_shot.run_if(in_state(GameState::Pact)))
         .add_systems(Update, shots.run_if(in_state(GameState::Playing)))
         .add_systems(Update, menu_shots.run_if(
             in_state(GameState::MainMenu)
                 .or_else(in_state(GameState::Story))
+                .or_else(in_state(GameState::Goals))
                 .or_else(in_state(GameState::Settings))
                 .or_else(in_state(GameState::Controls))
                 .or_else(in_state(GameState::SkillTree))
@@ -72,6 +77,11 @@ fn start(
     let n: u8 = std::env::var("VAMPIR_PLAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 3);
     sel.party = (0..n).map(|i| PartySlot { device: Device::Bot(i), hero: (hero + i as usize) % 4 }).collect();
     sel.stage = std::env::var("VAMPIR_STAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    sel.tier = std::env::var("VAMPIR_TIER").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(crate::stages::MAX_TIER);
+    // Basamak satırı fotoğraflanabilsin (test modunda kayıt yazılmaz)
+    if sel.tier > 0 {
+        save.tiers = [sel.tier; crate::stages::STAGES.len()];
+    }
     let speed = std::env::var("VAMPIR_SPEED").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0);
     time.set_relative_speed(speed);
     // VAMPIR_LEN: test süresi (oyun saniyesi)
@@ -117,6 +127,7 @@ fn menu_shots(
         GameState::Controls => "menu_kontroller",
         GameState::SkillTree => "menu_agac",
         GameState::CharacterSelect => "menu_kahraman",
+        GameState::Goals => "menu_gorevler",
         _ => "menu_bolum",
     };
     if *frames == 30 {
@@ -126,7 +137,8 @@ fn menu_shots(
     if *frames == 60 {
         *frames = 0;
         next.set(match state.get() {
-            GameState::MainMenu => GameState::Story,
+            GameState::MainMenu => GameState::Goals,
+            GameState::Goals => GameState::Story,
             GameState::Story => GameState::Settings,
             GameState::Settings => GameState::Controls,
             GameState::Controls => GameState::SkillTree,
@@ -313,11 +325,16 @@ fn arsenal_jump(
     for (mut inv, mut state) in &mut players {
         for &kind in inv.pool {
             if inv.weapon_level(kind).is_none() {
-                inv.weapons.push(crate::items::WeaponSlot { kind, level: 1, timer: 0.5, evolved: false, mark: crate::items::Mark::None });
+                inv.weapons.push(crate::items::WeaponSlot { kind, level: 1, timer: 0.5, evolved: false, mark: crate::items::Mark::None, branch: 0 });
             }
         }
+        // VAMPIR_BRANCH=1|2: 4. seviye ve üstündeki silahlara o dalı ver
+        let branch = std::env::var("VAMPIR_BRANCH").ok().and_then(|v| v.parse::<u8>().ok()).unwrap_or(0).min(2);
         for slot in &mut inv.weapons {
             slot.level = level.clamp(1, crate::weapons::WEAPON_MAX_LEVEL);
+            if slot.level >= crate::branches::BRANCH_LEVEL {
+                slot.branch = branch;
+            }
         }
         // Uzun süre fotoğraf çekilebilsin
         state.invuln = 1.0e6;
@@ -365,6 +382,20 @@ fn bestiary(
 }
 
 /// İlk seviye ekranını (yetenek ağacıyla) fotoğraflar.
+fn pact_shot(mut commands: Commands, mut test: ResMut<TestMode>, mut frames: Local<u32>) {
+    if !test.hold_pact {
+        return;
+    }
+    *frames += 1;
+    if *frames == 30 {
+        let path = format!("{}/pakt.png", test.dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+    }
+    if *frames == 60 {
+        test.hold_pact = false;
+    }
+}
+
 fn levelup_shot(mut commands: Commands, mut test: ResMut<TestMode>, mut frames: Local<u32>) {
     if !test.hold_levelup {
         return;

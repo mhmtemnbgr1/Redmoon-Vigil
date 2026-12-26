@@ -60,8 +60,8 @@ impl Plugin for HudPlugin {
             .add_systems(Update, pause_key.run_if(in_state(GameState::Playing)))
             .add_systems(OnEnter(GameState::Paused), show_pause)
             .add_systems(Update, pause_menu_input.run_if(in_state(GameState::Paused)))
-            .add_systems(OnEnter(GameState::GameOver), (record_run, show_game_over).chain())
-            .add_systems(OnEnter(GameState::Victory), (record_victory, show_victory).chain())
+            .add_systems(OnEnter(GameState::GameOver), (crate::goals::judge, record_run, show_game_over).chain())
+            .add_systems(OnEnter(GameState::Victory), (crate::goals::judge, record_victory, show_victory).chain())
             .add_systems(
                 Update,
                 (end_screen_input).run_if(in_state(GameState::GameOver).or_else(in_state(GameState::Victory))),
@@ -212,7 +212,7 @@ fn spawn_hud(mut commands: Commands, server: Res<AssetServer>) {
 fn hud_visibility(state: Res<State<GameState>>, mut q: Query<&mut Visibility, With<HudRoot>>) {
     let show = matches!(
         state.get(),
-        GameState::Playing | GameState::LevelUp | GameState::Paused | GameState::GameOver | GameState::Victory
+        GameState::Playing | GameState::LevelUp | GameState::Pact | GameState::Paused | GameState::GameOver | GameState::Victory
     );
     for mut v in &mut q {
         *v = if show { Visibility::Inherited } else { Visibility::Hidden };
@@ -302,10 +302,8 @@ fn update_slots(
     let multi = list.len() > 1;
     commands.entity(root).with_children(|col| {
         for (p, inv, down) in list {
-            let frame = |evolved: bool, cursed: bool, blessed: bool| {
-                if cursed {
-                    crate::chest::CURSE_COLOR
-                } else if evolved {
+            let frame = |evolved: bool, blessed: bool| {
+                if evolved {
                     GOLD
                 } else if blessed {
                     Color::srgb(1.0, 1.0, 0.75)
@@ -318,13 +316,13 @@ fn update_slots(
                 .iter()
                 .map(|w| {
                     let level = if w.evolved { "E".into() } else { w.level.to_string() };
-                    (icons::weapon(w.kind), level, frame(w.evolved, w.mark.is_curse(), w.mark == crate::items::Mark::Blessed))
+                    (icons::weapon(w.kind), level, frame(w.evolved, w.mark == crate::items::Mark::Blessed))
                 })
                 .collect();
             let passives: Vec<(Cell, String, Color)> = inv
                 .passives
                 .iter()
-                .map(|(k, l)| (icons::passive(*k), l.to_string(), frame(false, inv.cursed_passives.contains(k), false)))
+                .map(|(k, l)| (icons::passive(*k), l.to_string(), frame(false, false)))
                 .collect();
             col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), margin: UiRect::bottom(Val::Px(4.0)), ..default() })
                 .with_children(|group| {
@@ -634,7 +632,7 @@ fn record_run(clock: Res<RunClock>, sel: Res<Selection>, endless: Res<Endless>, 
         save.best[i] = clock.elapsed;
     }
     // Zaferde kasaya konan altın ve süre ikinci kez sayılmaz
-    gold.0 += survival_for(clock.elapsed - endless.banked_time);
+    gold.0 += (survival_for(clock.elapsed - endless.banked_time) as f32 * crate::stages::tier_gold(sel.tier)) as u32;
     save.gold += gold.0.saturating_sub(endless.banked_gold);
     save.store();
 }
@@ -651,7 +649,11 @@ fn record_victory(
     if i < save.best.len() && clock.elapsed > save.best[i] {
         save.best[i] = clock.elapsed;
     }
-    gold.0 += victory_bonus(i) + survival_bonus(&clock);
+    gold.0 += ((victory_bonus(i) + survival_bonus(&clock)) as f32 * crate::stages::tier_gold(sel.tier)) as u32;
+    // Bu basamakta kazanmak bir üstünü açar
+    if let Some(t) = save.tiers.get_mut(i) {
+        *t = (*t).max((sel.tier + 1).min(crate::stages::MAX_TIER));
+    }
     save.gold += gold.0;
     save.cleared = save.cleared.max(i + 1);
     save.store();
@@ -683,24 +685,21 @@ fn show_game_over(
     gold: Res<RunGold>,
     endless: Res<Endless>,
     sel: Res<Selection>,
+    report: Res<crate::goals::Report>,
 ) {
     let survived = survival_for(clock.elapsed - endless.banked_time);
     // Düşen her kahramanın son sözü
     let fallen: Vec<&str> = sel.party.iter().map(|s| crate::tales::pick(crate::tales::tale(s.hero).fallen)).collect();
-    spawn_overlay_with(
-        &mut commands,
-        GameState::GameOver,
-        Color::srgba(0.1, 0.0, 0.0, 0.85),
-        vec![
-            (crate::lang::t("ÖLDÜN", "YOU DIED").into(), 56.0, Color::srgb(0.9, 0.15, 0.15)),
-            (fallen.join("\n"), 18.0, Color::srgb(0.85, 0.78, 1.0)),
-            (summary(&clock, &progress, &kills, &gold), 22.0, Color::WHITE),
-            (if crate::lang::en() { format!("Survival bonus included: +{survived} gold") } else { format!("Hayatta kalma ödülü dahil: +{survived} altın") }, 16.0, GOLD),
-            (crate::lang::t("Altınını ana menüdeki Güçlendirmeler'de harcayabilirsin", "Spend your gold on Power-ups in the main menu").into(), 16.0, GREY),
-            (crate::lang::t("Onay (Enter / A): tekrar dene    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): retry    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY),
-        ],
-        true,
-    );
+    let mut lines = vec![
+        (crate::lang::t("ÖLDÜN", "YOU DIED").into(), 56.0, Color::srgb(0.9, 0.15, 0.15)),
+        (fallen.join("\n"), 18.0, Color::srgb(0.85, 0.78, 1.0)),
+        (summary(&clock, &progress, &kills, &gold), 22.0, Color::WHITE),
+        (if crate::lang::en() { format!("Survival bonus included: +{survived} gold") } else { format!("Hayatta kalma ödülü dahil: +{survived} altın") }, 16.0, GOLD),
+    ];
+    // Boss'a / rekora ne kaldı, biten görevler, sıradaki görev
+    lines.extend(report.0.iter().cloned());
+    lines.push((crate::lang::t("Onay (Enter / A): tekrar dene    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): retry    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY));
+    spawn_overlay_with(&mut commands, GameState::GameOver, Color::srgba(0.1, 0.0, 0.0, 0.85), lines, true);
 }
 
 fn show_victory(
@@ -710,6 +709,7 @@ fn show_victory(
     kills: Res<KillCount>,
     gold: Res<RunGold>,
     sel: Res<Selection>,
+    report: Res<crate::goals::Report>,
 ) {
     let mut lines = vec![
         (crate::lang::t("BÖLÜM TAMAMLANDI!", "STAGE CLEARED!").into(), 52.0, GOLD),
@@ -735,6 +735,7 @@ fn show_victory(
     } else {
         lines.push((crate::lang::t("Tüm bölümleri bitirdin. Tebrikler!", "You cleared every stage. Congratulations!").into(), 20.0, Color::srgb(0.6, 1.0, 0.6)));
     }
+    lines.extend(report.0.iter().take(2).cloned());
     lines.push((
         crate::lang::t("Gece bitmedi: devam edersen her 5 dakikada daha güçlü bir boss gelir", "The night is not over: keep going and a stronger boss comes every 5 minutes").into(),
         18.0,

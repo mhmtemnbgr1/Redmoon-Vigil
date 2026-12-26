@@ -150,11 +150,29 @@ pub struct PartySlot {
 pub struct Selection {
     pub party: Vec<PartySlot>,
     pub stage: usize,
+    /// Zorluk basamağı (0 = normal); bölümü bitirdikçe açılır
+    pub tier: u8,
+}
+
+/// En yüksek zorluk basamağı
+pub const MAX_TIER: u8 = 5;
+
+/// Basamağın düşman canı, düşman hasarı ve bitiş altını çarpanları
+pub fn tier_hp(tier: u8) -> f32 {
+    1.0 + 0.25 * tier as f32
+}
+
+pub fn tier_damage(tier: u8) -> f32 {
+    1.0 + 0.15 * tier as f32
+}
+
+pub fn tier_gold(tier: u8) -> f32 {
+    1.0 + 0.25 * tier as f32
 }
 
 impl Default for Selection {
     fn default() -> Self {
-        Self { party: vec![PartySlot { device: Device::Keyboard, hero: 0 }], stage: 0 }
+        Self { party: vec![PartySlot { device: Device::Keyboard, hero: 0 }], stage: 0, tier: 0 }
     }
 }
 

@@ -42,7 +42,7 @@ impl HeroDef {
 pub const HEROES: [HeroDef; 4] = [
     HeroDef {
         name: "Avcı",
-        desc: "Çevik nişancı: bıçak, bumerang, kırbaç ve kapan. +%10 hız, +20 can. Her seviyede +%0.5 kritik şansı",
+        desc: "Çevik nişancı: bıçak, bumerang, kırbaç ve kapan. +%10 hız, +20 can. Her seviyede +%0.8 kritik şansı",
         cell: Cell::anim("Characters/Player", 2, 3),
         weapon: W::Knife,
         pool: &[W::Knife, W::Boomerang, W::Whip, W::Trap],
@@ -57,7 +57,7 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Büyücü",
-        desc: "Kırılgan ama güçlü: sihirli ok, ateş, yıldırım ve buz. -%10 bekleme, -10 can. 6. seviyede +1 mermi, her seviyede +%1 hasar (en fazla %20)",
+        desc: "Kırılgan ama güçlü: sihirli ok, ateş, yıldırım ve buz. -%10 bekleme, -10 can. 6. seviyede +1 mermi, her seviyede +%1.5 hasar (en fazla %25)",
         cell: Cell::anim("Characters/Player", 6, 3),
         weapon: W::MagicBolt,
         pool: &[W::MagicBolt, W::FireWand, W::Lightning, W::Frost],
@@ -72,13 +72,13 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Şövalye",
-        desc: "Ağır zırhlı: balta, kılıç, kalkan ve deprem. +1 zırh, +10 can, -%10 hız. Her seviyede +2 can, her 12 seviyede +1 zırh",
+        desc: "Ağır zırhlı: balta, kılıç, kalkan ve deprem. +2 zırh, +10 can, -%10 hız. Her seviyede +3 can, her 9 seviyede +1 zırh",
         cell: Cell::anim("Characters/Player", 1, 3),
         weapon: W::Orbit,
         pool: &[W::Orbit, W::Sword, W::Quake, W::Shield],
         passives: &[P::Armor, P::Thorns, P::MaxHp, P::Might, P::Recovery, P::Magnet],
         max_hp: 110.0,
-        armor: 1.0,
+        armor: 2.0,
         move_speed: -0.10,
         cooldown: 0.0,
         recovery: 0.0,
@@ -87,7 +87,7 @@ pub const HEROES: [HeroDef; 4] = [
     },
     HeroDef {
         name: "Rahip",
-        desc: "Hale ve kutsal suyla başlar; ışık mızrağı ve güneş sütunu. Şifa Alanı: yanında duran herkes iyileşir. Her seviyede +%0.5 alan",
+        desc: "Hale ve kutsal suyla başlar; ışık mızrağı ve güneş sütunu. Şifa Alanı: yanında duran herkes iyileşir. Her seviyede +%0.8 alan",
         cell: Cell::anim("Characters/Player", 1, 4),
         weapon: W::Aura,
         pool: &[W::Aura, W::HolyWater, W::Lance, W::Smite],
@@ -106,20 +106,20 @@ pub const HEROES: [HeroDef; 4] = [
 pub fn innate(hero: usize, level: u32, s: &mut Stats) {
     let l = level as f32;
     match hero {
-        // Avcı: her seviyede +%0.5 kritik şansı, en fazla %10
-        0 => s.crit += (l * 0.005).min(0.10),
-        // Büyücü: 6. seviyede +1 mermi (kalabalığa karşı tek hedefli kalmasın), her seviyede +%1 hasar, en fazla %20
+        // Avcı: her seviyede +%0.8 kritik şansı, en fazla %12
+        0 => s.crit += (l * 0.008).min(0.12),
+        // Büyücü: 6. seviyede +1 mermi (kalabalığa karşı tek hedefli kalmasın), her seviyede +%1.5 hasar, en fazla %25
         1 => {
             s.amount += u32::from(level >= 6);
-            s.might += (l * 0.01).min(0.2);
+            s.might += (l * 0.015).min(0.25);
         }
-        // Şövalye: her seviyede +2 can, her 12 seviyede +1 zırh
+        // Şövalye: her seviyede +3 can, her 9 seviyede +1 zırh
         2 => {
-            s.max_hp += l * 2.0;
-            s.armor += (level / 12) as f32;
+            s.max_hp += l * 3.0;
+            s.armor += (level / 9) as f32;
         }
-        // Rahip: her seviyede +%0.5 alan, en fazla %15
-        _ => s.area += (l * 0.005).min(0.15),
+        // Rahip: her seviyede +%0.8 alan, en fazla %15
+        _ => s.area += (l * 0.008).min(0.15),
     }
 }
 

@@ -29,6 +29,9 @@ pub struct PStats {
     pub by_weapon: [f32; crate::weapons::ALL_WEAPONS.len()],
     /// Düştüğü an (saniye); hiç düşmediyse None
     pub downed_at: Option<f32>,
+    /// Kırılan fener ve alınan iksir (görevler için)
+    pub lanterns: u32,
+    pub potions: u32,
 }
 
 #[derive(Resource, Default)]

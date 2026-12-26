@@ -132,18 +132,24 @@ impl Progress {
 
 /// `level` → `level+1` için gereken XP.
 pub fn xp_for_level(level: u32) -> u32 {
-    // VS eğrisi × 1.25: seviyeler kişisel; 1.6 çok yavaş, 0.8 çok hızlıydı
-    let base = match level {
-        0 | 1 => 5,
-        2..=19 => 5 + (level - 1) * 10,
-        20..=39 => 5 + 18 * 10 + (level - 19) * 13,
-        _ => 5 + 18 * 10 + 20 * 13 + (level - 39) * 16,
-    };
-    // Seviyeler yavaş gelsin: oyun sık bölünmesin, karakter başta hızla güçlenmesin ve
-    // altınla alınan kalıcı güçlendirmeler anlamını korusun. 1. seviyede ×2, 15. seviyeye
-    // doğru ×1.8'e iner
-    let early = ((15.0 - level as f32) / 14.0).clamp(0.0, 1.0);
-    (base as f32 * (1.8 + 0.2 * early)).round() as u32
+    // Karesel eğri: 10 dakikada ~25 seviye (20-30 saniyede bir). Eskisinde 40-50 seviye geliyor,
+    // yetenek ağacı boss gelmeden doluyor ve seçimlerin anlamı kalmıyordu
+    let k = level.saturating_sub(1) as f32;
+    (8.0 + 15.0 * k + 1.4 * k * k).round() as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levels_slow_down_steadily() {
+        let total = |level: u32| (1..level).map(xp_for_level).sum::<u32>();
+        assert!(xp_for_level(1) <= 10, "ilk seviye hemen gelmeli");
+        assert!((1..60).all(|l| xp_for_level(l + 1) > xp_for_level(l)));
+        // Ölçülen bir koşuda toplanan tecrübe 13-23 bin: ağaç (43 seçim) dolmamalı
+        assert!(total(25) > 10_000 && total(43) > 40_000);
+    }
 }
 
 /// Taşın değerine göre (görsel sırası, ekrandaki boyut)
@@ -348,9 +354,9 @@ fn collect_loot(
         commands.entity(e).despawn();
         match item.0 {
             Loot::Chest => {
-                // Evrim, lütuf ya da lanet (bkz. chest.rs)
-                let r = crate::chest::open(&mut inv, &mut rng, stats.luck, stats.greed);
-                let rumble = if r.evolved { crate::rumble::Buzz::Evolve } else if r.cursed { crate::rumble::Buzz::Hurt } else { crate::rumble::Buzz::Chest };
+                // Evrim ya da lütuf (bkz. chest.rs)
+                let r = crate::chest::open(&mut inv, &mut rng, stats.greed);
+                let rumble = if r.evolved { crate::rumble::Buzz::Evolve } else { crate::rumble::Buzz::Chest };
                 buzz.write(crate::rumble::RumbleMsg::to(p.id, rumble));
                 if r.level_up {
                     progress.get_mut(p.id).pending += 1;
@@ -366,7 +372,7 @@ fn collect_loot(
                 hp.max = fresh.max_hp;
                 hp.cur = (hp.cur + diff.max(0.0)).min(hp.max);
                 *stats = fresh;
-                sfx.write(PlaySfx(if r.evolved { Sfx::Evolve } else if r.cursed { Sfx::Hurt } else { Sfx::Chest }));
+                sfx.write(PlaySfx(if r.evolved { Sfx::Evolve } else { Sfx::Chest }));
             }
             Loot::Coin(v) => {
                 let g = ((v as f32) * (1.0 + stats.greed)).round() as u32;
@@ -375,7 +381,8 @@ fn collect_loot(
                 sfx.write(PlaySfx(Sfx::Coin));
             }
             Loot::Potion => {
-                hp.cur = (hp.cur + POTION_HEAL).min(hp.max);
+                run.get(p.id).potions += 1;
+                hp.cur = (hp.cur + POTION_HEAL * stats.potion).min(hp.max);
                 sfx.write(PlaySfx(Sfx::Heal));
             }
             Loot::Magnet => {

@@ -133,11 +133,14 @@ pub struct Stats {
     pub thorns: f32,
     /// İnanç seviyesi: şifa alanı ve kutsal su
     pub faith: f32,
+    /// İksirden alınan canın çarpanı (antlaşma sıfırlayabilir)
+    pub potion: f32,
 }
 
 impl Default for Stats {
     fn default() -> Self {
         Self {
+            potion: 1.0,
             max_hp: 100.0,
             recovery: 0.0,
             armor: 0.0,
@@ -240,6 +243,7 @@ fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel:
                 timer: 0.8,
                 evolved: false,
                 mark: crate::items::Mark::None,
+                branch: 0,
             });
         }
         let mut base = hero.base_stats();
@@ -456,7 +460,8 @@ fn contact_damage(
             sfx.write(PlaySfx(Sfx::Orbit));
             continue;
         }
-        let hit = (total - stats.armor).max(1.0);
+        // Zırh bir darbenin en fazla yarısını keser: küçük vuruşlar bire inmesin
+        let hit = (total - stats.armor).max(total * 0.5).max(1.0);
         let real = hit.min(hp.cur.max(0.0));
         run.get(p.id).taken += real;
         for (sum, part) in run.get(p.id).taken_by.iter_mut().zip(by) {

@@ -78,6 +78,21 @@ fn strike(
     hit
 }
 
+/// Yerde en fazla bu kadar kapan durur, adet ne kadar yükselirse yükselsin
+const TRAP_LIMIT: u32 = 6;
+/// Tek seferde en fazla bu kadar kapan kurulur
+const TRAP_BATCH: u32 = 2;
+
+/// Bu atışta kaç kapan kurulacağı ve hasar çarpanı. Adet yerdeki sınırı artırır (3'ten 6'ya);
+/// tek seferde ikiden fazlası kapan yerine hasar olur, ekran kapanla dolmasın.
+/// `field`: Kapan Tarlası dalı (3 kapan fazla durur, tek seferde bir fazla kurulur)
+pub fn trap_batch(amount: u32, placed: u32, field: bool) -> (u32, f32) {
+    let (extra, batch) = if field { (3, TRAP_BATCH + 1) } else { (0, TRAP_BATCH) };
+    let limit = (amount + 2).min(TRAP_LIMIT) + extra;
+    let count = (amount + field as u32).min(batch).min(limit.saturating_sub(placed));
+    (count, 1.0 + 0.2 * amount.saturating_sub(TRAP_BATCH) as f32)
+}
+
 pub fn place_trap(commands: &mut Commands, strips: &Strips, owner: u8, pos: Vec2, w: &WStats) {
     commands.spawn((
         Trap {
@@ -106,7 +121,9 @@ pub fn frost_nova(
 ) {
     let radius = FROST_RADIUS * w.area;
     for target in strike(grid, dmg, center, radius, w.damage, w.knockback, owner, WeaponKind::Frost) {
-        commands.entity(target).try_insert(Chill { t: CHILL_TIME, slow: 0.65 });
+        // Donduran Buz dalı: neredeyse yerine çakar
+        let (t, slow) = if w.branch == 1 { (CHILL_TIME * 1.6, 0.15) } else { (CHILL_TIME, 0.65) };
+        commands.entity(target).try_insert(Chill { t, slow });
     }
     commands.spawn((
         strips.play(Art::Frost, radius / 55.0),
@@ -282,5 +299,23 @@ fn chill(
         } else if !flashing && !boss {
             sprite.color = Color::srgb(0.55, 0.8, 1.0).with_alpha(enemy.base_color.alpha());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn traps_on_the_ground_stay_limited() {
+        for amount in 1..=8 {
+            let mut placed = 0;
+            for _ in 0..20 {
+                placed += trap_batch(amount, placed, false).0;
+            }
+            assert_eq!(placed, (amount + 2).min(TRAP_LIMIT));
+        }
+        assert_eq!(trap_batch(1, 0, false), (1, 1.0));
+        assert_eq!(trap_batch(5, 0, false).0, TRAP_BATCH);
     }
 }

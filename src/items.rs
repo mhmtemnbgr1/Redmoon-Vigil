@@ -21,7 +21,7 @@ pub enum PassiveKind {
     Amount,
     /// Her öldürme can yeniler (saniyede sınırlı)
     Lifesteal,
-    /// Şans: sandıktan lanet daha az çıkar, 4. seçenek ihtimali artar
+    /// Şans: 4. seçenek ihtimali artar, sandık ve altın şansı
     Luck,
     /// Avcı: kritik vuruş ihtimali
     Crit,
@@ -66,7 +66,7 @@ impl PassiveKind {
             Self::Recovery => crate::lang::tx("+0.2 can/sn yenilenme"),
             Self::Amount => crate::lang::tx("+1 mermi (tüm silahlar)"),
             Self::Lifesteal => crate::lang::tx("Her öldürme +0.3 can (saniyede sınırlı)"),
-            Self::Luck => crate::lang::tx("+%15 şans (sandıktan daha az lanet)"),
+            Self::Luck => crate::lang::tx("+%15 şans (4. seçenek daha sık çıkar)"),
             Self::Crit => crate::lang::tx("+%7 kritik şansı (kritik 2 kat vurur)"),
             Self::Ward => crate::lang::tx("Bir darbeyi yutar; daha sık yenilenir"),
             Self::Thorns => crate::lang::tx("Sana değen düşman hasar alır"),
@@ -88,37 +88,26 @@ pub struct WeaponSlot {
     pub timer: f32,
     /// Evrime uğradı mı
     pub evolved: bool,
-    /// Sandıktan gelen kutsama ya da lanet
+    /// Sandıktan gelen kutsama
     pub mark: Mark,
+    /// 4. seviyede seçilen dal (0 = henüz yok, bkz. branches.rs)
+    pub branch: u8,
 }
 
-/// Bir silahın üstündeki damga: sandıktan kutsama ya da lanet olarak gelir
+/// Bir silahın üstündeki damga: sandıktan kutsama olarak gelir
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Mark {
     #[default]
     None,
     /// +%30 hasar, -%10 bekleme
     Blessed,
-    /// -%30 hasar
-    Rusty,
-    /// +%35 bekleme süresi
-    Heavy,
-    /// -1 mermi, -%20 alan
-    Brittle,
 }
 
 impl Mark {
-    pub fn is_curse(self) -> bool {
-        matches!(self, Mark::Rusty | Mark::Heavy | Mark::Brittle)
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Mark::None => "",
             Mark::Blessed => crate::lang::t("kutsandı", "is blessed"),
-            Mark::Rusty => crate::lang::t("paslandı", "rusted"),
-            Mark::Heavy => crate::lang::t("ağırlaştı", "grew heavy"),
-            Mark::Brittle => crate::lang::t("kırılganlaştı", "turned brittle"),
         }
     }
 
@@ -126,9 +115,6 @@ impl Mark {
         match self {
             Mark::None => "",
             Mark::Blessed => crate::lang::t("+%30 hasar, -%10 bekleme", "+30% damage, -10% cooldown"),
-            Mark::Rusty => crate::lang::t("-%30 hasar", "-30% damage"),
-            Mark::Heavy => crate::lang::t("+%35 bekleme", "+35% cooldown"),
-            Mark::Brittle => crate::lang::t("-1 mermi, -%20 alan", "-1 projectile, -20% area"),
         }
     }
 }
@@ -137,8 +123,8 @@ impl Mark {
 pub struct Inventory {
     pub weapons: Vec<WeaponSlot>,
     pub passives: Vec<(PassiveKind, u8)>,
-    /// Lanetle solmuş pasifler: etkileri yarıya iner
-    pub cursed_passives: Vec<PassiveKind>,
+    /// Kabul edilen antlaşmalar (bit başına bir antlaşma, bkz. pacts.rs)
+    pub pacts: u8,
     /// Kahramanın alabileceği silahlar
     pub pool: &'static [WeaponKind],
     /// Kahramanın yetenek ağacındaki pasifler
@@ -153,9 +139,9 @@ impl Inventory {
             pool: crate::heroes::HEROES[hero].pool,
             passive_pool: crate::heroes::HEROES[hero].passives,
             hero,
-            weapons: vec![WeaponSlot { kind: weapon, level: 1, timer: 0.3, evolved: false, mark: Mark::None }],
+            weapons: vec![WeaponSlot { kind: weapon, level: 1, timer: 0.3, evolved: false, mark: Mark::None, branch: 0 }],
             passives: Vec::new(),
-            cursed_passives: Vec::new(),
+            pacts: 0,
         }
     }
 
@@ -163,6 +149,8 @@ impl Inventory {
     pub fn stats_at(&self, base: &Stats, level: u32) -> Stats {
         let mut s = self.compute_stats(base);
         crate::heroes::innate(self.hero, level, &mut s);
+        // Antlaşmalar en son: çarpanları her şeyin üstüne biner
+        crate::pacts::apply(self.pacts, &mut s);
         s
     }
 
@@ -174,10 +162,7 @@ impl Inventory {
     pub fn compute_stats(&self, base: &Stats) -> Stats {
         let mut s = base.clone();
         for &(kind, lvl) in &self.passives {
-            // Solmuş (lanetli) pasif yarı etki verir
-            let withered = self.cursed_passives.contains(&kind);
-            let l = lvl as f32 * if withered { 0.5 } else { 1.0 };
-            let lvl = if withered { lvl / 2 } else { lvl };
+            let l = lvl as f32;
             match kind {
                 PassiveKind::Might => s.might += 0.10 * l,
                 PassiveKind::Area => s.area += 0.10 * l,

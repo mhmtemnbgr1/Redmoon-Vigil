@@ -476,7 +476,7 @@ fn waves(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Wav
 
 /// Zaman büyüsü sürerken ekran mavileşir
 fn slow_tint(state: Res<State<GameState>>, b: Res<Blessings>, mut q: Query<&mut BackgroundColor, With<SlowTint>>) {
-    let in_run = matches!(state.get(), GameState::Playing | GameState::LevelUp | GameState::Paused);
+    let in_run = matches!(state.get(), GameState::Playing | GameState::LevelUp | GameState::Pact | GameState::Paused);
     let strength = if in_run { (b.slow / 0.5).min(1.0) } else { 0.0 };
     for mut c in &mut q {
         c.0 = Color::srgba(0.1, 0.25, 0.7, 0.16 * strength);

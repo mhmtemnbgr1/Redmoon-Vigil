@@ -108,6 +108,8 @@ pub struct WStats {
     pub duration: f32,
     pub area: f32,
     pub knockback: f32,
+    /// Seçilen dal (0 = henüz yok, bkz. branches.rs)
+    pub branch: u8,
 }
 
 impl WeaponKind {
@@ -155,35 +157,35 @@ impl WeaponKind {
 
     fn base(self) -> WStats {
         match self {
-            Self::MagicBolt => WStats { damage: 10.0, cooldown: 0.85, amount: 1, pierce: 2, speed: 450.0, duration: 2.0, area: 1.0, knockback: 55.0 },
-            Self::Knife => WStats { damage: 10.0, cooldown: 0.75, amount: 1, pierce: 2, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0 },
+            Self::MagicBolt => WStats { damage: 10.0, cooldown: 0.85, amount: 1, pierce: 2, speed: 450.0, duration: 2.0, area: 1.0, knockback: 55.0, branch: 0 },
+            Self::Knife => WStats { damage: 10.0, cooldown: 0.75, amount: 1, pierce: 2, speed: 650.0, duration: 1.5, area: 1.0, knockback: 60.0, branch: 0 },
             // Aura: cooldown = hasar tik aralığı, area = yarıçap çarpanı (taban 60px, en fazla 1.5 kat)
-            Self::Aura => WStats { damage: 4.5, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0 },
+            Self::Aura => WStats { damage: 4.5, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0, branch: 0 },
             // Orbit: speed = dönüş hızı (rad/sn), cooldown = aynı düşmana tekrar vurma süresi
-            Self::Orbit => WStats { damage: 16.0, cooldown: 0.5, amount: 2, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0 },
+            Self::Orbit => WStats { damage: 19.0, cooldown: 0.5, amount: 2, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0, branch: 0 },
             // Yıldırım: amount = düşen yıldırım sayısı, area = çarpma yarıçapı çarpanı (taban 45px)
-            Self::Lightning => WStats { damage: 16.0, cooldown: 2.2, amount: 2, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 30.0 },
+            Self::Lightning => WStats { damage: 16.0, cooldown: 2.2, amount: 2, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 30.0, branch: 0 },
             // Kutsal Su: damage = 0.4 sn'de bir verilen hasar, duration = alanın ömrü, area = yarıçap (taban 55px)
-            Self::HolyWater => WStats { damage: 4.0, cooldown: 4.2, amount: 1, pierce: 0, speed: 0.0, duration: 2.5, area: 1.0, knockback: 10.0 },
+            Self::HolyWater => WStats { damage: 4.0, cooldown: 4.2, amount: 1, pierce: 0, speed: 0.0, duration: 2.5, area: 1.0, knockback: 10.0, branch: 0 },
             // Bumerang: duration = gidiş-dönüş süresi; her düşmana gidişte ve dönüşte bir kez vurur
-            Self::Boomerang => WStats { damage: 15.0, cooldown: 1.6, amount: 1, pierce: 999, speed: 380.0, duration: 1.4, area: 1.0, knockback: 80.0 },
+            Self::Boomerang => WStats { damage: 15.0, cooldown: 1.6, amount: 1, pierce: 999, speed: 380.0, duration: 1.4, area: 1.0, knockback: 80.0, branch: 0 },
             // Ateş Asası: area = patlama yarıçapı çarpanı (taban 55px), patlama hasarı %60
-            Self::FireWand => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 1, speed: 300.0, duration: 2.2, area: 1.0, knockback: 60.0 },
+            Self::FireWand => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 1, speed: 300.0, duration: 2.2, area: 1.0, knockback: 60.0, branch: 0 },
             // Kırbaç: area = vuruş boyu çarpanı (taban 170x48px), amount 2 = arkaya da vurur
-            Self::Whip => WStats { damage: 12.0, cooldown: 1.35, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 140.0 },
+            Self::Whip => WStats { damage: 12.0, cooldown: 1.35, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 140.0, branch: 0 },
             // Kapan: cooldown = yeni kapan süresi, duration = yerde kalma, area = ısırma yarıçapı
-            Self::Trap => WStats { damage: 32.0, cooldown: 2.4, amount: 1, pierce: 0, speed: 0.0, duration: 8.0, area: 1.0, knockback: 60.0 },
+            Self::Trap => WStats { damage: 32.0, cooldown: 2.4, amount: 1, pierce: 0, speed: 0.0, duration: 8.0, area: 1.0, knockback: 60.0, branch: 0 },
             // Don: area = halka yarıçapı (taban 120px)
-            Self::Frost => WStats { damage: 11.0, cooldown: 3.6, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 35.0 },
+            Self::Frost => WStats { damage: 11.0, cooldown: 3.6, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 35.0, branch: 0 },
             // Kılıç: area = menzil (taban 95px), amount 2 = arkaya da savurur
-            Self::Sword => WStats { damage: 22.0, cooldown: 1.15, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 160.0 },
+            Self::Sword => WStats { damage: 22.0, cooldown: 1.15, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 160.0, branch: 0 },
             // Deprem: amount = yarık kolu sayısı
-            Self::Quake => WStats { damage: 26.0, cooldown: 3.2, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 120.0 },
+            Self::Quake => WStats { damage: 26.0, cooldown: 3.2, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 120.0, branch: 0 },
             // Kalkan: pierce = sekme sayısı
-            Self::Shield => WStats { damage: 20.0, cooldown: 2.0, amount: 1, pierce: 3, speed: 430.0, duration: 2.2, area: 1.0, knockback: 150.0 },
-            Self::Lance => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 4, speed: 500.0, duration: 1.2, area: 1.0, knockback: 60.0 },
+            Self::Shield => WStats { damage: 20.0, cooldown: 2.0, amount: 1, pierce: 3, speed: 430.0, duration: 2.2, area: 1.0, knockback: 150.0, branch: 0 },
+            Self::Lance => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 4, speed: 500.0, duration: 1.2, area: 1.0, knockback: 60.0, branch: 0 },
             // Güneş Sütunu: amount = vurulan düşman sayısı
-            Self::Smite => WStats { damage: 45.0, cooldown: 3.0, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 20.0 },
+            Self::Smite => WStats { damage: 45.0, cooldown: 3.0, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 20.0, branch: 0 },
         }
     }
 
@@ -291,20 +293,13 @@ pub const EVOLUTIONS: [Evolution; 16] = [
 impl WeaponSlot {
     pub fn stats(&self, p: &Stats) -> WStats {
         let mut s = self.kind.stats(self.level, self.evolved, p);
-        // Sandıktan gelen kutsama / lanet
+        crate::branches::apply(self.kind, self.branch, &mut s);
+        // Sandıktan gelen kutsama
         match self.mark {
             Mark::None => {}
             Mark::Blessed => {
                 s.damage *= 1.3;
                 s.cooldown *= 0.9;
-            }
-            Mark::Rusty => s.damage *= 0.7,
-            Mark::Heavy => s.cooldown *= 1.35,
-            Mark::Brittle => {
-                if s.amount > 1 {
-                    s.amount -= 1;
-                }
-                s.area *= 0.8;
             }
         }
         s
@@ -583,9 +578,15 @@ fn fire_weapons(
                 let side = Vec2::new(-dir.y, dir.x);
                 let n = w.amount as f32;
                 for i in 0..w.amount {
-                    let off = side * (i as f32 - (n - 1.0) * 0.5) * 10.0 - dir * (i as f32 * 6.0);
+                    let k = i as f32 - (n - 1.0) * 0.5;
+                    // Yelpaze dalı: bıçaklar yan yana değil, açılarak saçılır
+                    let (off, aim) = if w.branch == 1 {
+                        (Vec2::ZERO, Vec2::from_angle(dir.to_angle() + k * 0.2))
+                    } else {
+                        (side * k * 10.0 - dir * (i as f32 * 6.0), dir)
+                    };
                     // Hançerin ucu sol üste (135°) bakıyor; uçuş yönüne çevirmek için -135°
-                    spawn_projectile(&mut commands, ppos + off, dir, &w, 12.0, art.dagger.sprite(48.0), -3.0 * FRAC_PI_4, pid, WeaponKind::Knife);
+                    spawn_projectile(&mut commands, ppos + off, aim, &w, 12.0, art.dagger.sprite(48.0), -3.0 * FRAC_PI_4, pid, WeaponKind::Knife);
                 }
             }
             WeaponKind::Lightning => {
@@ -701,12 +702,13 @@ fn fire_weapons(
                 }
             }
             WeaponKind::Trap => {
-                // Yerde en fazla adet × 3 kapan
-                if traps.iter().filter(|t| t.owner == pid).count() < (w.amount * 3) as usize {
-                    for i in 0..w.amount {
-                        let spot = if i == 0 { ppos } else { ppos + rng.unit_vec() * rng.range(45.0, 90.0) };
-                        arsenal::place_trap(&mut commands, &strips, pid, spot + Vec2::new(0.0, -14.0), &w);
-                    }
+                let placed = traps.iter().filter(|t| t.owner == pid).count() as u32;
+                let (count, damage_mult) = arsenal::trap_batch(w.amount, placed, w.branch == 1);
+                let mut trap = w;
+                trap.damage *= damage_mult;
+                for i in 0..count {
+                    let spot = if i == 0 { ppos } else { ppos + rng.unit_vec() * rng.range(45.0, 90.0) };
+                    arsenal::place_trap(&mut commands, &strips, pid, spot + Vec2::new(0.0, -14.0), &trap);
                 }
             }
             WeaponKind::Frost => {
@@ -884,8 +886,13 @@ fn aura(
         };
         let ppos = p.translation.truncate();
         let w = slot.stats(stats);
-        // Alan statı haleyi en fazla %50 büyütür (ekranı kaplamasın)
-        let radius = 60.0 * w.area.min(1.5);
+        // Alan statı haleyi en fazla %50 büyütür (ekranı kaplamasın); dal bunun üstüne biner
+        let reach = match w.branch {
+            1 => 1.4,
+            2 => 0.85,
+            _ => 1.0,
+        };
+        let radius = 60.0 * w.area.min(1.5) * reach;
 
         // Animasyon: yaylar döner, vuruş anında parlayıp hafifçe genişler
         state.aura_pulse = (state.aura_pulse - time.delta_secs() * 3.0).max(0.0);
@@ -967,7 +974,13 @@ fn orbit(
         }
 
         state.orbit_angle = (state.orbit_angle + w.speed * dt) % TAU;
-        let orbit_r = 75.0 * w.area;
+        // Dallar: geniş çember uzakta, öğütücü dibinde döner
+        let orbit_r = 75.0 * w.area
+            * match w.branch {
+                1 => 1.55,
+                2 => 0.72,
+                _ => 1.0,
+            };
         let blade_r = 10.0 * w.area;
         for (_, mut t, mut blade) in &mut blades {
             if blade.owner != owner {

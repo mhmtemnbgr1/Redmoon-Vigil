@@ -233,6 +233,10 @@ fn main_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServe
             Item { desc: format!("{}: {}", crate::lang::t("Altın", "Gold"), save.gold), ..Item::text(crate::lang::t("Güçlendirmeler", "Power-ups")) },
             Item { desc: crate::lang::t("Ses, ekran, dil ve tuş atamaları", "Sound, display, language and controls").into(), ..Item::text(crate::lang::t("Ayarlar", "Settings")) },
             Item { desc: crate::lang::t("Kızıl ay ve dört nöbetçinin hikayeleri", "The red moon and the tales of the four watchers").into(), ..Item::text(crate::lang::t("Hikaye", "Story")) },
+            Item {
+                desc: format!("{}: {} / {}", crate::lang::t("Tamamlanan", "Completed"), save.goals.count_ones(), crate::goals::GOALS.len()),
+                ..Item::text(crate::lang::t("Görevler ve Hatıralar", "Goals and Memories"))
+            },
             Item::text(crate::lang::t("Krediler", "Credits")),
             Item::text(crate::lang::t("Çıkış", "Quit")),
         ],
@@ -263,8 +267,9 @@ fn main_menu_input(
             next.set(GameState::Settings);
         }
         Some(3) => next.set(GameState::Story),
-        Some(4) => spawn_credits(&mut commands),
-        Some(5) => {
+        Some(4) => next.set(GameState::Goals),
+        Some(5) => spawn_credits(&mut commands),
+        Some(6) => {
             exit.write(AppExit::Success);
         }
         _ => {}
@@ -291,7 +296,24 @@ fn stage_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServ
         })
         .collect();
     spawn_menu(&mut commands, GameState::StageSelect, None, crate::lang::t("BÖLÜM SEÇ", "SELECT STAGE"), "", options, crate::lang::t("Onay: başla   Geri: oyuncu seçimine dön", "Confirm: start   Back: player select"), crate::ui::backdrop(&server));
+    // Zorluk basamağı: bir bölüm bitirilince belirir
+    if save.tiers.iter().any(|t| *t > 0) {
+        commands.spawn((
+            DespawnOnExit(GameState::StageSelect),
+            TierLabel,
+            Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), top: Val::Px(24.0), justify_content: JustifyContent::Center, ..default() },
+            Text::new(""),
+            TextLayout::justify(Justify::Center),
+            TextFont::from_font_size(18.0),
+            TextColor(GOLD),
+            GlobalZIndex(11),
+        ));
+    }
 }
+
+/// Bölüm ekranındaki zorluk satırı
+#[derive(Component)]
+struct TierLabel;
 
 fn stage_menu_input(
     inputs: Res<Inputs>,
@@ -301,11 +323,38 @@ fn stage_menu_input(
     mut next: ResMut<NextState<GameState>>,
     mut story: ResMut<crate::story::StoryRequest>,
     save: Res<SaveData>,
+    mut label: Query<&mut Text, With<TierLabel>>,
 ) {
+    // Odaktaki bölümde açılan basamağa kadar sol/sağ ile zorluk seçilir
+    let open = save.tiers.get(focus.0).copied().unwrap_or(0);
+    let mut tier = sel.tier;
+    if inputs.just(Action::Left) {
+        tier = tier.min(open).saturating_sub(1);
+    }
+    if inputs.just(Action::Right) {
+        tier = (tier + 1).min(open);
+    }
+    if tier != sel.tier {
+        sel.tier = tier;
+    }
+    let shown = sel.tier.min(open);
+    for mut text in &mut label {
+        let new = if open == 0 {
+            crate::lang::t("Bu bölümü bitirince zorluk basamakları açılır", "Clear this stage to unlock difficulty tiers").to_string()
+        } else if crate::lang::en() {
+            format!("< Difficulty {shown} / {open} >   enemy HP +{}%, damage +{}%, end gold +{}%", shown as u32 * 25, shown as u32 * 15, shown as u32 * 25)
+        } else {
+            format!("< Zorluk {shown} / {open} >   düşman canı +%{}, hasarı +%{}, bitiş altını +%{}", shown as u32 * 25, shown as u32 * 15, shown as u32 * 25)
+        };
+        if text.0 != new {
+            text.0 = new;
+        }
+    }
     if inputs.just(Action::Back) {
         next.set(GameState::CharacterSelect);
     } else if let Some(i) = chosen(&inputs, &mut focus, &options) {
         sel.stage = i;
+        sel.tier = sel.tier.min(save.tiers.get(i).copied().unwrap_or(0));
         // Partide hikayesi anlatılmamış kahraman varsa önce onu dinle
         next.set(if story.for_party(&sel, &save) { GameState::Story } else { GameState::Starting });
     }

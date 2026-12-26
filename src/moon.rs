@@ -172,7 +172,7 @@ fn show(
     mut tint: Query<&mut BackgroundColor, With<Tint>>,
     mut icon: Query<&mut Visibility, With<MoonIcon>>,
 ) {
-    let in_run = matches!(state.get(), GameState::Playing | GameState::LevelUp | GameState::Paused);
+    let in_run = matches!(state.get(), GameState::Playing | GameState::LevelUp | GameState::Pact | GameState::Paused);
     let on = in_run && b.moon > 0.0;
     let dt = time.delta_secs();
     *strength = if !in_run { 0.0 } else if on { (*strength + dt).min(1.0) } else { (*strength - dt).max(0.0) };

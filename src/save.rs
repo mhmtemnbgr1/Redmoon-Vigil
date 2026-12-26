@@ -34,6 +34,10 @@ pub struct SaveData {
     pub story_seen: bool,
     /// Geçmişi anlatılmış kahramanlar (bit başına bir kahraman)
     pub tales_seen: u8,
+    /// Tamamlanan görevler (bit başına bir görev, bkz. goals.rs)
+    pub goals: u32,
+    /// Bölüm başına açılan en yüksek zorluk basamağı
+    pub tiers: [u8; STAGES.len()],
     /// Kol titreşim gücü 0-10 (0 = kapalı)
     pub rumble: u8,
     pub language: crate::lang::Lang,
@@ -58,6 +62,8 @@ impl Default for SaveData {
             bind_pad: HashMap::default(),
             story_seen: false,
             tales_seen: 0,
+            goals: 0,
+            tiers: [0; STAGES.len()],
             rumble: 7,
             language: crate::lang::Lang::Tr,
             fx_alpha: 10,
@@ -83,6 +89,7 @@ impl SaveData {
                 "screen_shake" => s.screen_shake = v != "0",
                 "story_seen" => s.story_seen = v == "1",
                 "tales_seen" => s.tales_seen = v.parse().unwrap_or(0),
+                "goals" => s.goals = v.parse().unwrap_or(0),
                 "rumble" => s.rumble = v.parse::<u8>().unwrap_or(7).min(10),
                 "language" => s.language = crate::lang::Lang::from_id(v),
                 "fx_alpha" => s.fx_alpha = v.parse::<u8>().unwrap_or(10).clamp(2, 10),
@@ -90,6 +97,13 @@ impl SaveData {
                     if let (Ok(i), Ok(t)) = (k[5..].parse::<usize>(), v.parse::<f32>()) {
                         if i < s.best.len() {
                             s.best[i] = t;
+                        }
+                    }
+                }
+                k if k.starts_with("tier_") => {
+                    if let (Ok(i), Ok(t)) = (k[5..].parse::<usize>(), v.parse::<u8>()) {
+                        if i < s.tiers.len() {
+                            s.tiers[i] = t.min(crate::stages::MAX_TIER);
                         }
                     }
                 }
@@ -106,6 +120,10 @@ impl SaveData {
                 }
                 _ => {}
             }
+        }
+        // Basamaklardan önce bitirilmiş bölümlerde ilk basamak açık gelsin
+        for t in s.tiers.iter_mut().take(s.cleared) {
+            *t = (*t).max(1);
         }
         // Kayıtlı dili hemen etkinleştir
         crate::lang::set(s.language);
@@ -133,6 +151,10 @@ impl SaveData {
             self.fx_alpha
         );
         text += &format!("tales_seen={}\n", self.tales_seen);
+        text += &format!("goals={}\n", self.goals);
+        for (i, t) in self.tiers.iter().enumerate() {
+            text += &format!("tier_{i}={t}\n");
+        }
         for (i, t) in self.best.iter().enumerate() {
             text += &format!("best_{i}={t:.1}\n");
         }

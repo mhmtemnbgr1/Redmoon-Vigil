@@ -45,7 +45,7 @@ impl Plugin for CombatPlugin {
 }
 
 /// Normal düşmanın ölünce iksir düşürme ihtimali
-const POTION_CHANCE: f32 = 0.012;
+const POTION_CHANCE: f32 = 0.006;
 /// Normal düşmanın ölünce altın düşürme ihtimali
 const COIN_CHANCE: f32 = 0.028;
 /// Altın kesesi (20 altın) düşürme ihtimali
@@ -145,6 +145,7 @@ fn apply_damage(
             dead.insert(msg.target);
             commands.entity(msg.target).despawn();
             puffs.write(SpawnPuff { pos, size: 48.0 });
+            run.get(msg.by).lanterns += 1;
             let roll = rng.f32();
             // Mıknatıs ve bomba bütün taşları bir anda verir (peş peşe seviye): seyrek olsunlar
             let kind = if roll < 0.35 {

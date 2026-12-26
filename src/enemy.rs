@@ -450,10 +450,11 @@ fn spawner(
     let party_size = party.iter().count().max(1) as f32;
     // 3. dakikadan sonra can artışı hızlanır: güçlenen oyuncuya kalabalık da yetişir
     let late = minute.saturating_sub(3) as f32;
-    let hp_scale = (1.0 + minute as f32 * 0.22 + late * late * 0.02)
+    let hp_scale = (1.0 + minute as f32 * 0.19 + late * late * 0.014)
         * (1.0 + progress.top_level() as f32 * 0.01)
         * (1.0 + (party_size - 1.0) * 0.4)
         * stage.hp_mult
+        * crate::stages::tier_hp(sel.tier)
         * (1.0 + curse);
 
     // Ara boss: bir kez, bölüm ortasında (bölüm bossuna 1 dakikadan az kaldıysa atlanır)
@@ -461,7 +462,7 @@ fn spawner(
         let last = stage.boss_minute as f32 * 60.0 - 60.0;
         if !s.mid_done && (crate::stages::MID_BOSS_AT..last).contains(&clock.elapsed) && live_bosses.is_empty() {
             s.mid_done = true;
-            let scale = stage.hp_mult * (1.0 + (party_size - 1.0) * 0.7) * (1.0 + progress.top_level() as f32 * 0.01);
+            let scale = stage.hp_mult * crate::stages::tier_hp(sel.tier) * (1.0 + (party_size - 1.0) * 0.7) * (1.0 + progress.top_level() as f32 * 0.01);
             let pos = ppos + rng.unit_vec() * 450.0;
             let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, scale, curse);
             let max_hp = def(kind).hp * scale;
@@ -483,6 +484,7 @@ fn spawner(
         // Boss canı oyuncu sayısı ve takımın seviyesiyle ölçeklenir (3 kişide ~2.8 kat);
         // sonsuz modda her yeni boss %60 daha güçlü
         let boss_scale = stage.hp_mult
+            * crate::stages::tier_hp(sel.tier)
             * (1.0 + (party_size - 1.0) * 0.7)
             * (1.0 + progress.top_level() as f32 * 0.01)
             * (1.0 + n as f32 * 0.6);
@@ -588,6 +590,7 @@ fn move_enemies(
         Without<Player>,
     >,
     blessings: Res<crate::events::Blessings>,
+    tide: Res<crate::pacts::Tide>,
 ) {
     let players: Vec<(Entity, Vec2)> = player.iter().map(|(e, t)| (e, t.translation.truncate())).collect();
     if players.is_empty() {
@@ -643,7 +646,7 @@ fn move_enemies(
         };
         // Don halkası ve kapan yavaşlatır (bossları değil)
         let slow = chill.filter(|_| !boss).map_or(1.0, |c| c.slow);
-        let vel = dir * e.speed * slow * blessings.enemy_speed_mult() + kb.0;
+        let vel = dir * e.speed * slow * blessings.enemy_speed_mult() * tide.0 + kb.0;
         kb.0 *= decay;
         t.translation += (vel * dt).extend(0.0);
         if dir.x != 0.0 {
@@ -730,11 +733,12 @@ fn split(mut commands: Commands, art: Res<EnemyArt>, mut rng: ResMut<Rng>, q: Qu
 
 /// Geç dakikalarda doğan düşman yalnız canlı değil, daha sert, hızlı ve zor itilir olur.
 /// Yoksa güçlenen oyuncu yerinde durarak bile kalabalığı geri püskürtebiliyordu.
-fn toughen(clock: Res<RunClock>, mut q: Query<(&mut Enemy, Has<Boss>), Added<Enemy>>) {
+fn toughen(clock: Res<RunClock>, sel: Res<Selection>, mut q: Query<(&mut Enemy, Has<Boss>), Added<Enemy>>) {
     let m = clock.minute() as f32;
     for (mut e, boss) in &mut q {
-        // Hasar ancak 3. dakikadan sonra artar: güçlendirmesi olmayan yeni oyuncu ilk dakikalarda ezilmesin
-        e.damage *= 1.0 + (m - 3.0).max(0.0) * if boss { 0.045 } else { 0.07 };
+        // Taban hasar tanımdakinden yüksek (can gözle görülür azalsın), 3. dakikadan sonra da artar
+        let (base, per_minute) = if boss { (1.15, 0.045) } else { (1.35, 0.07) };
+        e.damage *= base * (1.0 + (m - 3.0).max(0.0) * per_minute) * crate::stages::tier_damage(sel.tier);
         if !boss {
             e.speed *= 1.0 + m * 0.015;
             if e.kb_resist < 0.9 {

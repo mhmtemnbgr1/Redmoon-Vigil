@@ -28,6 +28,8 @@ use bevy::prelude::*;
 enum Choice {
     NewWeapon(WeaponKind),
     UpWeapon(usize),
+    /// 4. seviyeye çıkarken iki daldan biri (silah sırası, dal)
+    Branch(usize, u8),
     NewPassive(PassiveKind),
     UpPassive(usize),
     /// Her şey maksimumsa
@@ -90,7 +92,7 @@ impl Plugin for LevelUpPlugin {
 fn ban_of(c: Choice, inv: &Inventory) -> Option<Ban> {
     match c {
         Choice::NewWeapon(k) => Some(Ban::Weapon(k)),
-        Choice::UpWeapon(i) => Some(Ban::Weapon(inv.weapons[i].kind)),
+        Choice::UpWeapon(i) | Choice::Branch(i, _) => Some(Ban::Weapon(inv.weapons[i].kind)),
         Choice::NewPassive(k) => Some(Ban::Passive(k)),
         Choice::UpPassive(i) => Some(Ban::Passive(inv.passives[i].0)),
         Choice::Heal => None,
@@ -140,12 +142,25 @@ fn build_offer(inv: &Inventory, stats: &Stats, banned: &[Ban], rng: &mut Rng) ->
             }
             r -= w;
         }
-        out.push(pool.swap_remove(idx).0);
+        match pool.swap_remove(idx).0 {
+            // Dal seçimi iki kart birden gelir: biri alınınca öbürü kapanır
+            Choice::UpWeapon(i) if needs_branch(&inv.weapons[i]) => {
+                if out.len() + 2 <= 4 {
+                    out.extend([Choice::Branch(i, 1), Choice::Branch(i, 2)]);
+                }
+            }
+            choice => out.push(choice),
+        }
     }
     if out.is_empty() {
         out.push(Choice::Heal);
     }
     out
+}
+
+/// Bu yükseltme silahı dal seçilecek seviyeye mi çıkarıyor
+fn needs_branch(w: &WeaponSlot) -> bool {
+    w.branch == 0 && w.level + 1 >= crate::branches::BRANCH_LEVEL
 }
 
 /// Bir pasifin uyum/çatışma satırları: (metin, renk). Eşi sende varsa vurgulanır.
@@ -223,6 +238,11 @@ fn describe(c: Choice, inv: &Inventory) -> (String, String, crate::sprites::Cell
             let w = &inv.weapons[i];
             (format!("{}  {}{}/{}", w.kind.name(), crate::lang::t("Sv.", "Lv."), w.level + 1, WEAPON_MAX_LEVEL), w.kind.level_desc(w.level + 1), icons::weapon(w.kind), false)
         }
+        Choice::Branch(i, b) => {
+            let w = &inv.weapons[i];
+            let (name, desc) = crate::branches::info(w.kind, b);
+            (format!("{} — {name}  {}{}/{}", w.kind.name(), crate::lang::t("Sv.", "Lv."), w.level + 1, WEAPON_MAX_LEVEL), desc.into(), icons::weapon(w.kind), false)
+        }
         Choice::NewPassive(k) => (k.name().into(), k.desc().into(), icons::passive(k), true),
         Choice::UpPassive(i) => {
             let (k, lvl) = inv.passives[i];
@@ -230,6 +250,11 @@ fn describe(c: Choice, inv: &Inventory) -> (String, String, crate::sprites::Cell
         }
         Choice::Heal => (crate::lang::t("Şifalı İksir", "Healing Potion").into(), crate::lang::t("30 can yeniler", "Restores 30 HP").into(), icons::POTION, false),
     }
+}
+
+/// Günlük için seçenek adları
+fn names(offer: &[Choice], inv: &Inventory) -> String {
+    offer.iter().map(|c| describe(*c, inv).0).collect::<Vec<_>>().join(", ")
 }
 
 /// Yaşayan oyuncuları sıraya koyar ve öndekine seçenek hazırlar.
@@ -305,6 +330,7 @@ fn pick(
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<GameState>>,
     test: Option<Res<TestMode>>,
+    (mut log, clock): (ResMut<crate::playlog::PlayLog>, Res<crate::RunClock>),
 ) {
     let Some(&who) = screen.queue.first() else {
         next.set(GameState::Playing);
@@ -349,7 +375,7 @@ fn pick(
             let offer = &screen.offer;
             offer
                 .iter()
-                .position(|c| matches!(c, Choice::UpWeapon(_)))
+                .position(|c| matches!(c, Choice::UpWeapon(_) | Choice::Branch(..)))
                 .or_else(|| offer.iter().position(|c| matches!(c, Choice::NewWeapon(_))))
                 .unwrap_or(0)
         } else {
@@ -368,6 +394,7 @@ fn pick(
             state.rerolls_used += 1;
         }
         let none = Vec::new();
+        log.note(clock.elapsed, format!("P{} yenile, geçilen: {}", player_id + 1, names(&screen.offer, &inv)));
         screen.offer = build_offer(&inv, &stats, banned.0.get(&who).unwrap_or(&none), &mut rng);
         screen.focus = 0;
         screen.banish_mode = false;
@@ -385,6 +412,7 @@ fn pick(
         if !preserved(&stats, &mut rng) {
             state.skips_used += 1;
         }
+        log.note(clock.elapsed, format!("P{} atla, geçilen: {}", player_id + 1, names(&screen.offer, &inv)));
         let lv = progress.get_mut(player_id);
         lv.xp += lv.next / 10;
     } else {
@@ -407,9 +435,23 @@ fn pick(
             return;
         }
 
+        let level = progress.get(player_id);
+        let level = (level.level + 1).saturating_sub(level.pending).max(1);
+        if matches!(choice, Choice::Heal) {
+            log.note(clock.elapsed, format!("P{} sv={level} AĞAÇ DOLDU", player_id + 1));
+        } else {
+            let mut others = screen.offer.clone();
+            others.remove(idx);
+            log.note(clock.elapsed, format!("P{} sv={level} seçti: {}  |  bıraktı: {}", player_id + 1, names(&[choice], &inv), names(&others, &inv)));
+        }
+
         match choice {
-            Choice::NewWeapon(k) => inv.weapons.push(WeaponSlot { kind: k, level: 1, timer: 0.2, evolved: false, mark: crate::items::Mark::None }),
+            Choice::NewWeapon(k) => inv.weapons.push(WeaponSlot { kind: k, level: 1, timer: 0.2, evolved: false, mark: crate::items::Mark::None, branch: 0 }),
             Choice::UpWeapon(i) => inv.weapons[i].level += 1,
+            Choice::Branch(i, b) => {
+                inv.weapons[i].level += 1;
+                inv.weapons[i].branch = b;
+            }
             Choice::NewPassive(k) => inv.passives.push((k, 1)),
             Choice::UpPassive(i) => inv.passives[i].1 += 1,
             Choice::Heal => hp.cur = (hp.cur + 30.0).min(hp.max),
@@ -541,6 +583,9 @@ fn draw(
                                     h.spawn((Text(format!("[{}]  {}", i + 1, title)), TextFont::from_font_size(21.0), TextColor(Color::WHITE)));
                                     if new {
                                         h.spawn((Text(crate::lang::t("YENİ!", "NEW!").into()), TextFont::from_font_size(16.0), TextColor(GOLD)));
+                                    }
+                                    if matches!(choice, Choice::Branch(..)) {
+                                        h.spawn((Text(crate::lang::t("DAL: öbürü kapanır", "PATH: locks the other").into()), TextFont::from_font_size(14.0), TextColor(Color::srgb(1.0, 0.55, 0.35))));
                                     }
                                 });
                             t.spawn((Text(desc), TextFont::from_font_size(15.0), TextColor(GREY)));
@@ -678,6 +723,10 @@ fn draw_tree(root: &mut ChildSpawnerCommands, inv: &Inventory, server: &AssetSer
                                 r.spawn((Art::load(icon, server).ui(), Node { width: Val::Px(20.0), height: Val::Px(20.0), ..default() }));
                                 r.spawn((Text(text), TextFont::from_font_size(12.0), TextColor(if owned { have } else { dim })));
                             });
+                    }
+                    if let Some(s) = slot.filter(|s| s.branch > 0) {
+                        let (name, _) = crate::branches::info(w, s.branch);
+                        branch.spawn((Text(format!("> {name}")), TextFont::from_font_size(12.0), TextColor(Color::srgb(1.0, 0.55, 0.35))));
                     }
                     branch.spawn((Text(format!("= {}", crate::lang::tx(evo.name))), TextFont::from_font_size(12.0), TextColor(if done { GOLD } else { dim })));
                 });
