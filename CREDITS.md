@@ -19,9 +19,11 @@ Oyunun krediler ekranında (ana menü veya ölüm ekranında **C**) bu liste gö
 
 - **Movix efektleri ve Vampir Kontu** (patlama, şimşek, buz oku, şifa; `assets/chars`): bu oyun için
   Movix ile üretildi. Palet: DawnBringer 16.
+- **Balçık, Cadı, Gölge, Şişkin Ceset, Yaban Domuzu ve Taş Golem** (`assets/chars`): bu oyun için
+  Movix ile 8 yönlü olarak üretildi.
 - **Çevre nesneleri** (`assets/props`; orman, mezarlık, zindan): bu oyun için Movix ile üretildi.
   Zemin dokuları oyun açılırken kodla çizilir (`src/ground.rs`).
-- **Kızıl Ejderha, Örümcek Ana, Taş Golem** (`assets/chars/bosslar`): Movix ile 2 boyutlu piksel çizim
+- **Kızıl Ejderha, Örümcek Ana** (`assets/chars/bosslar`): Movix ile 2 boyutlu piksel çizim
   olarak üretildi (tek yön; sola yürürken aynalanır).
 
 ## Font

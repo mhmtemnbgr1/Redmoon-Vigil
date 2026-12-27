@@ -7,6 +7,7 @@ mod abilities;
 mod arsenal;
 mod beam;
 mod bot;
+mod bounds;
 mod bond;
 mod branches;
 mod brazier;

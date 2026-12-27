@@ -6,8 +6,11 @@
 
 use crate::ground;
 use crate::glow::Glow;
+use crate::bounds::{self, MAP_HALF};
+use crate::enemy::EnemyAi;
 use crate::landscape::{self, Theme, WORLD};
-use crate::props::{PROP_SCALE, Prop};
+use crate::player::Player;
+use crate::props::{self, PROP_SCALE, Prop};
 use crate::rng::Rng;
 use crate::stages::Selection;
 use crate::{GameEntity, GameSet, GameState};
@@ -52,7 +55,7 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Starting), spawn_world)
-            .add_systems(PostUpdate, (follow_ground, wrap_decor))
+            .add_systems(PostUpdate, (follow_ground, wrap_decor, confine))
             .add_systems(Update, (animate, flicker, drift))
             .add_systems(
                 Update,
@@ -125,6 +128,8 @@ fn spawn_world(
         }
     }
 
+    spawn_border(&mut commands, &server, stage.theme, tint, &mut rng);
+
     // ----- Işık lekeleri: zeminin üstünde, nesnelerin altında -----
     for light in &layout.lights {
         let alpha = if light.flicker { 0.09 } else { 0.06 };
@@ -169,6 +174,82 @@ fn spawn_world(
         Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
         GlobalZIndex(-1),
     ));
+}
+
+/// Sınırın ötesi kararır, kenara temaya uygun bir engel dizilir (sarılmaz: yeri sabittir)
+fn spawn_border(commands: &mut Commands, server: &AssetServer, theme: Theme, tint: Color, rng: &mut Rng) {
+    // Karanlık: zemin ve dekorun üstünde, sınır nesneleri ile karakterlerin altında
+    const FAR: f32 = 3000.0;
+    let h = MAP_HALF + Vec2::splat(8.0);
+    let wide = Vec2::new(2.0 * (h.x + FAR), FAR);
+    let tall = Vec2::new(FAR, 2.0 * h.y);
+    for (at, size) in [
+        (Vec2::new(0.0, h.y + FAR * 0.5), wide),
+        (Vec2::new(0.0, -h.y - FAR * 0.5), wide),
+        (Vec2::new(h.x + FAR * 0.5, 0.0), tall),
+        (Vec2::new(-h.x - FAR * 0.5, 0.0), tall),
+    ] {
+        commands.spawn((
+            GameEntity,
+            Sprite { color: Color::srgba(0.02, 0.01, 0.04, 0.82), custom_size: Some(size), ..default() },
+            Transform::from_translation(at.extend(-4.4)),
+        ));
+    }
+
+    // Üst/alt kenarda önden görünüm, yanlarda yandan görünüm; adım = parçanın ekrandaki boyu
+    let (front, side, step): (&[&Prop], &[&Prop], Vec2) = match theme {
+        Theme::Forest => (
+            &[&props::ULU_AGAC, &props::KURU_AGAC_2, &props::ULU_AGAC, &props::YUZLU_AGAC_1],
+            &[&props::ULU_AGAC, &props::ULU_AGAC, &props::KURU_AGAC_3],
+            Vec2::new(64.0, 48.0),
+        ),
+        Theme::Graveyard => (&[&props::SINIR_CIT_ON], &[&props::SINIR_CIT_YAN], Vec2::new(58.0, 30.0)),
+        Theme::Dungeon => (&[&props::SINIR_DUVAR_ON], &[&props::SINIR_DUVAR_YAN], Vec2::new(58.0, 30.0)),
+    };
+    let edge = MAP_HALF + Vec2::splat(22.0);
+    let mut spots: Vec<(&Prop, Vec2)> = Vec::new();
+    for i in 0..=(2.0 * edge.x / step.x).ceil() as usize {
+        let x = (-edge.x + i as f32 * step.x).min(edge.x);
+        for y in [edge.y, -edge.y] {
+            spots.push((front[i % front.len()], Vec2::new(x, y)));
+        }
+    }
+    for i in 0..(2.0 * edge.y / step.y).ceil() as usize {
+        let y = -edge.y + i as f32 * step.y;
+        for x in [edge.x, -edge.x] {
+            spots.push((side[i % side.len()], Vec2::new(x, y)));
+        }
+    }
+    for (prop, mut at) in spots {
+        // Ağaçlar cetvelle dizilmiş gibi durmasın
+        if theme == Theme::Forest {
+            at += Vec2::new(rng.range(-8.0, 8.0), rng.range(-8.0, 8.0));
+        }
+        let (mut sprite, anchor) = prop.sprite(server);
+        sprite.color = tint;
+        let mut e = commands.spawn((GameEntity, sprite, anchor, Transform::from_translation(at.extend(depth(-4.2, at)))));
+        if let Some((shade, shade_anchor)) = prop.shadow(server) {
+            e.with_children(|c| {
+                c.spawn((shade, shade_anchor, Transform::from_xyz(0.0, 0.0, -0.05)));
+            });
+        }
+    }
+}
+
+/// Atılma, hamle ya da itilme dahil hiçbir oyuncu sınırın dışına çıkamaz. Geri çekilen ya da kaçan
+/// düşman da içeride kalır; yalnız düz geçen sürü kenardan çıkıp gider.
+fn confine(
+    mut players: Query<&mut Transform, With<Player>>,
+    mut enemies: Query<(&mut Transform, &EnemyAi), Without<Player>>,
+) {
+    let enemies = enemies.iter_mut().filter(|(_, ai)| !matches!(ai, EnemyAi::Swarm(_))).map(|(t, _)| t);
+    for mut t in players.iter_mut().chain(enemies) {
+        let p = bounds::clamp(t.translation.truncate(), 0.0);
+        if p != t.translation.truncate() {
+            t.translation.x = p.x;
+            t.translation.y = p.y;
+        }
+    }
 }
 
 fn animate(clock: Res<crate::RunClock>, mut q: Query<(&Animated, &mut Sprite)>) {

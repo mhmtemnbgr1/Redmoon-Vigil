@@ -197,6 +197,9 @@ fn think(
             let far = pos + d * speed * 0.7;
             let mut score = d.dot(pull) * 0.6 + d.dot(item) * 0.9 + d.dot(team) * 1.5 + d.dot(prev) * 0.15;
             score -= crowd(&threats, near, 0.25, comfort) + 0.6 * crowd(&threats, far, 0.7, comfort);
+            if crate::bounds::clamp(far, 60.0) != far {
+                score -= 2.0;
+            }
             // Yakın dövüş: silahın yetiştiği ama değmeyen düşman sayısı (en fazla 8'i sayılır)
             if reach > 0.0 {
                 let inside = threats

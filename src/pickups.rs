@@ -206,6 +206,8 @@ fn spawn_gems(
     // Bu karede kaldırılanlar (komutlar kare sonunda uygulanır; ikinci kez seçilmesinler)
     let mut removed: Vec<Entity> = Vec::new();
     for msg in reader.read() {
+        // Sınır dışında ölen düşmanın taşı da toplanabilsin
+        let at = crate::bounds::clamp(msg.pos, 30.0);
         let mut value = msg.value;
         if value == 0 {
             continue;
@@ -235,7 +237,7 @@ fn spawn_gems(
             XpGem { value },
             GameEntity,
             art.0[tier].sprite(size),
-            Transform::from_translation(msg.pos.extend(3.0)),
+            Transform::from_translation(at.extend(3.0)),
         ));
     }
 }
@@ -311,7 +313,7 @@ fn spawn_loot(mut commands: Commands, art: Res<LootArt>, mut reader: MessageRead
             LootItem(msg.kind),
             GameEntity,
             look,
-            Transform::from_translation(msg.pos.extend(4.0)),
+            Transform::from_translation(crate::bounds::clamp(msg.pos, 30.0).extend(4.0)),
         ));
     }
 }

@@ -204,13 +204,13 @@ pub static SHEETS: &[SheetInfo] = &[
     SheetInfo { key: "bosslar/orumcek_ana/Roar_2d", frame: [60, 38], pivot: [30.0, 37.0], frames: 5, dirs: 1, durations: &[0.2, 0.3, 0.3, 0.3, 0.15], looping: false, res: 32.0, effect: false },
     SheetInfo { key: "bosslar/orumcek_ana/Slam_2d", frame: [60, 38], pivot: [30.0, 37.0], frames: 6, dirs: 1, durations: &[0.15, 0.3, 0.25, 0.2, 0.25, 0.15], looping: false, res: 32.0, effect: false },
     SheetInfo { key: "bosslar/orumcek_ana/Death_2d", frame: [60, 38], pivot: [30.0, 37.0], frames: 4, dirs: 1, durations: &[0.2, 0.2, 0.25, 0.25], looping: false, res: 32.0, effect: false },
-    SheetInfo { key: "bosslar/tas_golem/Idle_2d", frame: [52, 50], pivot: [26.0, 48.0], frames: 2, dirs: 1, durations: &[0.4, 0.4], looping: true, res: 45.0, effect: false },
-    SheetInfo { key: "bosslar/tas_golem/Walk_2d", frame: [52, 50], pivot: [26.0, 48.0], frames: 4, dirs: 1, durations: &[0.13, 0.13, 0.13, 0.13], looping: true, res: 45.0, effect: false },
-    SheetInfo { key: "bosslar/tas_golem/Attack_2d", frame: [52, 50], pivot: [26.0, 48.0], frames: 3, dirs: 1, durations: &[0.22, 0.24, 0.12], looping: false, res: 45.0, effect: false },
-    SheetInfo { key: "bosslar/tas_golem/Shot_2d", frame: [52, 50], pivot: [26.0, 48.0], frames: 6, dirs: 1, durations: &[0.2, 0.25, 0.25, 0.25, 0.25, 0.1], looping: false, res: 45.0, effect: false },
-    SheetInfo { key: "bosslar/tas_golem/Roar_2d", frame: [52, 50], pivot: [26.0, 48.0], frames: 5, dirs: 1, durations: &[0.2, 0.3, 0.3, 0.3, 0.15], looping: false, res: 45.0, effect: false },
-    SheetInfo { key: "bosslar/tas_golem/Slam_2d", frame: [52, 50], pivot: [26.0, 48.0], frames: 6, dirs: 1, durations: &[0.15, 0.3, 0.25, 0.2, 0.25, 0.15], looping: false, res: 45.0, effect: false },
-    SheetInfo { key: "bosslar/tas_golem/Death_2d", frame: [52, 50], pivot: [26.0, 48.0], frames: 4, dirs: 1, durations: &[0.2, 0.2, 0.25, 0.25], looping: false, res: 45.0, effect: false },
+    SheetInfo { key: "bosslar/tas_golem/Death01_48_three_quarter", frame: [108, 90], pivot: [54.0, 63.0], frames: 6, dirs: 8, durations: &[0.1, 0.1, 0.12, 0.12, 0.15, 0.4], looping: false, res: 48.0, effect: false },
+    SheetInfo { key: "bosslar/tas_golem/Ground_Slam_48_three_quarter", frame: [68, 86], pivot: [34.0, 76.0], frames: 8, dirs: 8, durations: &[0.12, 0.22, 0.22, 0.08, 0.14, 0.05, 0.22, 0.18], looping: false, res: 48.0, effect: false },
+    SheetInfo { key: "bosslar/tas_golem/Heavy_Attack_48_three_quarter", frame: [70, 72], pivot: [35.0, 63.0], frames: 6, dirs: 8, durations: &[0.14, 0.16, 0.14, 0.05, 0.1, 0.22], looping: false, res: 48.0, effect: false },
+    SheetInfo { key: "bosslar/tas_golem/Hero_Cast_48_three_quarter", frame: [68, 72], pivot: [34.0, 64.0], frames: 6, dirs: 8, durations: &[0.12, 0.12, 0.12, 0.08, 0.12, 0.16], looping: false, res: 48.0, effect: false },
+    SheetInfo { key: "bosslar/tas_golem/Idle_Loop_48_three_quarter", frame: [60, 72], pivot: [30.0, 64.0], frames: 4, dirs: 8, durations: &[0.25, 0.25, 0.25, 0.25], looping: true, res: 48.0, effect: false },
+    SheetInfo { key: "bosslar/tas_golem/Roar_48_three_quarter", frame: [68, 73], pivot: [34.0, 65.0], frames: 8, dirs: 8, durations: &[0.14, 0.2, 0.08, 0.1, 0.1, 0.1, 0.1, 0.16], looping: false, res: 48.0, effect: false },
+    SheetInfo { key: "bosslar/tas_golem/Walk_Loop_48_three_quarter", frame: [64, 73], pivot: [32.0, 65.0], frames: 8, dirs: 8, durations: &[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], looping: true, res: 48.0, effect: false },
 ];
 
 /// Anahtarla sayfa bilgisini bulur

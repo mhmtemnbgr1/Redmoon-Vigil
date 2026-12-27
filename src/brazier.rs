@@ -67,7 +67,7 @@ fn spawn(
     if count >= MAX {
         return;
     }
-    let pos = center + rng.unit_vec() * rng.range(450.0, 750.0);
+    let pos = crate::bounds::clamp(crate::bounds::spawn_near(center, rng.unit_vec() * rng.range(450.0, 750.0)), 60.0);
     // Fener: alevi direğin sağındaki camda
     let sprite = crate::props::FENER_1.sprite(&server).0;
     let light = Vec2::new(10.0, 8.0);

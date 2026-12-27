@@ -77,7 +77,7 @@ fn maybe_spawn(
     state.seen_this_run = true;
 
     // Ekranın kenarına yakın, görülebilecek bir yerde belirsin
-    let pos = center + rng.unit_vec() * 380.0;
+    let pos = crate::bounds::clamp(crate::bounds::spawn_near(center, rng.unit_vec() * 380.0), 60.0);
     commands.spawn((
         Platino { life: LIFETIME },
         Enemy {

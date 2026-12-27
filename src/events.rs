@@ -170,7 +170,7 @@ fn spawn_shrine(
         return;
     }
     b.shrine_timer = SHRINE_EVERY;
-    let pos = center + rng.unit_vec() * rng.range(320.0, 520.0);
+    let pos = crate::bounds::clamp(crate::bounds::spawn_near(center, rng.unit_vec() * rng.range(320.0, 520.0)), 120.0);
     let (sprite, anchor) = SUNAK.sprite(&server);
     // Haritadaki nesneler gibi karakterlerin altında; aşağıda olan öne çizilir
     let at = pos.extend(-4.8 - pos.y * 0.0001);

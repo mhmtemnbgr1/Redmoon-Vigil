@@ -122,8 +122,19 @@ fn enemy_look(kind: EnemyKind) -> Look {
             ..look("bosslar/orumcek_ana", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d")
         },
         StoneGolem => Look {
-            moves: [Some("Shot_2d"), Some("Roar_2d"), Some("Slam_2d"), Some("Roar_2d")],
-            ..look("bosslar/tas_golem", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d")
+            moves: [
+                Some("Hero_Cast_48_three_quarter"),
+                Some("Roar_48_three_quarter"),
+                Some("Ground_Slam_48_three_quarter"),
+                Some("Roar_48_three_quarter"),
+            ],
+            ..look(
+                "bosslar/tas_golem",
+                "Idle_Loop_48_three_quarter",
+                "Walk_Loop_48_three_quarter",
+                "Heavy_Attack_48_three_quarter",
+                "Death01_48_three_quarter",
+            )
         },
         OrcWarlord => look("bosslar/ork_agasi", IDLE, WALK, SWORD, DEATH),
         BoneKing => look("bosslar/kemik_kral", IDLE, WALK, SPELL, DEATH),

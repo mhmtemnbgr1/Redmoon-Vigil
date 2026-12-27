@@ -406,6 +406,7 @@ pub fn spawn_enemy(
     curse: f32,
 ) -> Entity {
     let d = def(kind);
+    let pos = crate::bounds::clamp(pos, 0.0);
     // Cadı kalabalıkla birlikte gelse de mesafesini korur
     let ai = if kind == EnemyKind::Witch { EnemyAi::Ranged { cooldown: 1.0 } } else { ai };
     let anim = crate::chars::CharAnim::new(&art.0[&kind], d.size * crate::chars::enemy_scale(kind), rng.f32());
@@ -489,7 +490,7 @@ fn spawner(
         if !s.mid_done && (crate::stages::MID_BOSS_AT..last).contains(&clock.elapsed) && live_bosses.is_empty() {
             s.mid_done = true;
             let scale = stage.hp_mult * crate::stages::tier_hp(sel.tier) * (1.0 + (party_size - 1.0) * COOP_BOSS) * (1.0 + progress.top_level() as f32 * 0.01);
-            let pos = ppos + rng.unit_vec() * 450.0;
+            let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * 450.0);
             let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, scale, curse);
             let max_hp = def(kind).hp * scale;
             commands.entity(e).insert((Boss { name: kind.name(), max_hp }, MidBoss, Flying));
@@ -506,7 +507,7 @@ fn spawner(
             1 => stage.extra_boss,
             _ => crate::stages::ALL_BOSSES[(n as usize - 2 + sel.stage * 2) % crate::stages::ALL_BOSSES.len()],
         };
-        let pos = ppos + rng.unit_vec() * 450.0;
+        let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * 450.0);
         // Boss canı oyuncu sayısı ve takımın seviyesiyle ölçeklenir (3 kişide ~2.8 kat);
         // sonsuz modda her yeni boss %60 daha güçlü
         let boss_scale = stage.hp_mult
@@ -526,8 +527,16 @@ fn spawner(
         s.last_minute = minute as i32;
         if minute >= 1 && minute % 2 == 1 {
             // Sürü: bir kenardan düz geçen kalabalık
-            let dir = rng.unit_vec();
-            let origin = ppos - dir * SPAWN_RING;
+            let mut dir = rng.unit_vec();
+            // Kenarın dışından gelecekse öbür yandan gelsin
+            let from = ppos - dir * SPAWN_RING;
+            if from.x.abs() > crate::bounds::MAP_HALF.x {
+                dir.x = -dir.x;
+            }
+            if from.y.abs() > crate::bounds::MAP_HALF.y {
+                dir.y = -dir.y;
+            }
+            let origin = crate::bounds::clamp(ppos - dir * SPAWN_RING, 0.0);
             let side = Vec2::new(-dir.y, dir.x);
             for i in 0..30 {
                 let off = side * (i as f32 - 15.0) * 22.0 + dir * rng.range(-40.0, 40.0);
@@ -549,7 +558,7 @@ fn spawner(
             }
         }
         if minute >= 3 && minute % 3 == 0 {
-            let pos = ppos + rng.unit_vec() * SPAWN_RING;
+            let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * SPAWN_RING);
             // Ortak oyunda 3 kişiyken iki elit
             for i in 0..if party_size >= 3.0 { 2 } else { 1 } {
                 let pos = pos + Vec2::from_angle(i as f32 * 2.1) * 120.0;
@@ -565,7 +574,7 @@ fn spawner(
         s.ranged_timer = if minute >= 3 { 5.5 } else { 7.0 } / (1.0 + curse);
         let max_ranged = ((2.0 + minute as f32 * 0.7) * (1.0 + (party_size - 1.0) * 0.5)) as usize;
         if shooters.iter().count() < max_ranged {
-            let pos = ppos + rng.unit_vec() * SPAWN_RING;
+            let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * SPAWN_RING);
             let kind = stage.ranged;
             let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Ranged { cooldown: 1.5 }, hp_scale, curse);
             commands.entity(e).insert(Shooter(kind));
@@ -596,7 +605,7 @@ fn spawner(
     let count = want.min(MAX_ENEMIES.saturating_sub(alive));
     for _ in 0..count {
         let kind = w.kinds[rng.index(w.kinds.len())];
-        let pos = ppos + rng.unit_vec() * rng.range(SPAWN_RING, SPAWN_RING + 120.0);
+        let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * rng.range(SPAWN_RING, SPAWN_RING + 120.0));
         let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, hp_scale, curse);
         // Dişsizleştir: bazı düşmanlar zararsız (ve soluk) doğar
         if rng.f32() < stats.defang {

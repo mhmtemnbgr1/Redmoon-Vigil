@@ -377,6 +377,12 @@ fn camera_follow(
     let Ok((mut c, mut proj)) = cam.single_mut() else { return };
     let n = players.iter().count();
     if let Some(p) = centroid(players.iter().map(|t| t.translation.truncate())) {
+        // Harita kenarında kamera durur
+        let half = match &*proj {
+            Projection::Orthographic(o) if o.area.width() > 0.0 => o.area.half_size(),
+            _ => Vec2::ZERO,
+        };
+        let p = crate::bounds::camera(p, half);
         c.translation.x = p.x;
         c.translation.y = p.y;
     }

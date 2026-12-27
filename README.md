@@ -1,20 +1,51 @@
 # Redmoon Vigil
 
+![Redmoon Vigil ana menüsü](docs/gorseller/ana-menu.jpg)
+
 *Kızıl Ay Nöbeti* — Rust ve [Bevy](https://bevyengine.org) ile yapılmış, 1-3 oyunculu, survivors-like bir aksiyon oyunu.
 
 Yüz yıl önce mühürlenen Vampir Lordu uyandı ve gökyüzüne kızıl bir ay doğdu. Avcı, Büyücü, Şövalye ve Rahip, şafağa kadar hayatta kalmak zorunda.
 
+## Oyundan görüntüler
+
+| Lanetli Orman | Sessiz Mezarlık |
+|---|---|
+| ![Lanetli Orman'da üç oyunculu dövüş](docs/gorseller/orman.jpg) | ![Sessiz Mezarlık'ta Taş Golem](docs/gorseller/mezarlik.jpg) |
+| **Kızıl Zindan** | **Haritanın kenarı** |
+| ![Kızıl Zindan'da ejderha dövüşü](docs/gorseller/zindan.jpg) | ![Mezarlığı çevreleyen demir çit](docs/gorseller/harita-siniri.jpg) |
+
+## Kadro
+
+![Kahramanlar, düşmanlar ve boss'lar](docs/gorseller/kadro.gif)
+
 ## Özellikler
 
-- 3 bölüm (Lanetli Orman, Sessiz Mezarlık, Kızıl Zindan) ve her birinin sonunda bir boss
-- Otomatik saldıran 4 silah, silah evrimleri ve birbirini güçlendiren ya da zayıflatan pasif eşyalar
-- Her düşmanın kendine ait yeteneği (atılan kurtlar, kaybolan hayaletler, ağ atan örümcekler, yere vuran ogreler, ölü çağıran nekromantlar...) ve sırayla değişen saldırılarla dövüşen bosslar
-- Ortak oyunda herkesin kendi seviyesi ve tecrübesi
-- Kalıcı güçlendirme dükkânı (altınla)
+### Dövüş
+
+- Silahlar kendiliğinden saldırır; sen konumunu, atılmanı ve özel gücünü yönetirsin
+- Her kahramanın kendi 4 silahı: 8. seviyeye kadar gelişir, 4. seviyede iki daldan biri seçilir, uygun pasif eşyayla evrimleşir
+- Her kahramana özel güç: Ok Yağmuru, Zaman Büyüsü, Kalkan Hamlesi, Büyük Şifa
+- Her düşmanın kendi yeteneği: atılan kurtlar, kaybolan hayaletler, ağ atan örümcekler, yere vuran ogreler, ölü çağıran nekromantlar...
+
+### Koşu
+
+- 3 bölüm: Lanetli Orman, Sessiz Mezarlık, Kızıl Zindan; her biri kenarları çevrili geniş bir harita
+- 5. dakikada ara boss, 10. dakikada bölüm boss'u, ardından her 5 dakikada yeni boss gelen sonsuz mod
+- Kızıl Ay Antlaşmaları, haritada beliren sunaklar ve 5 zorluk basamağı
+- Görevler tamamlandıkça açılan kahraman hatıraları
+- Altınla kalıcı güçlendirmeler
+
+### Birlikte oynama
+
 - 1-3 oyuncu yerel co-op: klavye ve her kol ayrı bir oyuncu
-- Xbox ve PlayStation kol desteği, kol titreşimi, tuş atama ekranı
-- Türkçe / English dil desteği
-- Oyun sonu oyuncu sıralama tablosu
+- Herkes kendi adını, seviyesini ve tecrübesini taşır
+- Koşu sonunda oyuncu sıralama tablosu
+- Xbox ve PlayStation kol desteği, titreşim, tuş atama ekranı
+- Türkçe / English
+
+| Kahraman seçimi | Güçlendirmeler | Koşu sonu |
+|---|---|---|
+| ![Kahraman seçimi ekranı](docs/gorseller/kahraman-secimi.jpg) | ![Güçlendirme dükkânı](docs/gorseller/guclendirmeler.jpg) | ![Sıralama tablosu](docs/gorseller/kosu-sonu.jpg) |
 
 ## Çalıştırma
 
@@ -29,6 +60,8 @@ cargo run --release
 | Eylem | Klavye | Kol |
 |---|---|---|
 | Hareket | WASD / ok tuşları | Sol çubuk / yön tuşları |
+| Atılma | Shift | RT |
+| Özel güç | E | LT |
 | Onay | Enter / Boşluk | A / Çarpı |
 | Geri | Esc | B / Daire |
 | Duraklat | Esc | Start / Options |

@@ -99,4 +99,9 @@ pub const KRISTAL: Prop = Prop { file: "cevre/kristal", size: [20.0, 23.0], pivo
 pub const KAMP_ATESI: Prop = Prop { file: "cevre/kamp_atesi", size: [30.0, 29.0], pivot: [15.0, 22.0], shadow_size: [28.0, 13.0], shadow_pivot: [13.0, 6.0], hit: [2.0, 16.0, 27.0, 12.0], frames: 6 };
 /// Koşu ortasında beliren sunak (bkz. events.rs); haritaya dizilmez
 pub const SUNAK: Prop = Prop { file: "cevre/sunak", size: [38.0, 45.0], pivot: [19.0, 37.0], shadow_size: [41.0, 13.0], shadow_pivot: [17.0, 6.0], hit: [0.0, 0.0, 0.0, 0.0], frames: 6 };
+/// Harita kenarındaki demir çit ve zindan duvarı: önden (üst/alt) ve yandan (sol/sağ)
+pub const SINIR_CIT_ON: Prop = Prop { file: "cevre/sinir_cit_on", size: [44.0, 45.0], pivot: [22.0, 34.0], shadow_size: [0.0, 0.0], shadow_pivot: [0.0, 0.0], hit: [0.0, 0.0, 0.0, 0.0], frames: 1 };
+pub const SINIR_CIT_YAN: Prop = Prop { file: "cevre/sinir_cit_yan", size: [44.0, 45.0], pivot: [22.0, 34.0], shadow_size: [0.0, 0.0], shadow_pivot: [0.0, 0.0], hit: [0.0, 0.0, 0.0, 0.0], frames: 1 };
+pub const SINIR_DUVAR_ON: Prop = Prop { file: "cevre/sinir_duvar_on", size: [42.0, 45.0], pivot: [21.0, 34.0], shadow_size: [0.0, 0.0], shadow_pivot: [0.0, 0.0], hit: [0.0, 0.0, 0.0, 0.0], frames: 1 };
+pub const SINIR_DUVAR_YAN: Prop = Prop { file: "cevre/sinir_duvar_yan", size: [42.0, 45.0], pivot: [21.0, 34.0], shadow_size: [0.0, 0.0], shadow_pivot: [0.0, 0.0], hit: [0.0, 0.0, 0.0, 0.0], frames: 1 };
 pub const MESALE: Prop = Prop { file: "cevre/mesale", size: [12.0, 40.0], pivot: [6.0, 37.0], shadow_size: [15.0, 5.0], shadow_pivot: [4.0, 2.0], hit: [4.0, 36.0, 4.0, 3.0], frames: 6 };
