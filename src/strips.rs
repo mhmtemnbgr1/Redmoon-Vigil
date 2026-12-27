@@ -94,7 +94,7 @@ pub struct StripsPlugin;
 impl Plugin for StripsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load)
-            .add_systems(Update, (dress_bolts, dress_ice, animate).run_if(in_state(GameState::Playing)));
+            .add_systems(Update, (dress_bolts, bolt_tails, dress_ice, animate).run_if(in_state(GameState::Playing)));
     }
 }
 
@@ -137,15 +137,41 @@ fn animate(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut S
 /// Düşman mermisinin z'si: kendi silahlarımızın (8-9.6) hep üstünde
 const BOLT_Z: f32 = 10.8;
 
-/// Düşman mermileri kendi mermilerimizin arasında kaybolmasın: en üstte çizilir ve altında
-/// kırmızı bir uyarı parıltısı taşır
-fn dress_bolts(mut commands: Commands, strips: Res<Strips>, mut q: Query<(Entity, &mut Transform), Added<EnemyBolt>>) {
-    for (e, mut t) in &mut q {
+/// Mermi kuyruğu: atışın hangi yönden (kimden) geldiğini gösterir
+#[derive(Component)]
+struct BoltTail(Entity);
+
+/// Kuyruğun mermiden geriye uzaklığı
+const TAIL_BACK: f32 = 28.0;
+
+/// Düşman mermileri kendi mermilerimizin arasında kaybolmasın: en üstte çizilir, altında dolu
+/// kırmızı bir yuvarlak ve arkasında kırmızı bir iz taşır
+fn dress_bolts(mut commands: Commands, glow: Res<crate::glow::Glow>, mut q: Query<(Entity, &mut Transform, &EnemyBolt), Added<EnemyBolt>>) {
+    for (e, mut t, bolt) in &mut q {
         t.translation.z = BOLT_Z;
-        let (mut glow, anchor, anim) = strips.play(Art::Danger, 2.5);
-        // İçi boş kırık halka: merminin kendisi (ok, kemik, kafatası) net görünür
-        glow.color = Color::WHITE.with_alpha(0.9);
-        commands.entity(e).with_child((glow, anchor, anim, Transform::from_xyz(0.0, 0.0, -0.3)));
+        commands.entity(e).with_child((
+            Sprite { image: glow.orb.clone(), custom_size: Some(Vec2::splat(32.0)), ..default() },
+            Transform::from_xyz(0.0, 0.0, -0.3),
+        ));
+        let dir = bolt.vel.normalize_or(Vec2::X);
+        commands.spawn((
+            BoltTail(e),
+            crate::GameEntity,
+            Sprite { image: glow.soft.clone(), color: Color::srgba(1.0, 0.12, 0.22, 0.75), custom_size: Some(Vec2::new(56.0, 14.0)), ..default() },
+            Transform::from_translation((t.translation.truncate() - dir * TAIL_BACK).extend(BOLT_Z - 0.5))
+                .with_rotation(Quat::from_rotation_z(dir.to_angle())),
+        ));
+    }
+}
+
+fn bolt_tails(mut commands: Commands, bolts: Query<(&Transform, &EnemyBolt), Without<BoltTail>>, mut q: Query<(Entity, &BoltTail, &mut Transform)>) {
+    for (e, tail, mut t) in &mut q {
+        let Ok((bt, bolt)) = bolts.get(tail.0) else {
+            commands.entity(e).despawn();
+            continue;
+        };
+        let dir = bolt.vel.normalize_or(Vec2::X);
+        t.translation = (bt.translation.truncate() - dir * TAIL_BACK).extend(BOLT_Z - 0.5);
     }
 }
 
@@ -156,7 +182,8 @@ fn dress_ice(mut commands: Commands, strips: Res<Strips>, q: Query<(Entity, &Ene
             // Cadı'nın zehri: kaynayan yeşil birikinti
             let (mut look, anchor, anim) = strips.play(Art::Pool, 1.0);
             look.custom_size = Some(Vec2::splat(64.0 / 30.0));
-            look.color = Color::srgba(0.45, 1.0, 0.25, 0.75);
+            // Soluk: üst üste binen birikintiler ekranı kaplamasın
+            look.color = Color::srgba(0.5, 0.8, 0.3, 0.3);
             commands.entity(e).with_child((look, anchor, anim, Transform::from_xyz(0.0, 0.0, 0.0001)));
         } else if h.slow > 0.0 && h.linger > 0.5 {
             let (mut look, anchor, anim) = strips.play(Art::IceZone, 1.0);

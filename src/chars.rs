@@ -46,6 +46,7 @@ const SWORD: &str = "Sword_Attack_32_three_quarter";
 const SPELL: &str = "Spell_Simple_Shoot_32_three_quarter";
 const CAST: &str = "Hero_Cast_32_three_quarter";
 const BOW: &str = "Bow_Shoot_32_three_quarter";
+const BITE: &str = "Bite_32_three_quarter";
 const DEATH: &str = "Death01_32_three_quarter";
 
 /// Kahramanların görselleri (HEROES sırasıyla: Avcı, Büyücü, Şövalye, Rahip)
@@ -93,11 +94,11 @@ fn enemy_look(kind: EnemyKind) -> Look {
         Brute => look("dusmanlar/ogre", IDLE, WALK, SWORD, DEATH),
         Wraith => look("dusmanlar/ruh_bicen", IDLE, WALK, SWORD, DEATH),
         VampireCount => look("dusmanlar/vampir_kontu", IDLE, WALK, SWORD, DEATH),
-        Boar => look("dusmanlar/yaban_domuzu", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d"),
-        Bloat => look("dusmanlar/siskin_ceset", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d"),
-        Slime | Slimeling => look("dusmanlar/balcik", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d"),
-        Witch => look("dusmanlar/cadi", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d"),
-        Shade => look("dusmanlar/golge", "Idle_2d", "Walk_2d", "Attack_2d", "Death_2d"),
+        Boar => look("dusmanlar/yaban_domuzu", IDLE, WALK, BITE, DEATH),
+        Bloat => look("dusmanlar/siskin_ceset", IDLE, WALK, BITE, DEATH),
+        Slime | Slimeling => look("dusmanlar/balcik", IDLE, WALK, SWORD, DEATH),
+        Witch => look("dusmanlar/cadi", IDLE, WALK, CAST, DEATH),
+        Shade => look("dusmanlar/golge", IDLE, WALK, SWORD, DEATH),
         Archer => look("dusmanlar/okcu", IDLE, WALK, BOW, DEATH),
         Necromancer => look("dusmanlar/nekromant", IDLE, WALK, SPELL, DEATH),
         FireImp => look("dusmanlar/ates_iblisi", IDLE, WALK, SPELL, DEATH),

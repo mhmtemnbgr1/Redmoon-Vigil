@@ -14,6 +14,31 @@ use std::f32::consts::TAU;
 
 /// Ekrandaki düşman tavanı (performans güvencesi).
 pub const MAX_ENEMIES: usize = 400;
+/// Ortak oyunda her ek oyuncu için düşman canı, kalabalık, boss canı ve hasar artışı.
+/// Tecrübe taşları paylaşıldığı için ikinci oyuncu hasarı iki katına çıkarmıyor: paylar buna göre
+const COOP_HP: f32 = 0.3;
+const COOP_CROWD: f32 = 0.2;
+const COOP_BOSS: f32 = 0.6;
+const COOP_DAMAGE: f32 = 0.05;
+/// Düşman gücünün dakikayla artışı. Seviyeler 3 kat pahalı olduğundan oyuncu yavaş güçlenir
+const HP_PER_MINUTE: f32 = 0.08;
+const HP_LATE: f32 = 0.006;
+const DAMAGE_BASE: f32 = 1.2;
+const DAMAGE_PER_MINUTE: f32 = 0.06;
+/// Dalga tablolarındaki en az düşman sayısına çarpan (dakikaya göre). İlk iki dakika sık: yerinde
+/// duran oyuncu ayakta kalamasın. Sonrası seyrek: oyuncu yavaş güçleniyor
+fn crowd_by_minute(minute: u32) -> f32 {
+    match minute {
+        0 | 1 => 1.4,
+        2 => 1.1,
+        _ => 0.75,
+    }
+}
+/// Bölüm kazanıldıktan sonra (sonsuz mod) dakikada katlanan can ve hasar: koşu bir yerde bitmeli
+const OVERTIME_HP: f32 = 1.15;
+const OVERTIME_DAMAGE: f32 = 1.12;
+const OVERTIME_CROWD: f32 = 0.1;
+
 /// Düşmanların doğduğu halka: ekran köşegeninin yarısından biraz fazla.
 const SPAWN_RING: f32 = 760.0;
 /// Bundan uzaklaşan takipçi düşman oyuncunun karşı tarafına taşınır.
@@ -133,13 +158,13 @@ fn def(kind: EnemyKind) -> EnemyDef {
         Brute => d(80.0, 16.0, 50.0, 20.0, 8, 0.7, c("Characters/Undead", 6, 0), 64.0),
         Wraith => d(45.0, 14.0, 85.0, 14.0, 5, 0.4, c("Characters/Undead", 2, 5), 48.0),
         VampireCount => d(55.0, 13.0, 90.0, 13.0, 7, 0.4, c("Characters/Undead", 1, 7), 48.0),
-        // Movix 2 boyutlu çizimler (iri piksel, yalnız sağ / sol)
-        Boar => d(34.0, 12.0, 72.0, 14.0, 4, 0.4, c("Characters/Dog", 0, 4), 44.0),
-        Bloat => d(20.0, 17.0, 68.0, 13.0, 3, 0.2, c("Characters/Undead", 1, 0), 50.0),
-        Slime => d(42.0, 10.0, 55.0, 15.0, 4, 0.3, c("Characters/Pest", 1, 4), 36.0),
-        Slimeling => d(12.0, 7.0, 88.0, 9.0, 1, 0.1, c("Characters/Pest", 1, 4), 22.0),
-        Witch => d(34.0, 10.0, 62.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 58.0),
-        Shade => d(30.0, 14.0, 82.0, 12.0, 5, 0.2, c("Characters/Undead", 0, 4), 52.0),
+        // Sonradan eklenenler: boy, sayfadaki küçük/geniş gövdelere göre ayarlı
+        Boar => d(34.0, 12.0, 72.0, 14.0, 4, 0.4, c("Characters/Dog", 0, 4), 52.0),
+        Bloat => d(20.0, 17.0, 68.0, 13.0, 3, 0.2, c("Characters/Undead", 1, 0), 56.0),
+        Slime => d(42.0, 10.0, 55.0, 15.0, 4, 0.3, c("Characters/Pest", 1, 4), 56.0),
+        Slimeling => d(12.0, 7.0, 88.0, 9.0, 1, 0.1, c("Characters/Pest", 1, 4), 34.0),
+        Witch => d(34.0, 10.0, 62.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 48.0),
+        Shade => d(30.0, 14.0, 82.0, 12.0, 5, 0.2, c("Characters/Undead", 0, 4), 48.0),
         Archer => d(22.0, 6.0, 75.0, 12.0, 5, 0.2, c("Characters/Humanoid", 1, 5), 48.0),
         Necromancer => d(30.0, 6.0, 65.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 48.0),
         FireImp => d(26.0, 6.0, 90.0, 11.0, 6, 0.1, c("Characters/Demon", 2, 3), 40.0),
@@ -348,7 +373,7 @@ impl Plugin for EnemyPlugin {
             .add_systems(Startup, load_art)
             .add_systems(OnEnter(GameState::Starting), reset_spawner)
             .add_systems(Update, (move_enemies, reposition_far, move_bolts).in_set(GameSet::Movement))
-            .add_systems(Update, ranged_fire.in_set(GameSet::Weapons))
+            .add_systems(Update, (ranged_fire, aim_marks).chain().in_set(GameSet::Weapons))
             .add_systems(
                 Update,
                 separation.after(crate::spatial::rebuild_grid).in_set(GameSet::Spatial),
@@ -445,16 +470,17 @@ fn spawner(
     let minute = clock.minute();
     let alive = enemies.iter().count();
     let curse = stats.curse;
-    // Zorluk: dakika başına +%15 can, bölüm çarpanı, Curse
-    // Zorluk: dakika başına +%25, takım seviyesi başına +%2, ortak oyunda oyuncu başına +%40
+    // Zorluk: dakika, takım seviyesi, oyuncu sayısı, bölüm, basamak ve Lanet
     let party_size = party.iter().count().max(1) as f32;
+    let past_boss = minute.saturating_sub(stage.boss_minute);
     // 3. dakikadan sonra can artışı hızlanır: güçlenen oyuncuya kalabalık da yetişir
     let late = minute.saturating_sub(3) as f32;
-    let hp_scale = (1.0 + minute as f32 * 0.19 + late * late * 0.014)
+    let hp_scale = (1.0 + minute as f32 * HP_PER_MINUTE + late * late * HP_LATE)
         * (1.0 + progress.top_level() as f32 * 0.01)
-        * (1.0 + (party_size - 1.0) * 0.4)
+        * (1.0 + (party_size - 1.0) * COOP_HP)
         * stage.hp_mult
         * crate::stages::tier_hp(sel.tier)
+        * OVERTIME_HP.powi(past_boss as i32)
         * (1.0 + curse);
 
     // Ara boss: bir kez, bölüm ortasında (bölüm bossuna 1 dakikadan az kaldıysa atlanır)
@@ -462,7 +488,7 @@ fn spawner(
         let last = stage.boss_minute as f32 * 60.0 - 60.0;
         if !s.mid_done && (crate::stages::MID_BOSS_AT..last).contains(&clock.elapsed) && live_bosses.is_empty() {
             s.mid_done = true;
-            let scale = stage.hp_mult * crate::stages::tier_hp(sel.tier) * (1.0 + (party_size - 1.0) * 0.7) * (1.0 + progress.top_level() as f32 * 0.01);
+            let scale = stage.hp_mult * crate::stages::tier_hp(sel.tier) * (1.0 + (party_size - 1.0) * COOP_BOSS) * (1.0 + progress.top_level() as f32 * 0.01);
             let pos = ppos + rng.unit_vec() * 450.0;
             let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, scale, curse);
             let max_hp = def(kind).hp * scale;
@@ -485,9 +511,9 @@ fn spawner(
         // sonsuz modda her yeni boss %60 daha güçlü
         let boss_scale = stage.hp_mult
             * crate::stages::tier_hp(sel.tier)
-            * (1.0 + (party_size - 1.0) * 0.7)
+            * (1.0 + (party_size - 1.0) * COOP_BOSS)
             * (1.0 + progress.top_level() as f32 * 0.01)
-            * (1.0 + n as f32 * 0.6);
+            * (1.0 + n as f32 * 0.9);
         let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, boss_scale, curse);
         let max_hp = def(kind).hp * boss_scale;
         // Bosslar engellere takılıp kalmasın
@@ -554,10 +580,9 @@ fn spawner(
     // Lanet: daha sık ve daha kalabalık; Cazibe: ek düşman
     // Lanet dalgası sürerken iki kat sık ve kalabalık
     s.timer = w.interval / (1.0 + curse) / blessings.crowd_mult();
-    // Ortak oyunda her ek oyuncu için %50 daha kalabalık
-    // Sonsuz modda (ilk boss dakikasından sonra) kalabalık dakikada %6 artar
-    let overtime = 1.0 + minute.saturating_sub(stage.boss_minute) as f32 * 0.06;
-    let min_alive = (w.min_alive as f32 * (1.0 + curse) * (1.0 + (party_size - 1.0) * 0.3) * overtime * blessings.crowd_mult()) as usize
+    // Ortak oyunda her ek oyuncu için kalabalık artar; sonsuz modda her dakika biraz daha
+    let overtime = 1.0 + past_boss as f32 * OVERTIME_CROWD;
+    let min_alive = (w.min_alive as f32 * crowd_by_minute(minute) * (1.0 + curse) * (1.0 + (party_size - 1.0) * COOP_CROWD) * overtime * blessings.crowd_mult()) as usize
         + stats.charm as usize;
     // Hedefin altındaysa açığı azar azar doldur (öldürülenlerin hepsi aynı anda dönmesin); üstündeyse
     // yavaşça artır ama iki katında dur. Sınır olmayınca yavaş öldüren kahraman boğuluyordu
@@ -591,6 +616,7 @@ fn move_enemies(
     >,
     blessings: Res<crate::events::Blessings>,
     tide: Res<crate::pacts::Tide>,
+    view: Res<crate::player::View>,
 ) {
     let players: Vec<(Entity, Vec2)> = player.iter().map(|(e, t)| (e, t.translation.truncate())).collect();
     if players.is_empty() {
@@ -635,7 +661,8 @@ fn move_enemies(
                 let d = to.length();
                 let toward = to.normalize_or_zero();
                 let side = Vec2::new(-toward.y, toward.x);
-                if d > RANGED_MAX {
+                // Ekran dışındaysa ateş edemez: görünene kadar yaklaşır
+                if d > RANGED_MAX || !view.sees(pos) {
                     toward
                 } else if d < RANGED_MIN {
                     -toward
@@ -649,6 +676,16 @@ fn move_enemies(
         let vel = dir * e.speed * slow * blessings.enemy_speed_mult() * tide.0 + kb.0;
         kb.0 *= decay;
         t.translation += (vel * dt).extend(0.0);
+        // Oyuncunun içinden geçmez: gövdesine dayanır (atılan ve sıçrayanlar hariç)
+        let min = e.radius + crate::player::PLAYER_RADIUS * 0.6;
+        for (_, p) in &players {
+            let off = t.translation.truncate() - *p;
+            if off.length_squared() < min * min {
+                let out = *p + off.normalize_or(-dir) * min;
+                t.translation.x = out.x;
+                t.translation.y = out.y;
+            }
+        }
         if dir.x != 0.0 {
             sprite.flip_x = dir.x < 0.0;
         }
@@ -735,12 +772,15 @@ fn split(mut commands: Commands, art: Res<EnemyArt>, mut rng: ResMut<Rng>, q: Qu
 /// Yoksa güçlenen oyuncu yerinde durarak bile kalabalığı geri püskürtebiliyordu.
 fn toughen(clock: Res<RunClock>, sel: Res<Selection>, mut q: Query<(&mut Enemy, Has<Boss>), Added<Enemy>>) {
     let m = clock.minute() as f32;
+    let stage = sel.stage();
+    let coop = 1.0 + sel.party.len().saturating_sub(1) as f32 * COOP_DAMAGE;
+    let overtime = OVERTIME_DAMAGE.powi(clock.minute().saturating_sub(stage.boss_minute) as i32);
     for (mut e, boss) in &mut q {
         // Taban hasar tanımdakinden yüksek (can gözle görülür azalsın), 3. dakikadan sonra da artar
-        let (base, per_minute) = if boss { (1.15, 0.045) } else { (1.35, 0.07) };
-        e.damage *= base * (1.0 + (m - 3.0).max(0.0) * per_minute) * crate::stages::tier_damage(sel.tier);
+        let (base, per_minute) = if boss { (1.15, 0.055) } else { (DAMAGE_BASE, DAMAGE_PER_MINUTE) };
+        e.damage *= base * (1.0 + (m - 3.0).max(0.0) * per_minute) * crate::stages::tier_damage(sel.tier) * stage.damage_mult * coop * overtime;
         if !boss {
-            e.speed *= 1.0 + m * 0.015;
+            e.speed *= 1.0 + m * 0.022;
             if e.kb_resist < 0.9 {
                 e.kb_resist = (e.kb_resist + m * 0.05).min(0.9);
             }
@@ -764,6 +804,7 @@ fn ranged_fire(
     players: Query<&Transform, (With<Player>, Without<Downed>, Without<Enemy>)>,
     fx: Res<crate::fx::FxArt>,
     mut shooters: Query<(Entity, &Transform, &Enemy, &mut EnemyAi, &Shooter)>,
+    view: Res<crate::player::View>,
 ) {
     let party: Vec<Vec2> = players.iter().map(|t| t.translation.truncate()).collect();
     if party.is_empty() {
@@ -771,11 +812,16 @@ fn ranged_fire(
     }
     for (entity, t, e, mut ai, shooter) in &mut shooters {
         let EnemyAi::Ranged { cooldown } = &mut *ai else { continue };
+        let pos = t.translation.truncate();
+        // Ekranda görünmeden ateş etmez; görününce de önce başında ünlem belirir
+        if !view.sees(pos) {
+            *cooldown = cooldown.max(AIM_WARN + 0.2);
+            continue;
+        }
         *cooldown -= time.delta_secs();
         if *cooldown > 0.0 {
             continue;
         }
-        let pos = t.translation.truncate();
         let Some(target) = party.iter().copied().min_by(|a, b| a.distance_squared(pos).total_cmp(&b.distance_squared(pos))) else {
             continue;
         };
@@ -801,6 +847,50 @@ fn ranged_fire(
         } else {
             crate::abilities::bolt(&mut commands, &fx, pos, dir, 200.0, e.damage, look);
         }
+    }
+}
+
+/// Ateşten bu kadar önce ünlem belirir (sn)
+const AIM_WARN: f32 = 0.6;
+
+/// Uzaktan saldıran ateş etmek üzereyken başında beliren ünlem. Hedefe çizilen çizgi karakterleri
+/// birbirine bağlıymış gibi gösteriyordu
+#[derive(Component)]
+struct AimMark(Entity);
+
+/// Ünlemin düşman merkezinden yüksekliği
+const MARK_HEIGHT: f32 = 44.0;
+
+fn aim_marks(
+    mut commands: Commands,
+    players: Query<&Transform, (With<Player>, Without<Downed>, Without<AimMark>)>,
+    shooters: Query<(Entity, &Transform, &EnemyAi), (With<Shooter>, Without<AimMark>)>,
+    mut marks: Query<(Entity, &AimMark, &mut Transform), Without<Player>>,
+) {
+    let party: Vec<Vec2> = players.iter().map(|t| t.translation.truncate()).collect();
+    let mut aiming: HashMap<Entity, Vec2> = HashMap::default();
+    for (e, t, ai) in &shooters {
+        let EnemyAi::Ranged { cooldown } = ai else { continue };
+        let pos = t.translation.truncate();
+        if (0.0..AIM_WARN).contains(cooldown) && party.iter().any(|p| p.distance(pos) <= RANGED_FIRE) {
+            aiming.insert(e, pos + Vec2::new(0.0, MARK_HEIGHT));
+        }
+    }
+    for (e, mark, mut t) in &mut marks {
+        match aiming.remove(&mark.0) {
+            Some(at) => t.translation = at.extend(13.0),
+            None => commands.entity(e).despawn(),
+        }
+    }
+    for (shooter, at) in aiming {
+        commands.spawn((
+            AimMark(shooter),
+            GameEntity,
+            Text2d::new("!"),
+            TextFont::from_font_size(24.0),
+            TextColor(Color::srgb(1.0, 0.75, 0.15)),
+            Transform::from_translation(at.extend(13.0)),
+        ));
     }
 }
 
@@ -834,6 +924,26 @@ mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
     use std::time::Duration;
+
+    #[test]
+    fn nisan_unlemi_yalniz_atesten_hemen_once_gorunur() {
+        let mut world = World::new();
+        world.spawn((Player { id: 0, device: crate::input::Device::Keyboard }, Transform::default()));
+        let shooter = world
+            .spawn((Shooter(EnemyKind::Archer), EnemyAi::Ranged { cooldown: 2.0 }, Transform::from_xyz(300.0, 0.0, 0.0)))
+            .id();
+        let marks = |world: &mut World| world.query::<(&AimMark, &Transform)>().iter(world).map(|(_, t)| t.translation.x).collect::<Vec<_>>();
+        world.run_system_once(aim_marks).unwrap();
+        assert!(marks(&mut world).is_empty());
+        *world.get_mut::<EnemyAi>(shooter).unwrap() = EnemyAi::Ranged { cooldown: 0.3 };
+        world.run_system_once(aim_marks).unwrap();
+        world.run_system_once(aim_marks).unwrap();
+        assert_eq!(marks(&mut world), vec![300.0]);
+        // Ateş etti: bekleme yeniden doldu, ünlem kalkar
+        *world.get_mut::<EnemyAi>(shooter).unwrap() = EnemyAi::Ranged { cooldown: 2.2 };
+        world.run_system_once(aim_marks).unwrap();
+        assert!(marks(&mut world).is_empty());
+    }
 
     #[test]
     fn sabit_olcekli_mermi_ucarken_buyuyup_kuculmez() {

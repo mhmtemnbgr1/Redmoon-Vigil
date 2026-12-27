@@ -16,6 +16,10 @@ pub struct Glow {
     pub halo: Handle<Image>,
     /// Hilal biçimli kesik izi (kırbaç)
     pub slash: Handle<Image>,
+    /// Düşman mermisinin altındaki dolu kırmızı yuvarlak (keskin piksel)
+    pub orb: Handle<Image>,
+    /// Oyuncunun ayağının altındaki renkli yer halkası (keskin piksel; oyuncu rengiyle boyanır)
+    pub marker: Handle<Image>,
 }
 
 pub struct GlowPlugin;
@@ -65,7 +69,59 @@ fn make(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         let fade = ((1.0 - r) / 0.08).clamp(0.0, 1.0);
         (fill + edge) * fade
     }));
-    commands.insert_resource(Glow { soft, halo, slash: images.add(slash()) });
+    commands.insert_resource(Glow { soft, halo, slash: images.add(slash()), orb: images.add(orb()), marker: images.add(marker()) });
+}
+
+/// Keskin kenarlı piksel görsel: `pixel(x, y)` RGBA verir
+fn crisp(w: u32, h: u32, pixel: impl Fn(f32, f32) -> [u8; 4]) -> Image {
+    let mut data = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            data.extend_from_slice(&pixel(x as f32 + 0.5, y as f32 + 0.5));
+        }
+    }
+    let mut img = Image::new(
+        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::nearest();
+    img
+}
+
+/// Düşman mermisi: koyu dış çizgi, parlak kırmızı kalın halka, içi yarı saydam kırmızı.
+/// Oyuncu silahlarında bu görünüm yoktur: "kırmızı yuvarlak = kaç".
+fn orb() -> Image {
+    crisp(16, 16, |x, y| {
+        let r = Vec2::new(x - 8.0, y - 8.0).length();
+        if r > 8.0 {
+            [0, 0, 0, 0]
+        } else if r > 6.8 {
+            [30, 0, 6, 255]
+        } else if r > 4.8 {
+            [255, 36, 60, 255]
+        } else {
+            [255, 90, 100, 170]
+        }
+    })
+}
+
+/// Yassı halka: beyaz, koyu kenarlı (sprite rengiyle oyuncu rengine boyanır)
+fn marker() -> Image {
+    crisp(22, 11, |x, y| {
+        let r = Vec2::new((x - 11.0) / 11.0, (y - 5.5) / 5.5).length();
+        if r > 1.0 {
+            [0, 0, 0, 0]
+        } else if r > 0.7 {
+            [255, 255, 255, 235]
+        } else if r > 0.55 {
+            [40, 40, 40, 150]
+        } else {
+            [255, 255, 255, 45]
+        }
+    })
 }
 
 /// Hilal biçimli kesik: iki dairenin arasında kalan, uçlara doğru incelen parlak bant

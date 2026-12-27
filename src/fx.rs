@@ -17,9 +17,12 @@ pub fn set_alpha(v: u8) {
     FX_ALPHA.store(v.clamp(2, 10), std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Oyuncu efektlerinin saydamlık çarpanı (0.2 - 1.0)
+/// En görünür ayarda bile oyuncu efektleri biraz saydam: düşmanlar ve atışları okunsun
+const FX_MAX: f32 = 0.7;
+
+/// Oyuncu efektlerinin saydamlık çarpanı (ayar 2-10 → 0.14 - 0.7)
 pub fn alpha() -> f32 {
-    FX_ALPHA.load(std::sync::atomic::Ordering::Relaxed) as f32 / 10.0
+    FX_ALPHA.load(std::sync::atomic::Ordering::Relaxed) as f32 / 10.0 * FX_MAX
 }
 
 /// Mermi / efekt görünümleri

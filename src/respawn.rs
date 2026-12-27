@@ -1,6 +1,6 @@
 //! Ortak oyunda düşen oyuncunun geri dönmesi.
 //!
-//! Bir oyuncu düşünce 30 saniyelik geri sayım başlar (başının üstünde görünür). Takım arkadaşı
+//! Bir oyuncu düşünce 45 saniyelik geri sayım başlar (başının üstünde görünür). Takım arkadaşı
 //! bu sürede hayatta kalırsa, düşen oyuncu canının yarısıyla arkadaşının yanında geri döner ve
 //! birkaç saniye dokunulmaz olur. Herkes düşerse oyun biter (bkz. player::contact_damage).
 
@@ -9,7 +9,7 @@ use crate::player::{Downed, Health, PLAYER_COLORS, Player, PlayerState, centroid
 use crate::{GameEntity, GameSet};
 use bevy::prelude::*;
 
-pub const RESPAWN_TIME: f32 = 30.0;
+pub const RESPAWN_TIME: f32 = 45.0;
 
 /// Geri dönmeye kalan süre
 #[derive(Component)]
@@ -29,6 +29,7 @@ impl Plugin for RespawnPlugin {
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn tick(
+    sel: Res<crate::stages::Selection>,
     mut commands: Commands,
     time: Res<Time>,
     mut downed: Query<(Entity, &Player, &mut Respawn, &mut Transform, &mut Health, &mut PlayerState), With<Downed>>,
@@ -76,7 +77,7 @@ fn tick(
         state.invuln = 3.0;
         buzz.write(crate::rumble::RumbleMsg::to(p.id, crate::rumble::Buzz::Revive));
         banner.write(ShowBanner(
-            format!("P{} {}", p.id + 1, crate::lang::t("GERİ DÖNDÜ!", "IS BACK!")),
+            format!("{} {}", sel.name(p.id), crate::lang::t("GERİ DÖNDÜ!", "IS BACK!")),
             PLAYER_COLORS[p.id as usize % 3],
         ));
     }

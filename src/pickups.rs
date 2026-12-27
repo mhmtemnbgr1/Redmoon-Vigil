@@ -130,12 +130,15 @@ impl Progress {
     }
 }
 
+/// Her seviyenin bedeli bu kadar katlanır
+const LEVEL_COST: f32 = 3.0;
+
 /// `level` → `level+1` için gereken XP.
 pub fn xp_for_level(level: u32) -> u32 {
-    // Karesel eğri: 10 dakikada ~25 seviye (20-30 saniyede bir). Eskisinde 40-50 seviye geliyor,
-    // yetenek ağacı boss gelmeden doluyor ve seçimlerin anlamı kalmıyordu
+    // Karesel eğri, 10 dakikada ~15-20 seviye. Daha ucuzken 30 seviye geliyor, yetenek ağacı
+    // boss gelmeden doluyor ve seçimlerin anlamı kalmıyordu
     let k = level.saturating_sub(1) as f32;
-    (8.0 + 15.0 * k + 1.4 * k * k).round() as u32
+    (LEVEL_COST * (8.0 + 15.0 * k + 1.4 * k * k)).round() as u32
 }
 
 #[cfg(test)]
@@ -145,10 +148,10 @@ mod tests {
     #[test]
     fn levels_slow_down_steadily() {
         let total = |level: u32| (1..level).map(xp_for_level).sum::<u32>();
-        assert!(xp_for_level(1) <= 10, "ilk seviye hemen gelmeli");
+        assert!(xp_for_level(1) <= 30, "ilk seviye ilk yarım dakikada gelmeli");
         assert!((1..60).all(|l| xp_for_level(l + 1) > xp_for_level(l)));
-        // Ölçülen bir koşuda toplanan tecrübe 13-23 bin: ağaç (43 seçim) dolmamalı
-        assert!(total(25) > 10_000 && total(43) > 40_000);
+        // Ölçülen bir koşuda toplanan tecrübe 13-23 bin: 25. seviye bile zor gelmeli
+        assert!(total(25) > 30_000);
     }
 }
 
@@ -316,6 +319,7 @@ fn spawn_loot(mut commands: Commands, art: Res<LootArt>, mut reader: MessageRead
 /// Sandık ve iksir mıknatısla gelmez, oyuncunun üstüne yürümesi gerekir; altın mıknatısla çekilir.
 #[allow(clippy::too_many_arguments)]
 fn collect_loot(
+    sel: Res<crate::stages::Selection>,
     mut commands: Commands,
     time: Res<Time>,
     mut progress: ResMut<Progress>,
@@ -365,7 +369,7 @@ fn collect_loot(
                     gold.0 += r.gold;
                     run.get(p.id).gold += r.gold;
                 }
-                let who = if solo { String::new() } else { format!("P{} ", p.id + 1) };
+                let who = if solo { String::new() } else { format!("{} ", sel.name(p.id)) };
                 banner.write(ShowBanner(format!("{who}{}", r.text), r.color));
                 let fresh = inv.stats_at(&base.0, progress.get(p.id).level);
                 let diff = fresh.max_hp - hp.max;

@@ -39,6 +39,8 @@ pub struct StageDef {
     pub ranged: EnemyKind,
     /// Tüm düşman canlarına çarpan (zorluk)
     pub hp_mult: f32,
+    /// Tüm düşman hasarlarına çarpan: sonraki bölümler kalıcı güçlendirme ister
+    pub damage_mult: f32,
     pub music: &'static str,
 }
 
@@ -84,6 +86,7 @@ pub const STAGES: [StageDef; 3] = [
         extra_boss: OrcWarlord,
         ranged: Archer,
         hp_mult: 1.0,
+        damage_mult: 1.0,
         music: "audio/music/battle_music_01-loop.ogg",
     },
     StageDef {
@@ -97,7 +100,7 @@ pub const STAGES: [StageDef; 3] = [
             Wave { from_minute: 1, min_alive: 35, interval: 0.8, kinds: &[Zombie, Ghost] },
             Wave { from_minute: 3, min_alive: 60, interval: 0.6, kinds: &[Skeleton, Skeleton, Ghost, Ghost, Bat, Bloat] },
             Wave { from_minute: 5, min_alive: 90, interval: 0.5, kinds: &[Skeleton, Skeleton, Skeleton, Wraith, Wraith, Zombie, Zombie, Bloat, Witch] },
-            Wave { from_minute: 8, min_alive: 130, interval: 0.4, kinds: &[Wraith, Wraith, Wraith, Brute, Brute, Ghost, Ghost, Shade, Shade, Witch] },
+            Wave { from_minute: 8, min_alive: 100, interval: 0.4, kinds: &[Wraith, Wraith, Wraith, Brute, Brute, Ghost, Ghost, Shade, Shade, Witch] },
             Wave { from_minute: 10, min_alive: 170, interval: 0.3, kinds: &[Skeleton, Skeleton, Wraith, Wraith, Brute, Brute, Shade, Bloat] },
         ],
         swarm: Ghost,
@@ -107,7 +110,8 @@ pub const STAGES: [StageDef; 3] = [
         mid_boss: Some(StoneGolem),
         extra_boss: BoneKing,
         ranged: Necromancer,
-        hp_mult: 1.25,
+        hp_mult: 1.12,
+        damage_mult: 1.0,
         music: "audio/music/8BitBattleLoop_0.ogg",
     },
     StageDef {
@@ -122,7 +126,7 @@ pub const STAGES: [StageDef; 3] = [
             Wave { from_minute: 2, min_alive: 45, interval: 0.7, kinds: &[Imp, Imp, Skeleton, Skeleton, Spider, Spider, Slime] },
             // İblis (900 can) dalgada yok, yalnız elit olarak gelir: dalgadayken kalabalığı eritilemez yapıyordu
             Wave { from_minute: 4, min_alive: 75, interval: 0.6, kinds: &[Skeleton, Skeleton, Imp, Imp, Brute, Slime, Witch] },
-            Wave { from_minute: 7, min_alive: 110, interval: 0.45, kinds: &[Skeleton, Skeleton, Brute, Brute, Spider, Slime, Shade] },
+            Wave { from_minute: 7, min_alive: 85, interval: 0.45, kinds: &[Skeleton, Skeleton, Brute, Brute, Spider, Slime, Shade] },
             Wave { from_minute: 10, min_alive: 160, interval: 0.35, kinds: &[Wraith, Wraith, Wraith, Brute, Shade, Bloat] },
             Wave { from_minute: 13, min_alive: 200, interval: 0.3, kinds: &[Wraith, Brute, Imp] },
         ],
@@ -133,16 +137,19 @@ pub const STAGES: [StageDef; 3] = [
         mid_boss: None,
         extra_boss: DemonLord,
         ranged: FireImp,
-        hp_mult: 1.5,
+        hp_mult: 1.3,
+        damage_mult: 1.1,
         music: "audio/music/ungerncy_chiptunev2_0.ogg",
     },
 ];
 
 /// Bir oyuncunun lobide seçtiği aygıt ve kahraman
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct PartySlot {
     pub device: Device,
     pub hero: usize,
+    /// Lobide yazılan isim; boşsa "P1" gibi numarası görünür
+    pub name: String,
 }
 
 /// Menüde yapılan seçim: oyuncular (1-3) ve bölüm.
@@ -172,11 +179,18 @@ pub fn tier_gold(tier: u8) -> f32 {
 
 impl Default for Selection {
     fn default() -> Self {
-        Self { party: vec![PartySlot { device: Device::Keyboard, hero: 0 }], stage: 0, tier: 0 }
+        Self { party: vec![PartySlot { device: Device::Keyboard, hero: 0, name: String::new() }], stage: 0, tier: 0 }
     }
 }
 
 impl Selection {
+    /// Oyuncunun ekranda görünen adı
+    pub fn name(&self, id: u8) -> String {
+        match self.party.get(id as usize) {
+            Some(s) if !s.name.is_empty() => s.name.clone(),
+            _ => format!("P{}", id + 1),
+        }
+    }
     pub fn stage(&self) -> &'static StageDef {
         &STAGES[self.stage.min(STAGES.len() - 1)]
     }

@@ -13,9 +13,9 @@ use crate::hud::ShowBanner;
 use crate::items::Inventory;
 use crate::pickups::{Loot, LootMsg};
 use crate::player::{Downed, Health, Player, centroid};
+use crate::props::SUNAK;
 use crate::rng::Rng;
 use crate::sfx::{PlaySfx, Sfx};
-use crate::sprites::{Art, Cell};
 use crate::weapons::WEAPON_MAX_LEVEL;
 use crate::{GameEntity, GameSet, GameState};
 use bevy::prelude::*;
@@ -93,27 +93,31 @@ struct Shrine {
 #[derive(Component)]
 struct ShrineGlow;
 
-#[derive(Resource)]
-struct ShrineArt(Art);
-
 const FIRST_SHRINE: f32 = 60.0;
 const SHRINE_EVERY: f32 = 75.0;
 const SHRINE_RADIUS: f32 = 70.0;
 const CHARGE_TIME: f32 = 2.0;
 const SHRINE_FAR: f32 = 1600.0;
+/// Sunağın bir animasyon karesinin süresi (sn)
+const SHRINE_FRAME: f32 = 0.16;
 
 pub struct EventsPlugin;
 
 impl Plugin for EventsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Blessings>()
-            .add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
-                commands.insert_resource(ShrineArt(Art::load(Cell::still("Objects/Decor0", 3, 20), &server)));
-            })
             .add_systems(OnEnter(GameState::Starting), |mut b: ResMut<Blessings>| {
                 *b = Blessings { shrine_timer: FIRST_SHRINE, ..default() };
             })
-            .add_systems(Update, (tick, spawn_shrine, charge_shrines).chain().in_set(GameSet::Pickup));
+            .add_systems(Update, (tick, spawn_shrine, charge_shrines).chain().in_set(GameSet::Pickup))
+            .add_systems(Update, animate_shrines);
+    }
+}
+
+/// Kristal süzülür, meşaleler titrer
+fn animate_shrines(clock: Res<crate::RunClock>, mut shrines: Query<&mut Sprite, With<Shrine>>) {
+    for mut sprite in &mut shrines {
+        sprite.rect = Some(SUNAK.frame((clock.elapsed / SHRINE_FRAME) as u32 % SUNAK.frames));
     }
 }
 
@@ -146,7 +150,7 @@ fn spawn_shrine(
     mut commands: Commands,
     time: Res<Time>,
     mut b: ResMut<Blessings>,
-    art: Res<ShrineArt>,
+    server: Res<AssetServer>,
     glow: Res<Glow>,
     mut rng: ResMut<Rng>,
     party: Query<&Transform, (With<Player>, Without<Downed>)>,
@@ -167,13 +171,19 @@ fn spawn_shrine(
     }
     b.shrine_timer = SHRINE_EVERY;
     let pos = center + rng.unit_vec() * rng.range(320.0, 520.0);
+    let (sprite, anchor) = SUNAK.sprite(&server);
+    // Haritadaki nesneler gibi karakterlerin altında; aşağıda olan öne çizilir
+    let at = pos.extend(-4.8 - pos.y * 0.0001);
     commands
-        .spawn((Shrine { charge: 0.0 }, GameEntity, art.0.sprite(56.0), Transform::from_translation(pos.extend(4.5))))
+        .spawn((Shrine { charge: 0.0 }, GameEntity, sprite, anchor, Transform::from_translation(at)))
         .with_children(|c| {
+            if let Some((shade, shade_anchor)) = SUNAK.shadow(&server) {
+                c.spawn((shade, shade_anchor, Transform::from_xyz(0.0, 0.0, -0.6)));
+            }
             c.spawn((
                 ShrineGlow,
                 Sprite { image: glow.halo.clone(), color: Color::srgba(0.75, 0.6, 1.0, 0.35), custom_size: Some(Vec2::splat(SHRINE_RADIUS * 2.0)), ..default() },
-                Transform::from_xyz(0.0, -14.0, -0.5),
+                Transform::from_xyz(0.0, 0.0, -0.5),
             ));
         });
     info!("SUNAK belirdi {:?}", pos);
@@ -198,7 +208,7 @@ fn charge_shrines(
 ) {
     let dt = time.delta_secs();
     for (e, mut s, t, children) in &mut shrines {
-        let pos = t.translation.truncate() + Vec2::new(0.0, -14.0);
+        let pos = t.translation.truncate();
         let inside = players.iter().any(|(pt, ..)| pt.translation.truncate().distance_squared(pos) < SHRINE_RADIUS * SHRINE_RADIUS);
         s.charge = if inside { s.charge + dt } else { (s.charge - dt * 0.5).max(0.0) };
         let k = (s.charge / CHARGE_TIME).min(1.0);
@@ -212,7 +222,7 @@ fn charge_shrines(
             continue;
         }
         commands.entity(e).despawn();
-        puffs.write(crate::vfx::SpawnPuff { pos, size: 80.0 });
+        puffs.write(crate::vfx::SpawnPuff { pos: pos + Vec2::new(0.0, 24.0), size: 80.0 });
         sfx.write(PlaySfx(Sfx::Blessing));
         let (text, color) = match rng.index(5) {
             0 => {

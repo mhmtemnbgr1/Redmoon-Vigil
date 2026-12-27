@@ -170,7 +170,7 @@ fn sort_input(inputs: Res<Inputs>, buttons: Query<(&Interaction, &SortButton), C
 }
 
 const COL_RANK: f32 = 44.0;
-const COL_NAME: f32 = 170.0;
+const COL_NAME: f32 = 240.0;
 const COL_NUM: f32 = 92.0;
 const COL_WEAPON: f32 = 170.0;
 
@@ -298,7 +298,7 @@ fn draw(
                     };
                     cell(r, COL_RANK, format!("{}.", rank + 1), 20.0, rank_color, true);
                     let down = if row.s.downed_at.is_some() { crate::lang::t("  (düştü)", "  (down)") } else { "" };
-                    cell(r, COL_NAME, format!("P{} {}{down}", row.id + 1, row.hero), 17.0, color, true);
+                    cell(r, COL_NAME, format!("{} {}{down}", sel.name(row.id), row.hero), 17.0, color, true);
                     for (i, m) in METRICS.iter().enumerate() {
                         // Herkes 0 ise (ör. kimse elit öldürmediyse) vurgulama
                         let is_best = multi && row.value(*m) == bests[i] && (bests[i] > 0.0 || *m == Metric::Taken);

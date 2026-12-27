@@ -27,7 +27,8 @@ const LEECH_PER_SEC: f32 = 2.0;
 
 /// Oyuncu numarasına göre renk (can barı ve etiket)
 pub const PLAYER_COLORS: [Color; 3] =
-    [Color::srgb(0.95, 0.25, 0.25), Color::srgb(0.3, 0.6, 1.0), Color::srgb(0.35, 0.9, 0.4)];
+    // Kırmızı düşman tehlikesine, yeşil zehre ayrılmıştır: oyuncular altın, mavi, beyaz
+    [Color::srgb(1.0, 0.8, 0.2), Color::srgb(0.3, 0.7, 1.0), Color::srgb(0.95, 0.95, 1.0)];
 
 #[derive(Component)]
 pub struct Player {
@@ -50,6 +51,9 @@ pub struct Health {
 pub struct PlayerState {
     pub facing: Vec2,
     pub invuln: f32,
+    /// Temas ve yanan alandan yeni yara almama süresi. Mermiler bundan etkilenmez: yalnız atılma
+    /// ve kalkan (`invuln`) mermiden korur
+    pub hit_cd: f32,
     /// Bu koşuda kullanılan diriliş hakları
     pub revivals_used: u32,
     /// Bu koşuda kullanılan seçenek yenileme / atlama / yasaklama hakları
@@ -75,6 +79,7 @@ impl Default for PlayerState {
         Self {
             facing: Vec2::X,
             invuln: 0.0,
+            hit_cd: 0.0,
             revivals_used: 0,
             rerolls_used: 0,
             skips_used: 0,
@@ -176,30 +181,16 @@ impl Default for Stats {
 #[derive(Component, Clone, Default)]
 pub struct HeroBase(pub Stats);
 
-/// Oyuncunun can barı (sahibini izler)
-#[derive(Component)]
-struct HpBar {
-    owner: Entity,
-    fill: bool,
-}
-
 /// Ortak oyunda oyuncunun başının üstündeki "P1" etiketi
 #[derive(Component)]
 struct NameTag(Entity);
-
-/// Ortak oyunda oyuncunun altındaki tecrübe çubuğu
-#[derive(Component)]
-struct XpBar {
-    owner: Entity,
-    id: u8,
-    fill: bool,
-}
 
 pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(GameState::Starting), spawn_players)
+            .init_resource::<View>()
             .add_systems(Update, (player_move, leash, camera_follow).chain().in_set(GameSet::Movement))
             .add_systems(Update, (contact_damage, regen).in_set(GameSet::Collision))
             .add_systems(Update, update_bars.after(GameSet::Pickup));
@@ -219,6 +210,37 @@ pub fn nearest(points: &[(Entity, Vec2)], pos: Vec2) -> Option<(Entity, Vec2)> {
     points.iter().copied().min_by(|a, b| a.1.distance_squared(pos).total_cmp(&b.1.distance_squared(pos)))
 }
 
+/// Kameranın gördüğü dünya dikdörtgeni. Kamera yokken (testler) her yer görünür sayılır
+#[derive(Resource)]
+pub struct View {
+    pub center: Vec2,
+    pub half: Vec2,
+}
+
+/// Düşmanın "ekranda" sayılması için kenardan bu kadar içeride olması gerekir
+const VIEW_MARGIN: f32 = 30.0;
+/// Kenarda yarısı görünen düşman da vurulabilsin
+const SHOW_MARGIN: f32 = 12.0;
+
+impl Default for View {
+    fn default() -> Self {
+        Self { center: Vec2::ZERO, half: Vec2::INFINITY }
+    }
+}
+
+impl View {
+    pub fn sees(&self, pos: Vec2) -> bool {
+        let d = (pos - self.center).abs();
+        d.x < self.half.x - VIEW_MARGIN && d.y < self.half.y - VIEW_MARGIN
+    }
+
+    /// Gövdesinin bir kısmı bile ekrandaysa: oyuncunun silahları yalnız bunlara işler
+    pub fn shows(&self, pos: Vec2) -> bool {
+        let d = (pos - self.center).abs();
+        d.x < self.half.x + SHOW_MARGIN && d.y < self.half.y + SHOW_MARGIN
+    }
+}
+
 /// Oyuncu sayısına göre kamera yakınlaştırması (kalabalıkta biraz uzaklaşır)
 fn zoom_for(players: usize) -> f32 {
     match players {
@@ -230,7 +252,7 @@ fn zoom_for(players: usize) -> f32 {
 
 // ---------- Sistemler ----------
 
-fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel: Res<Selection>, save: Res<SaveData>) {
+fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel: Res<Selection>, save: Res<SaveData>, glow: Res<crate::glow::Glow>) {
     let n = sel.party.len();
     for (i, slot) in sel.party.iter().enumerate() {
         let hero = &HEROES[slot.hero.min(HEROES.len() - 1)];
@@ -271,31 +293,16 @@ fn spawn_players(mut commands: Commands, chars: Res<crate::chars::CharArt>, sel:
                 Transform::from_xyz(x, 0.0, 10.0),
             ))
             .id();
-        commands.spawn((
-            HpBar { owner: player, fill: false },
-            GameEntity,
-            Sprite::from_color(Color::srgb(0.15, 0.0, 0.0), Vec2::new(34.0, 4.0)),
-            Transform::from_xyz(x, -30.0, 11.0),
-        ));
-        commands.spawn((
-            HpBar { owner: player, fill: true },
-            GameEntity,
-            Sprite::from_color(PLAYER_COLORS[i % 3], Vec2::new(34.0, 4.0)),
-            Transform::from_xyz(x, -30.0, 12.0),
+        // Ayağının altında kendi renginde halka: kalabalıkta karakterini hemen bul
+        commands.entity(player).with_child((
+            Sprite { image: glow.marker.clone(), color: PLAYER_COLORS[i % 3], custom_size: Some(Vec2::new(66.0, 33.0)), ..default() },
+            Transform::from_xyz(0.0, -20.0, -0.2),
         ));
         if n > 1 {
-            for fill in [false, true] {
-                commands.spawn((
-                    XpBar { owner: player, id: i as u8, fill },
-                    GameEntity,
-                    Sprite::from_color(if fill { Color::srgb(0.3, 0.6, 1.0) } else { Color::srgb(0.05, 0.08, 0.2) }, Vec2::new(34.0, 3.0)),
-                    Transform::from_xyz(x, -35.0, if fill { 12.0 } else { 11.0 }),
-                ));
-            }
             commands.spawn((
                 NameTag(player),
                 GameEntity,
-                Text2d(format!("P{}", i + 1)),
+                Text2d(sel.name(i as u8)),
                 TextFont::from_font_size(14.0),
                 TextColor(PLAYER_COLORS[i % 3]),
                 Transform::from_xyz(x, 34.0, 12.0),
@@ -332,7 +339,7 @@ pub fn player_move(
         t.translation += (dir * speed * time.delta_secs()).extend(0.0);
 
         // Hasar alınca kısa süre kırmızı, yavaşlatılmışken mavimsi
-        sprite.color = if state.invuln > 0.0 {
+        sprite.color = if state.invuln > 0.0 || state.hit_cd > 0.0 {
             Color::srgb(1.0, 0.35, 0.35)
         } else if slowed {
             Color::srgb(0.6, 0.8, 1.0)
@@ -365,6 +372,7 @@ fn leash(
 fn camera_follow(
     players: Query<&Transform, (With<Player>, Without<Downed>)>,
     mut cam: Query<(&mut Transform, &mut Projection), (With<Camera2d>, Without<Player>)>,
+    mut view: ResMut<View>,
 ) {
     let Ok((mut c, mut proj)) = cam.single_mut() else { return };
     let n = players.iter().count();
@@ -373,6 +381,10 @@ fn camera_follow(
         c.translation.y = p.y;
     }
     if let Projection::Orthographic(o) = &mut *proj {
+        // Pencere boyutu daha hesaplanmadıysa alan sıfırdır: o karede kısıtlama uygulanmaz
+        if o.area.width() > 0.0 {
+            *view = View { center: c.translation.truncate(), half: o.area.half_size() };
+        }
         let target = zoom_for(n);
         if (o.scale - target).abs() > 0.001 {
             o.scale += (target - o.scale) * 0.05;
@@ -392,7 +404,7 @@ fn contact_damage(
     beams: Query<(&Transform, &crate::beam::DragonBeam), Without<Player>>,
     mut run: ResMut<crate::scoreboard::RunStats>,
     mut buzz: MessageWriter<crate::rumble::RumbleMsg>,
-    clock: Res<crate::RunClock>,
+    (clock, sel): (Res<crate::RunClock>, Res<crate::stages::Selection>),
     mut next: ResMut<NextState<GameState>>,
     mut sfx: MessageWriter<PlaySfx>,
     mut banner: MessageWriter<ShowBanner>,
@@ -404,16 +416,18 @@ fn contact_damage(
     let mut downed = 0;
     for (e, p, stats, mut state, t, mut hp, mut vis) in &mut q {
         state.invuln -= time.delta_secs();
+        state.hit_cd -= time.delta_secs();
         if state.invuln > 0.0 {
             continue;
         }
+        let guarded = state.hit_cd > 0.0;
         let pos = t.translation.truncate();
         let mut total = 0.0;
         // Ölçüm için: temas, mermi ve alan hasarı ayrı ayrı
         let mut by = [0.0f32; 3];
         let mut touching = Vec::new();
         grid.query(pos, PLAYER_RADIUS, |en| {
-            if en.pos.distance_squared(pos) < (en.radius + PLAYER_RADIUS).powi(2) {
+            if !guarded && en.pos.distance_squared(pos) < (en.radius + PLAYER_RADIUS).powi(2) {
                 total += en.damage;
                 touching.push((en.entity, en.pos));
             }
@@ -431,7 +445,7 @@ fn contact_damage(
         by[1] = total - by[0];
         // Patlayan / yanan alanlar
         for (ht, h) in &hazards {
-            if h.active() && ht.translation.truncate().distance_squared(pos) < (h.radius + PLAYER_RADIUS * 0.5).powi(2) {
+            if !guarded && h.active() && ht.translation.truncate().distance_squared(pos) < (h.radius + PLAYER_RADIUS * 0.5).powi(2) {
                 total += h.damage;
                 state.slow = state.slow.max(h.slow);
             }
@@ -468,7 +482,7 @@ fn contact_damage(
             *sum += real * part / total;
         }
         hp.cur -= hit;
-        state.invuln = IFRAMES;
+        state.hit_cd = IFRAMES;
         sfx.write(PlaySfx(Sfx::Hurt));
         juice.write(crate::juice::Juice::Hurt);
         if hp.cur > 0.0 {
@@ -481,7 +495,7 @@ fn contact_damage(
             state.revivals_used += 1;
             hp.cur = hp.max * 0.5;
             state.invuln = 2.5;
-            let who = if alive_before > 1 { format!("P{} ", p.id + 1) } else { String::new() };
+            let who = if alive_before > 1 { format!("{} ", sel.name(p.id)) } else { String::new() };
             banner.write(ShowBanner(format!("{who}{}", crate::lang::t("DİRİLDİ!", "REVIVED!")), Color::srgb(0.6, 1.0, 0.7)));
         } else {
             hp.cur = 0.0;
@@ -492,10 +506,10 @@ fn contact_damage(
             let _ = &mut vis;
             downed += 1;
             if alive_before > 1 {
-                // Ortak oyunda arkadaşı hayatta kalırsa 30 sn sonra geri döner (bkz. respawn.rs)
+                // Ortak oyunda arkadaşı hayatta kalırsa 45 sn sonra geri döner (bkz. respawn.rs)
                 commands.entity(e).insert(crate::respawn::Respawn(crate::respawn::RESPAWN_TIME));
                 banner.write(ShowBanner(
-                    format!("P{} {}", p.id + 1, crate::lang::t("DÜŞTÜ! 30 sn dayan, geri dönecek", "IS DOWN! Hold on 30s, they will return")),
+                    format!("{} {}", sel.name(p.id), crate::lang::t("DÜŞTÜ! 45 sn dayan, geri dönecek", "IS DOWN! Hold on 45s, they will return")),
                     Color::srgb(1.0, 0.4, 0.4),
                 ));
             }
@@ -519,43 +533,17 @@ fn regen(time: Res<Time>, mut q: Query<(&Stats, &mut PlayerState, &mut Health), 
 
 #[allow(clippy::type_complexity)]
 fn update_bars(
+    sel: Res<crate::stages::Selection>,
     progress: Res<crate::pickups::Progress>,
-    players: Query<(&Transform, &Health, Has<Downed>), With<Player>>,
-    mut bars: Query<(&HpBar, &mut Transform, &mut Sprite, &mut Visibility), (Without<Player>, Without<XpBar>)>,
-    mut xp_bars: Query<(&XpBar, &mut Transform, &mut Sprite, &mut Visibility), (Without<Player>, Without<HpBar>)>,
-    mut tags: Query<(&NameTag, &mut Transform, &mut Visibility, &mut Text2d), (Without<Player>, Without<HpBar>, Without<XpBar>)>,
+    players: Query<(&Player, &Transform, &Health, Has<Downed>)>,
+    mut tags: Query<(&NameTag, &mut Transform, &mut Visibility, &mut Text2d), Without<Player>>,
 ) {
-    for (bar, mut t, mut s, mut vis) in &mut xp_bars {
-        let Ok((p, _, down)) = players.get(bar.owner) else { continue };
-        *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
-        let lv = progress.get(bar.id);
-        let ratio = (lv.xp as f32 / lv.next.max(1) as f32).clamp(0.0, 1.0);
-        t.translation.x = p.translation.x;
-        t.translation.y = p.translation.y - 35.0;
-        if bar.fill {
-            s.custom_size = Some(Vec2::new(34.0 * ratio, 3.0));
-            t.translation.x -= 17.0 * (1.0 - ratio);
-        }
-    }
-    for (bar, mut t, mut s, mut vis) in &mut bars {
-        let Ok((p, hp, down)) = players.get(bar.owner) else { continue };
-        *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
-        let ratio = (hp.cur / hp.max).clamp(0.0, 1.0);
-        t.translation.x = p.translation.x;
-        t.translation.y = p.translation.y - 30.0;
-        if bar.fill {
-            s.custom_size = Some(Vec2::new(34.0 * ratio, 4.0));
-            t.translation.x -= 17.0 * (1.0 - ratio);
-        }
-    }
     for (tag, mut t, mut vis, mut text) in &mut tags {
-        let Ok((p, _, down)) = players.get(tag.0) else { continue };
-        // "P2 Sv 5": kimin hangi seviyede olduğu bir bakışta görünsün
-        if let Some(id) = text.0.chars().nth(1).and_then(|c| c.to_digit(10)) {
-            let label = format!("P{} {} {}", id, crate::lang::t("Sv", "Lv"), progress.get(id as u8 - 1).level);
-            if text.0 != label {
-                text.0 = label;
-            }
+        let Ok((player, p, _, down)) = players.get(tag.0) else { continue };
+        // "Ali Sv 5": kimin hangi seviyede olduğu bir bakışta görünsün
+        let label = format!("{} {} {}", sel.name(player.id), crate::lang::t("Sv", "Lv"), progress.get(player.id).level);
+        if text.0 != label {
+            text.0 = label;
         }
         *vis = if down { Visibility::Hidden } else { Visibility::Inherited };
         t.translation.x = p.translation.x;

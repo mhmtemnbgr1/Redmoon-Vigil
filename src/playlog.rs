@@ -19,6 +19,8 @@ const LIMIT: u64 = 2_000_000;
 #[derive(Resource, Default)]
 pub struct PlayLog {
     lines: Vec<String>,
+    /// Sonucu (zafer, ölüm, bırakma) henüz yazılmamış bir koşu var
+    open: bool,
     /// Son yazılan dakika ve o andaki (temas, mermi, alan) toplamları
     minute: u32,
     taken: [[f32; 3]; 3],
@@ -29,6 +31,15 @@ impl PlayLog {
     pub fn note(&mut self, time: f32, text: impl AsRef<str>) {
         let s = time as u32;
         self.lines.push(format!("{:02}:{:02} {}", s / 60, s % 60, text.as_ref()));
+        self.flush();
+    }
+
+    /// Koşu sonuçlanmadan çıkılırsa nasıl bittiğini yazar
+    fn abandon(&mut self, time: f32, how: &str) {
+        if self.open {
+            self.open = false;
+            self.note(time, how);
+        }
     }
 
     fn flush(&mut self) {
@@ -61,23 +72,25 @@ impl Plugin for PlayLogPlugin {
             .add_systems(Update, every_minute.run_if(in_state(GameState::Playing)))
             .add_systems(OnEnter(GameState::GameOver), finish)
             .add_systems(OnEnter(GameState::Victory), finish)
-            // Duraklatmadan ana menüye dönülürse yarım koşu da yazılsın
-            .add_systems(OnEnter(GameState::MainMenu), |mut log: ResMut<PlayLog>, clock: Res<RunClock>| {
-                if !log.lines.is_empty() {
-                    log.note(clock.elapsed, "BIRAKILDI");
-                    log.flush();
+            // Pencere oyun sırasında kapatılırsa koşunun nasıl bittiği de görünsün
+            .add_systems(Last, |mut exit: MessageReader<AppExit>, mut log: ResMut<PlayLog>, clock: Res<RunClock>| {
+                if exit.read().next().is_some() {
+                    log.abandon(clock.elapsed, "KAPATILDI");
                 }
+            })
+            // Duraklatmadan ana menüye dönülürse de yazılsın
+            .add_systems(OnEnter(GameState::MainMenu), |mut log: ResMut<PlayLog>, clock: Res<RunClock>| {
+                log.abandon(clock.elapsed, "BIRAKILDI");
             });
     }
 }
 
 fn begin(mut log: ResMut<PlayLog>, sel: Res<Selection>) {
-    // Önceki koşu yarım kaldıysa (yeniden başlatma) önce onu yaz
-    log.flush();
-    *log = PlayLog::default();
+    *log = PlayLog { open: true, ..default() };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let heroes: Vec<&str> = sel.party.iter().map(|s| crate::tales::tale(s.hero).name).collect();
     log.lines.push(format!("=== KOŞU unix={now} bolum={} zorluk={} kahraman={}", sel.stage + 1, sel.tier, heroes.join(",")));
+    log.flush();
 }
 
 fn every_minute(
@@ -136,5 +149,5 @@ fn finish(
         );
         log.note(clock.elapsed, line);
     }
-    log.flush();
+    log.open = false;
 }

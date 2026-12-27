@@ -258,6 +258,7 @@ fn pick(
 }
 
 fn draw(
+    sel: Res<crate::stages::Selection>,
     mut commands: Commands,
     mut screen: ResMut<Screen>,
     players: Query<(&Player, &Stats)>,
@@ -301,7 +302,7 @@ fn draw(
             ));
             if multi {
                 root.spawn((
-                    Text(format!("P{} {}", player.id + 1, crate::lang::t("SEÇİYOR", "IS CHOOSING"))),
+                    Text(format!("{} {}", sel.name(player.id), crate::lang::t("SEÇİYOR", "IS CHOOSING"))),
                     TextFont::from_font_size(22.0),
                     TextColor(PLAYER_COLORS[player.id as usize % 3]),
                 ));

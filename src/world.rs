@@ -127,7 +127,7 @@ fn spawn_world(
 
     // ----- Işık lekeleri: zeminin üstünde, nesnelerin altında -----
     for light in &layout.lights {
-        let alpha = if light.flicker { 0.16 } else { 0.11 };
+        let alpha = if light.flicker { 0.09 } else { 0.06 };
         let mut e = commands.spawn((
             Wraps,
             GameEntity,
@@ -154,7 +154,7 @@ fn spawn_world(
                 GameEntity,
                 Sprite {
                     image: glow.soft.clone(),
-                    color: Color::srgba(0.62, 0.68, 0.85, 0.07),
+                    color: Color::srgba(0.62, 0.68, 0.85, 0.035),
                     custom_size: Some(Vec2::new(rng.range(260.0, 460.0), rng.range(90.0, 160.0))),
                     ..default()
                 },

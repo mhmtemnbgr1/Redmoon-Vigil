@@ -5,7 +5,7 @@ use crate::enemy::{Boss, Endless, Enemy, Spawner};
 use crate::icons;
 use crate::input::{Action, Inputs};
 use crate::items::Inventory;
-use crate::player::{Downed, PLAYER_COLORS, Player, Stats};
+use crate::player::{Downed, PLAYER_COLORS, Player, Stats, Health};
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use crate::settings::SettingsReturn;
 use crate::sprites::{Art, Cell};
@@ -35,6 +35,15 @@ struct KillText;
 /// Silah ve pasif ikonlarının durduğu kutu (envanter değişince yeniden çizilir)
 #[derive(Component)]
 struct SlotsBox;
+/// Sol üstteki oyuncu paneli: can dolgusu, can yazısı, seviye yazısı, tecrübe dolgusu (oyuncu no)
+#[derive(Component)]
+struct PanelHp(u8);
+#[derive(Component)]
+struct PanelHpText(u8);
+#[derive(Component)]
+struct PanelLevel(u8);
+#[derive(Component)]
+struct PanelXp(u8);
 #[derive(Component)]
 struct BossBar;
 #[derive(Component)]
@@ -56,7 +65,7 @@ impl Plugin for HudPlugin {
         app.add_message::<ShowBanner>()
             .add_systems(Startup, spawn_hud)
             .add_systems(Update, (show_banner, fade_banner).run_if(in_state(GameState::Playing)))
-            .add_systems(Update, (update_hud, update_slots, update_boss_bar, hud_visibility))
+            .add_systems(Update, (update_hud, update_slots, update_panels, update_boss_bar, hud_visibility))
             .add_systems(Update, pause_key.run_if(in_state(GameState::Playing)))
             .add_systems(OnEnter(GameState::Paused), show_pause)
             .add_systems(Update, pause_menu_input.run_if(in_state(GameState::Paused)))
@@ -163,7 +172,7 @@ fn spawn_hud(mut commands: Commands, server: Res<AssetServer>) {
                 c.spawn((KillText, Text::default(), TextFont::from_font_size(16.0), TextColor(Color::WHITE)));
             });
 
-            // Sol üst: silah ve pasif ikonları
+            // Sol üst: oyuncu panelleri (can barı, seviye) ve altlarında silah ve pasif ikonları
             root.spawn((
                 SlotsBox,
                 Node {
@@ -239,7 +248,7 @@ fn update_hud(
         Query<&mut Text, With<KillText>>,
     )>,
 ) {
-    // Tek oyuncuda üst çubuk o oyuncunun; ortak oyunda herkesin çubuğu kendi karakterinin altında
+    // Tek oyuncuda üst çubuk o oyuncunun; ortak oyunda herkesin çubuğu sol üstteki panelinde
     let multi = party.iter().count() > 1;
     let me = progress.get(0);
     if let Ok(mut n) = fill.single_mut() {
@@ -259,7 +268,7 @@ fn update_hud(
         t.0 = if multi {
             let mut ids: Vec<u8> = party.iter().map(|p| p.id).collect();
             ids.sort();
-            ids.iter().map(|id| format!("P{} {sv} {}", id + 1, progress.get(*id).level)).collect::<Vec<_>>().join("   ")
+            ids.iter().map(|id| format!("{} {sv} {}", sel.name(*id), progress.get(*id).level)).collect::<Vec<_>>().join("   ")
         } else {
             format!("{sv} {}", me.level)
         };
@@ -281,25 +290,38 @@ fn update_hud(
 
 /// Envanter değişince sol üstteki ikon yuvalarını yeniden çizer (oyuncu başına bir grup).
 fn update_slots(
+    sel: Res<crate::stages::Selection>,
     mut commands: Commands,
     server: Res<AssetServer>,
-    players: Query<(&Player, Ref<Inventory>, Has<Downed>)>,
+    players: Query<(&Player, &Inventory, Has<Downed>)>,
     slots: Query<(Entity, Option<&Children>), With<SlotsBox>>,
-    mut last_count: Local<usize>,
+    mut last: Local<(Option<Entity>, String)>,
 ) {
-    let count = players.iter().count();
-    let changed = players.iter().any(|(_, inv, _)| inv.is_changed()) || count != *last_count;
-    if !changed {
+    let Ok((root, children)) = slots.single() else { return };
+    // Silah zamanlayıcıları envanteri her karede "değişti" gösterir: yalnız görünen içerik
+    // değişince yeniden çiz, yoksa paneller hiç dolamadan silinip baştan kuruluyor
+    let mut seen: Vec<String> = players
+        .iter()
+        .map(|(p, inv, down)| {
+            let w: Vec<_> = inv.weapons.iter().map(|w| (w.kind as u32, w.level, w.evolved, w.mark == crate::items::Mark::Blessed)).collect();
+            let s: Vec<_> = inv.passives.iter().map(|(k, l)| (*k as u32, *l)).collect();
+            format!("{} {down} {w:?} {s:?}", p.id)
+        })
+        .collect();
+    seen.sort();
+    let key = (Some(root), seen.join(";"));
+    if *last == key && children.is_some_and(|c| !c.is_empty()) {
         return;
     }
-    *last_count = count;
-    let Ok((root, children)) = slots.single() else { return };
+    *last = key;
     for c in children.into_iter().flatten() {
         commands.entity(*c).despawn();
     }
     let mut list: Vec<_> = players.iter().collect();
     list.sort_by_key(|(p, _, _)| p.id);
     let multi = list.len() > 1;
+    // En uzun isme göre ortak genişlik: can barları alt alta hizalı dursun
+    let name_w = list.iter().map(|(p, _, _)| sel.name(p.id).chars().count()).max().unwrap_or(2) as f32 * 11.0;
     commands.entity(root).with_children(|col| {
         for (p, inv, down) in list {
             let frame = |evolved: bool, blessed: bool| {
@@ -324,29 +346,97 @@ fn update_slots(
                 .iter()
                 .map(|(k, l)| (icons::passive(*k), l.to_string(), frame(false, false)))
                 .collect();
-            col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), margin: UiRect::bottom(Val::Px(4.0)), ..default() })
+            col.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(3.0), margin: UiRect::bottom(Val::Px(8.0)), ..default() })
                 .with_children(|group| {
-                    if multi {
-                        group.spawn((
-                            Text(format!("P{}", p.id + 1)),
-                            TextFont::from_font_size(16.0),
-                            TextColor(if down { GREY } else { PLAYER_COLORS[p.id as usize % 3] }),
-                        ));
+                    panel(group, p.id, sel.name(p.id), name_w, down, multi);
+                    for row in [weapons, passives] {
+                        group.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(3.0), ..default() })
+                            .with_children(|r| {
+                                for (cell, level, border) in row {
+                                    slot(r, &server, cell, level, border, down);
+                                }
+                            });
                     }
-                    group.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(3.0), ..default() })
-                        .with_children(|rows| {
-                            for row in [weapons, passives] {
-                                rows.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(3.0), ..default() })
-                                    .with_children(|r| {
-                                        for (cell, level, border) in row {
-                                            slot(r, &server, cell, level, border, down);
-                                        }
-                                    });
-                            }
-                        });
                 });
         }
     });
+}
+
+const PANEL_BAR: f32 = 190.0;
+
+/// "P1 [can barı] Sv 5", ortak oyunda altında tecrübe çubuğu
+fn panel(group: &mut ChildSpawnerCommands, id: u8, name: String, name_w: f32, down: bool, multi: bool) {
+    let color = if down { GREY } else { PLAYER_COLORS[id as usize % 3] };
+    group.spawn(Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() })
+        .with_children(|row| {
+            row.spawn((Text(name), TextFont::from_font_size(18.0), TextColor(color), Node { min_width: Val::Px(name_w), ..default() }));
+            row.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(2.0), ..default() }).with_children(|bars| {
+                bars.spawn((
+                    Node {
+                        width: Val::Px(PANEL_BAR),
+                        height: Val::Px(18.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb(0.16, 0.02, 0.04)),
+                    BorderColor::all(color),
+                ))
+                .with_children(|bar| {
+                    bar.spawn((
+                        PanelHp(id),
+                        Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+                        BackgroundColor(Color::srgb(0.75, 0.12, 0.15)),
+                    ));
+                    bar.spawn((PanelHpText(id), Text::default(), TextFont::from_font_size(11.0), TextColor(Color::WHITE)));
+                });
+                if multi {
+                    bars.spawn((Node { width: Val::Px(PANEL_BAR), height: Val::Px(5.0), ..default() }, BackgroundColor(Color::srgb(0.05, 0.08, 0.2))))
+                        .with_children(|bar| {
+                            bar.spawn((
+                                PanelXp(id),
+                                Node { width: Val::Percent(0.0), height: Val::Percent(100.0), ..default() },
+                                BackgroundColor(Color::srgb(0.3, 0.6, 1.0)),
+                            ));
+                        });
+                }
+            });
+            row.spawn((PanelLevel(id), Text::default(), TextFont::from_font_size(14.0), TextColor(Color::WHITE)));
+        });
+}
+
+#[allow(clippy::type_complexity)]
+fn update_panels(
+    progress: Res<Progress>,
+    players: Query<(&Player, &Health, Has<Downed>)>,
+    mut hp_fill: Query<(&PanelHp, &mut Node), Without<PanelXp>>,
+    mut xp_fill: Query<(&PanelXp, &mut Node), Without<PanelHp>>,
+    mut hp_text: Query<(&PanelHpText, &mut Text), Without<PanelLevel>>,
+    mut levels: Query<(&PanelLevel, &mut Text), Without<PanelHpText>>,
+) {
+    for (p, hp, down) in &players {
+        let cur = if down { 0.0 } else { hp.cur.max(0.0) };
+        for (_, mut n) in hp_fill.iter_mut().filter(|(f, _)| f.0 == p.id) {
+            n.width = Val::Percent((cur / hp.max.max(1.0)).clamp(0.0, 1.0) * 100.0);
+        }
+        let lv = progress.get(p.id);
+        for (_, mut n) in xp_fill.iter_mut().filter(|(f, _)| f.0 == p.id) {
+            n.width = Val::Percent((lv.xp as f32 / lv.next.max(1) as f32).clamp(0.0, 1.0) * 100.0);
+        }
+        for (_, mut t) in hp_text.iter_mut().filter(|(f, _)| f.0 == p.id) {
+            let text = format!("{:.0}/{:.0}", cur.ceil(), hp.max);
+            if t.0 != text {
+                t.0 = text;
+            }
+        }
+        for (_, mut t) in levels.iter_mut().filter(|(f, _)| f.0 == p.id) {
+            let text = format!("{} {}", crate::lang::t("Sv", "Lv"), lv.level);
+            if t.0 != text {
+                t.0 = text;
+            }
+        }
+    }
 }
 
 fn slot(r: &mut ChildSpawnerCommands, server: &AssetServer, cell: Cell, level: String, border: Color, down: bool) {
@@ -462,7 +552,7 @@ fn stat_lines(s: &Stats) -> Vec<(&'static str, String)> {
     ]
 }
 
-fn show_pause(mut commands: Commands, players: Query<(&Player, &Stats, &Inventory)>) {
+fn show_pause(mut commands: Commands, sel: Res<Selection>, players: Query<(&Player, &Stats, &Inventory)>) {
     let mut list: Vec<_> = players.iter().collect();
     list.sort_by_key(|(p, _, _)| p.id);
     let multi = list.len() > 1;
@@ -510,7 +600,7 @@ fn show_pause(mut commands: Commands, players: Query<(&Player, &Stats, &Inventor
                         });
                     // Her oyuncu için: statlar + eşyalar
                     for (p, stats, inv) in &list {
-                        let title = if multi { format!("P{} {}", p.id + 1, crate::lang::t("STATLAR", "STATS")) } else { crate::lang::t("STATLAR", "STATS").to_string() };
+                        let title = if multi { format!("{} {}", sel.name(p.id), crate::lang::t("STATLAR", "STATS")) } else { crate::lang::t("STATLAR", "STATS").to_string() };
                         let color = if multi { PLAYER_COLORS[p.id as usize % 3] } else { GOLD };
                         let items = inv
                             .weapons

@@ -25,7 +25,7 @@ pub const DURATION: f32 = 45.0;
 /// Boss bu kadar yakınsa ay ertelenir
 const BOSS_MARGIN: f32 = 55.0;
 /// Ekrandaki kızıllığın en koyu hâli
-const TINT: f32 = 0.2;
+const TINT: f32 = 0.09;
 
 #[derive(Resource)]
 struct NextMoon(f32);

@@ -30,7 +30,7 @@ struct DamageNumber {
 }
 
 /// Aynı anda ekranda en fazla bu kadar hasar sayısı (performans).
-const MAX_DAMAGE_NUMBERS: usize = 80;
+const MAX_DAMAGE_NUMBERS: usize = 24;
 
 pub struct CombatPlugin;
 
@@ -68,7 +68,7 @@ fn apply_damage(
     mut next: ResMut<NextState<GameState>>,
     mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>)>,
     numbers: Query<(), With<DamageNumber>>,
-    (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings, mut juice): (
+    (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings, mut juice, view): (
         ResMut<crate::enemy::Endless>,
         MessageWriter<crate::sfx::PlayMusic>,
         Res<crate::stages::Selection>,
@@ -77,6 +77,7 @@ fn apply_damage(
         Query<(&crate::player::Player, &crate::player::Stats, &mut crate::player::PlayerState, &mut crate::player::Health), Without<crate::player::Downed>>,
         Res<crate::events::Blessings>,
         MessageWriter<crate::juice::Juice>,
+        Res<crate::player::View>,
     ),
 ) {
     let mut dead: HashSet<Entity> = HashSet::default();
@@ -88,6 +89,10 @@ fn apply_damage(
             continue;
         }
         let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits)) = enemies.get_mut(msg.target) else { continue };
+        // Ekranda görünmeyen düşman vurulmaz (hangi silah olursa olsun)
+        if !view.shows(t.translation.truncate()) {
+            continue;
+        }
         // Taşan hasar sayılmaz
         // Güç Sunağı etkinse oyuncu hasarı artar
         let mut amount = msg.amount * blessings.damage_mult();
@@ -115,7 +120,8 @@ fn apply_damage(
         sfx.write(PlaySfx(Sfx::Hit));
 
         let pos = t.translation.truncate();
-        if save.damage_numbers && number_count < MAX_DAMAGE_NUMBERS {
+        // Yalnız kritik, elit ve boss vuruşları yazılır: her vuruş yazılınca ekran sayıyla doluyordu
+        if save.damage_numbers && (crit || is_elite || is_boss) && number_count < MAX_DAMAGE_NUMBERS {
             number_count += 1;
             commands.spawn((
                 DamageNumber { life: 0.6 },

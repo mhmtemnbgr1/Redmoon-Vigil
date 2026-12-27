@@ -198,6 +198,8 @@ const STONE: Color = Color::srgb(0.75, 0.6, 0.4);
 
 /// Sıradan düşmanların yeteneği için ekrandaki mermi / alan sınırı
 const BOLT_BUDGET: usize = 90;
+/// Aynı anda en fazla bu kadar zehir birikintisi: cadılar kalabalıkta ekranı yeşile boyuyordu
+const POISON_BUDGET: usize = 4;
 const HAZARD_BUDGET: usize = 8;
 
 /// Hazırlanırken düşmanın aldığı renk (oyuncu ne geleceğini görsün)
@@ -314,8 +316,9 @@ fn use_abilities(
     mut q: Query<(Entity, &mut Transform, &mut Sprite, &Enemy, &mut Ability, Option<&Boss>, Has<crate::enemy::Elite>, Option<&CharAnim>), Without<Player>>,
     all: Query<(), With<Enemy>>,
     bolts: Query<(), With<EnemyBolt>>,
-    live_hazards: Query<(), With<EnemyHazard>>,
+    live_hazards: Query<&EnemyHazard>,
     blessings: Res<crate::events::Blessings>,
+    view: Res<crate::player::View>,
 ) {
     // Kalabalıkta ekran mermiyle dolmasın: sıradan düşmanlar bu sınırları aşınca bekler
     let busy = bolts.iter().count() > BOLT_BUDGET || live_hazards.iter().count() > HAZARD_BUDGET;
@@ -325,6 +328,7 @@ fn use_abilities(
     }
     let dt = time.delta_secs() * blessings.time_mult();
     let mut alive = all.iter().count();
+    let mut pools = live_hazards.iter().filter(|h| h.poison()).count();
     // Yetenekler oyun ilerledikçe sıklaşır: ilk dakikada 2.5 kat seyrek, 6. dakikada tam
     let ramp = (0.4 + clock.elapsed / 60.0 * 0.1).min(1.0);
     for (entity, mut t, mut sprite, e, mut ab, boss, elite, anim) in &mut q {
@@ -425,6 +429,13 @@ fn use_abilities(
             }
             ab.timer -= dt * if boss.is_some() || elite { 1.0 } else { ramp };
             if ab.timer > 0.0 {
+                continue;
+            }
+            // Ekranda görünmeyen düşman uzaktan saldırmaz
+            let shoots = is_boss_kind(kind)
+                || matches!(kind, EnemyKind::Skeleton | EnemyKind::Spider | EnemyKind::Wraith | EnemyKind::VampireCount | EnemyKind::Witch);
+            if shoots && !view.sees(pos) {
+                ab.timer = 0.3;
                 continue;
             }
             if is_boss_kind(kind) {
@@ -561,7 +572,8 @@ fn use_abilities(
                 }
             }
             Witch => {
-                if dist < 520.0 {
+                if dist < 520.0 && pools < POISON_BUDGET {
+                    pools += 1;
                     commands.entity(entity).insert(PlayAttack(dir));
                     hazards.write(HazardMsg { pos: target, radius: 62.0, damage: e.damage * 0.6, fuse: 0.9, linger: 3.0, slow: 1.0, color: POISON });
                     ab.timer = rng.range(5.0, 6.5);
@@ -893,7 +905,8 @@ fn tick_hazards(
                 continue;
             }
             // Buzun geniş hasar alanı sprite söndükten sonra da okunur; dokusuz disk baskın olmasın.
-            let active_alpha = if h.slow > 0.0 { 0.2 } else { 0.6 };
+            // Zehir birikintisi uzun kalır ve üst üste biner: en soluk o
+            let active_alpha = if h.color == POISON { 0.1 } else if h.slow > 0.0 { 0.2 } else { 0.32 };
             if h.linger > 0.0 { active_alpha } else { active_alpha * (1.0 + h.linger / 0.3) }
         };
         if let Some(mut m) = materials.get_mut(&h.material) {

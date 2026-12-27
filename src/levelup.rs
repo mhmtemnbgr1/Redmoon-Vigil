@@ -495,6 +495,7 @@ fn refill_after_pick(
 
 #[allow(clippy::type_complexity)]
 fn draw(
+    sel: Res<crate::stages::Selection>,
     mut commands: Commands,
     mut screen: ResMut<Screen>,
     server: Res<AssetServer>,
@@ -536,7 +537,7 @@ fn draw(
             root.spawn((Text(format!("{} {level}!", crate::lang::t("SEVİYE", "LEVEL"))), TextFont::from_font_size(40.0), TextColor(GOLD)));
             if multi {
                 root.spawn((
-                    Text(format!("P{} {}", player.id + 1, crate::lang::t("SEÇİYOR", "IS CHOOSING"))),
+                    Text(format!("{} {}", sel.name(player.id), crate::lang::t("SEÇİYOR", "IS CHOOSING"))),
                     TextFont::from_font_size(22.0),
                     TextColor(PLAYER_COLORS[player.id as usize % 3]),
                 ));

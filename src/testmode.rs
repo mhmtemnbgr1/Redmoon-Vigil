@@ -75,7 +75,7 @@ fn start(
     // VAMPIR_PLAYERS kadar bot (1-3), her biri farklı kahramanla
     let hero: usize = std::env::var("VAMPIR_HERO").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let n: u8 = std::env::var("VAMPIR_PLAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 3);
-    sel.party = (0..n).map(|i| PartySlot { device: Device::Bot(i), hero: (hero + i as usize) % 4 }).collect();
+    sel.party = (0..n).map(|i| PartySlot { device: Device::Bot(i), hero: (hero + i as usize) % 4, name: String::new() }).collect();
     sel.stage = std::env::var("VAMPIR_STAGE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     sel.tier = std::env::var("VAMPIR_TIER").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(crate::stages::MAX_TIER);
     // Basamak satırı fotoğraflanabilsin (test modunda kayıt yazılmaz)
@@ -339,11 +339,12 @@ fn arsenal_jump(
         // Uzun süre fotoğraf çekilebilsin
         state.invuln = 1.0e6;
     }
-    let t0 = 240.0;
+    // VAMPIR_AT=<sn>: atlanacak dakika (kalabalık sahneler için ileri alınabilir)
+    let t0 = std::env::var("VAMPIR_AT").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(240.0);
     clock.elapsed = t0;
-    test.shots = [4.0, 8.0, 12.0, 16.0, 20.0, 24.0].iter().map(|s| t0 + s).collect();
+    test.shots = [4.0, 12.0, 24.0, 40.0, 56.0].iter().map(|s| t0 + s).collect();
     test.next_shot = 0;
-    test.exit_after = t0 + 26.0;
+    test.exit_after = t0 + 58.0;
     test.paused_once = true;
 }
 

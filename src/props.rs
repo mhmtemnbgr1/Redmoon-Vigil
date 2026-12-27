@@ -97,4 +97,6 @@ pub const KAFES: Prop = Prop { file: "cevre/kafes", size: [20.0, 36.0], pivot: [
 pub const KURUKAFA_YIGINI: Prop = Prop { file: "cevre/kurukafa_yigini", size: [24.0, 15.0], pivot: [12.0, 10.0], shadow_size: [21.0, 5.0], shadow_pivot: [10.0, 1.0], hit: [0.0, 0.0, 0.0, 0.0], frames: 1 };
 pub const KRISTAL: Prop = Prop { file: "cevre/kristal", size: [20.0, 23.0], pivot: [10.0, 20.0], shadow_size: [22.0, 7.0], shadow_pivot: [8.0, 3.0], hit: [1.0, 17.0, 18.0, 7.0], frames: 1 };
 pub const KAMP_ATESI: Prop = Prop { file: "cevre/kamp_atesi", size: [30.0, 29.0], pivot: [15.0, 22.0], shadow_size: [28.0, 13.0], shadow_pivot: [13.0, 6.0], hit: [2.0, 16.0, 27.0, 12.0], frames: 6 };
+/// Koşu ortasında beliren sunak (bkz. events.rs); haritaya dizilmez
+pub const SUNAK: Prop = Prop { file: "cevre/sunak", size: [38.0, 45.0], pivot: [19.0, 37.0], shadow_size: [41.0, 13.0], shadow_pivot: [17.0, 6.0], hit: [0.0, 0.0, 0.0, 0.0], frames: 6 };
 pub const MESALE: Prop = Prop { file: "cevre/mesale", size: [12.0, 40.0], pivot: [6.0, 37.0], shadow_size: [15.0, 5.0], shadow_pivot: [4.0, 2.0], hit: [4.0, 36.0, 4.0, 3.0], frames: 6 };

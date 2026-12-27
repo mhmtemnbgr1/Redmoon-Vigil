@@ -15,6 +15,8 @@ use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_4, TAU};
 
 pub const WEAPON_MAX_LEVEL: u8 = 8;
+/// Ateş topu patlamasının çevreye verdiği hasar oranı
+const SPLASH: f32 = 0.4;
 /// Otomatik nişan menzili (ekranın yarısından biraz fazla)
 const AIM_RANGE: f32 = 650.0;
 
@@ -163,13 +165,13 @@ impl WeaponKind {
             Self::Aura => WStats { damage: 4.5, cooldown: 1.0, amount: 0, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 40.0, branch: 0 },
             // Orbit: speed = dönüş hızı (rad/sn), cooldown = aynı düşmana tekrar vurma süresi
             Self::Orbit => WStats { damage: 19.0, cooldown: 0.5, amount: 2, pierce: 0, speed: 3.5, duration: 0.0, area: 1.0, knockback: 200.0, branch: 0 },
-            // Yıldırım: amount = düşen yıldırım sayısı, area = çarpma yarıçapı çarpanı (taban 45px)
+            // Yıldırım: amount = düşen yıldırım sayısı, area = çarpma yarıçapı çarpanı (taban 40px)
             Self::Lightning => WStats { damage: 16.0, cooldown: 2.2, amount: 2, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 30.0, branch: 0 },
             // Kutsal Su: damage = 0.4 sn'de bir verilen hasar, duration = alanın ömrü, area = yarıçap (taban 55px)
             Self::HolyWater => WStats { damage: 4.0, cooldown: 4.2, amount: 1, pierce: 0, speed: 0.0, duration: 2.5, area: 1.0, knockback: 10.0, branch: 0 },
             // Bumerang: duration = gidiş-dönüş süresi; her düşmana gidişte ve dönüşte bir kez vurur
             Self::Boomerang => WStats { damage: 15.0, cooldown: 1.6, amount: 1, pierce: 999, speed: 380.0, duration: 1.4, area: 1.0, knockback: 80.0, branch: 0 },
-            // Ateş Asası: area = patlama yarıçapı çarpanı (taban 55px), patlama hasarı %60
+            // Ateş Asası: area = patlama yarıçapı çarpanı (taban 45px), patlama hasarı bkz. SPLASH
             Self::FireWand => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 1, speed: 300.0, duration: 2.2, area: 1.0, knockback: 60.0, branch: 0 },
             // Kırbaç: area = vuruş boyu çarpanı (taban 170x48px), amount 2 = arkaya da vurur
             Self::Whip => WStats { damage: 12.0, cooldown: 1.35, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 140.0, branch: 0 },
@@ -264,6 +266,19 @@ impl WeaponKind {
     }
 }
 
+/// Alan vuran silahların (hasar çarpanı, en büyük alan çarpanı). Kalabalığı tek vuruşta
+/// eritiyorlardı; alan bonusları, dal ve evrim üst üste binince daireler ekranı kaplıyordu
+fn area_balance(kind: WeaponKind) -> (f32, f32) {
+    match kind {
+        WeaponKind::Frost => (0.6, 1.5),
+        WeaponKind::Lightning => (0.65, 1.5),
+        WeaponKind::FireWand => (0.75, 1.5),
+        WeaponKind::Quake | WeaponKind::HolyWater => (0.75, 1.6),
+        WeaponKind::Smite | WeaponKind::Trap => (0.85, 1.6),
+        _ => (1.0, f32::INFINITY),
+    }
+}
+
 /// Silah evrimi: maksimum seviyedeki silah + bu pasif varken sandık açılınca dönüşür.
 pub struct Evolution {
     pub weapon: WeaponKind,
@@ -302,6 +317,9 @@ impl WeaponSlot {
                 s.cooldown *= 0.9;
             }
         }
+        let (damage, area_cap) = area_balance(self.kind);
+        s.damage *= damage;
+        s.area = s.area.min(area_cap);
         s
     }
 
@@ -487,7 +505,7 @@ fn fire_weapons(
     mut players: Query<(Entity, &Player, &Transform, &Stats, &PlayerState, &mut Inventory), Without<Downed>>,
     enemies: Query<(&Transform, &Enemy), Without<Player>>,
     fx: Res<crate::fx::FxArt>,
-    grid: Res<EnemyGrid>,
+    (grid, view): (Res<EnemyGrid>, Res<crate::player::View>),
     glow: Res<crate::glow::Glow>,
     mut rng: ResMut<crate::rng::Rng>,
     mut dmg: MessageWriter<DamageMsg>,
@@ -509,7 +527,7 @@ fn fire_weapons(
                     let ep = t.translation.truncate();
                     (ep.distance_squared(ppos), ep)
                 })
-                .filter(|(d, _)| *d < AIM_RANGE * AIM_RANGE)
+                .filter(|(d, p)| *d < AIM_RANGE * AIM_RANGE && view.shows(*p))
                 .collect();
             v.sort_by(|a, b| a.0.total_cmp(&b.0));
             v.into_iter().map(|(_, p)| p).collect()
@@ -595,7 +613,7 @@ fn fire_weapons(
                     slot.timer = 0.2;
                     continue;
                 }
-                let radius = 45.0 * w.area;
+                let radius = 40.0 * w.area;
                 for _ in 0..w.amount {
                     let target = list[rng.index(list.len())];
                     let mut hits = Vec::new();
@@ -671,7 +689,7 @@ fn fire_weapons(
                     let dir = (target - ppos).normalize_or(Vec2::X);
                     let ((ball, anchor), anim, rot, _) = fx.sprite(crate::fx::Fx::Fireball, 1.4);
                     let id = spawn_projectile(&mut commands, ppos, dir, &w, 11.0, ball, rot, pid, WeaponKind::FireWand);
-                    commands.entity(id).insert((anim, anchor, Explosive(55.0 * w.area)));
+                    commands.entity(id).insert((anim, anchor, Explosive(45.0 * w.area)));
                 }
             }
             WeaponKind::Whip => {
@@ -763,7 +781,7 @@ fn fire_weapons(
                 let mut list: Vec<(f32, Vec2)> = enemies
                     .iter()
                     .map(|(t, e)| (e.hp, t.translation.truncate()))
-                    .filter(|(_, p)| p.distance_squared(ppos) < AIM_RANGE * AIM_RANGE * 0.45)
+                    .filter(|(_, p)| p.distance_squared(ppos) < AIM_RANGE * AIM_RANGE * 0.45 && view.shows(*p))
                     .collect();
                 if list.is_empty() {
                     slot.timer = 0.2;
@@ -838,7 +856,7 @@ fn projectile_hits(
                 });
                 for (other, opos) in around {
                     let k = (opos - tpos).normalize_or_zero() * p.knockback;
-                    dmg.write(DamageMsg { target: other, amount: p.damage * 0.6, knock: k, by: p.owner, weapon: Some(p.weapon) });
+                    dmg.write(DamageMsg { target: other, amount: p.damage * SPLASH, knock: k, by: p.owner, weapon: Some(p.weapon) });
                 }
                 bursts.write(crate::fx::BurstMsg { fx: crate::fx::Fx::BlastFire, pos: tpos, size: r * 2.0 });
                 sfx.write(PlaySfx(Sfx::Blast));

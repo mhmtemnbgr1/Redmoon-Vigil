@@ -43,6 +43,8 @@ pub struct SaveData {
     pub language: crate::lang::Lang,
     /// Oyuncu silah efektlerinin görünürlüğü 2-10 (10 = tam): kalabalıkta ekran okunsun
     pub fx_alpha: u8,
+    /// Lobide en son yazılan isimler (sıradaki oyuncuya hazır gelir)
+    pub names: [String; 3],
 }
 
 impl Default for SaveData {
@@ -67,6 +69,7 @@ impl Default for SaveData {
             rumble: 7,
             language: crate::lang::Lang::Tr,
             fx_alpha: 10,
+            names: Default::default(),
         }
     }
 }
@@ -93,6 +96,11 @@ impl SaveData {
                 "rumble" => s.rumble = v.parse::<u8>().unwrap_or(7).min(10),
                 "language" => s.language = crate::lang::Lang::from_id(v),
                 "fx_alpha" => s.fx_alpha = v.parse::<u8>().unwrap_or(10).clamp(2, 10),
+                k if k.starts_with("name_") => {
+                    if let Some(n) = k[5..].parse::<usize>().ok().and_then(|i| s.names.get_mut(i)) {
+                        *n = v.chars().take(crate::lobby::NAME_MAX).collect();
+                    }
+                }
                 k if k.starts_with("best_") => {
                     if let (Ok(i), Ok(t)) = (k[5..].parse::<usize>(), v.parse::<f32>()) {
                         if i < s.best.len() {
@@ -152,6 +160,9 @@ impl SaveData {
         );
         text += &format!("tales_seen={}\n", self.tales_seen);
         text += &format!("goals={}\n", self.goals);
+        for (i, n) in self.names.iter().enumerate() {
+            text += &format!("name_{i}={n}\n");
+        }
         for (i, t) in self.tiers.iter().enumerate() {
             text += &format!("tier_{i}={t}\n");
         }

@@ -193,6 +193,6 @@ fn bars(
         *vis = Visibility::Inherited;
         let ratio = 1.0 - d.cd / COOLDOWN;
         s.custom_size = Some(Vec2::new(34.0 * ratio, 3.0));
-        t.translation = (pt.translation.truncate() + Vec2::new(-17.0 * (1.0 - ratio), -40.0)).extend(12.0);
+        t.translation = (pt.translation.truncate() + Vec2::new(-17.0 * (1.0 - ratio), -33.0)).extend(12.0);
     }
 }

@@ -171,6 +171,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
 }
 
 fn charge(
+    sel: Res<crate::stages::Selection>,
     time: Res<Time>,
     mut run: ResMut<RunStats>,
     progress: Res<Progress>,
@@ -202,7 +203,7 @@ fn charge(
                     _ => crate::input::key_name(bindings.key(Action::Special)),
                 };
                 banner.write(ShowBanner(
-                    format!("P{} {}: {key}", p.id + 1, crate::lang::t("ÖZEL GÜÇ HAZIR", "SPECIAL READY")),
+                    format!("{} {}: {key}", sel.name(p.id), crate::lang::t("ÖZEL GÜÇ HAZIR", "SPECIAL READY")),
                     GOLD,
                 ));
             }
@@ -421,7 +422,7 @@ fn bars(
         let ratio = s.charge.max(0.02);
         sprite.custom_size = Some(Vec2::new(BAR_WIDTH * ratio, if full { 4.0 } else { 2.0 }));
         sprite.color = if full && (time.elapsed_secs() * 6.0).sin() > 0.0 { Color::WHITE } else { GOLD };
-        t.translation = (pt.translation.truncate() + Vec2::new(-BAR_WIDTH * 0.5 * (1.0 - ratio), -45.0)).extend(12.0);
+        t.translation = (pt.translation.truncate() + Vec2::new(-BAR_WIDTH * 0.5 * (1.0 - ratio), -40.0)).extend(12.0);
     }
 }
 
