@@ -362,27 +362,13 @@ fn stage_menu_input(
 
 // ---------- Krediler ----------
 
-/// Kullanılan asset'ler. DawnLike CC-BY 4.0 (isim zorunlu), font OFL, geri kalanı CC0.
+/// DawnLike CC-BY 4.0: oyunda kullanıldığı sürece isim vermek zorunlu.
 const CREDITS: &str = "\
 GÖRSEL
 DawnLike 16x16 Universal Rogue-like Tileset v1.81
 DragonDePlatino  •  palet: DawnBringer  •  CC-BY 4.0
 opengameart.org/content/dawnlike-16x16-universal-rogue-like-tileset-v181
-Free VFX Asset Pack  •  CC0
-Karakter animasyonları: Quaternius Universal Animation Library  •  CC0
 
-SES
-8-bit Sound Effect Pack  •  Owlish Media  •  CC0
-
-MÜZİK
-Chiptune Battle Music  •  Chipped Urgency
-8 bit battle loop  •  Level & Battle Theme Loops
-Dark Forest Theme (cynicmusic, pixelsphere.org)  •  CC0
-
-FONT
-Redmoon piksel yazı tipi  •  Movix ile çizildi
-
-Asset'ler OpenGameArt.org ve Google Fonts üzerinden.
 Teşekkürler!";
 
 fn spawn_credits(commands: &mut Commands) {

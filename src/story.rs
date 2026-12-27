@@ -17,7 +17,7 @@ use bevy::prelude::*;
 
 const GOLD: Color = Color::srgb(1.0, 0.85, 0.3);
 const GREY: Color = Color::srgb(0.76, 0.73, 0.80);
-/// Hikaye boyunca çalan gerilim müziği (CC0, bkz. CREDITS.md)
+/// Hikaye boyunca çalan gerilim müziği (CC0)
 pub const STORY_MUSIC: &str = "audio/music/dark_forest_theme.mp3";
 /// Saniyede yazılan harf
 const TYPE_SPEED: f32 = 45.0;

@@ -70,4 +70,4 @@ Tuşlar oyun içinde **Ayarlar > Kontroller ve tuş atama** ekranından değişt
 
 ## Krediler
 
-Görseller, sesler, müzik ve font için bkz. [CREDITS.md](CREDITS.md). DawnLike tileset CC-BY 4.0 lisanslıdır; geri kalan asset'ler CC0 ve OFL lisanslıdır.
+Oyun, DragonDePlatino'nun DawnLike tileset'ini kullanır (CC-BY 4.0); ayrıntı için bkz. [CREDITS.md](CREDITS.md).

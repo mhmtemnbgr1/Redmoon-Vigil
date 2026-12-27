@@ -95,7 +95,6 @@ impl Sfx {
         ALL.iter().position(|s| *s == self).unwrap_or(0)
     }
 
-    /// Dosyalar Movix ile üretildi (bkz. CREDITS.md)
     fn spec(self) -> Spec {
         match self {
             Sfx::Hit => often(rv!("hit"), 0.13, 0.08),
