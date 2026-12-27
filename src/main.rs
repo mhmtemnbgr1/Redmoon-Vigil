@@ -1,5 +1,4 @@
 //! Redmoon Vigil (Kızıl Ay Nöbeti) — survivors-like oyun.
-//! Tasarım için bkz. TASARIM_RAPORU.md
 
 use bevy::prelude::*;
 
