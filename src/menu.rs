@@ -1,13 +1,12 @@
-//! Menüler: ana menü → oyuncu lobisi (lobby.rs) → bölüm seçimi → oyun. Ayrıca krediler paneli.
+//! Menüler: ana menü → oyuncu lobisi (lobby.rs) → bölüm seçimi → oyun.
 //!
 //! Her menü klavye ve kolla gezilebilir: Yukarı/Aşağı seç, Onay gir, Geri çık.
-//! Ek olarak 1-5 rakam tuşları ve fare de çalışır.
+//! Ek olarak rakam tuşları ve fare de çalışır.
 
 use crate::GameState;
 use crate::input::{Action, Inputs};
 use crate::save::SaveData;
 use crate::settings::SettingsReturn;
-use crate::sprites::Art;
 use crate::stages::{STAGES, Selection};
 use bevy::app::AppExit;
 use bevy::prelude::*;
@@ -25,13 +24,6 @@ struct MenuOption {
 #[derive(Resource, Default)]
 struct Focus(usize);
 
-#[derive(Component)]
-struct CreditsPanel;
-
-/// Krediler paneli açıkken diğer ekranlar girdiyi yok saysın diye dışarıya açık işaret
-#[derive(Component)]
-pub struct CreditsOpen;
-
 pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
@@ -42,29 +34,12 @@ impl Plugin for MenuPlugin {
             .add_systems(Update, main_menu_input.run_if(in_state(GameState::MainMenu)))
             .add_systems(OnEnter(GameState::StageSelect), (reset_focus, stage_menu).chain())
             .add_systems(Update, stage_menu_input.run_if(in_state(GameState::StageSelect)))
-            .add_systems(Update, paint_options.run_if(menus))
-            .add_systems(
-                Update,
-                toggle_credits.run_if(
-                    in_state(GameState::MainMenu)
-                        .or_else(in_state(GameState::GameOver))
-                        .or_else(in_state(GameState::Victory)),
-                ),
-            )
-            .add_systems(OnExit(GameState::MainMenu), close_credits)
-            .add_systems(OnExit(GameState::GameOver), close_credits)
-            .add_systems(OnExit(GameState::Victory), close_credits);
+            .add_systems(Update, paint_options.run_if(menus));
     }
 }
 
 fn reset_focus(mut focus: ResMut<Focus>) {
     focus.0 = 0;
-}
-
-fn close_credits(mut commands: Commands, open: Query<Entity, With<CreditsPanel>>) {
-    for e in &open {
-        commands.entity(e).despawn();
-    }
 }
 
 // ---------- Ortak parçalar ----------
@@ -74,8 +49,8 @@ struct Item {
     head: String,
     desc: String,
     locked: bool,
-    /// Varsa seçeneğin solunda büyük gösterilir (ör. boss görseli)
-    image: Option<ImageNode>,
+    /// Varsa seçeneğin solunda büyük gösterilir (ör. boss görseli): görsel ve kare boyutu
+    image: Option<(ImageNode, Vec2)>,
 }
 
 impl Item {
@@ -83,6 +58,9 @@ impl Item {
         Self { head: head.into(), desc: String::new(), locked: false, image: None }
     }
 }
+
+/// Seçenek görselinin yuva boyu
+const IMAGE_SLOT: f32 = 80.0;
 
 /// Tam ekran menü iskeleti: (logo), başlık, alt başlık, seçenekler, alt not.
 #[allow(clippy::too_many_arguments)]
@@ -140,9 +118,20 @@ fn spawn_menu(
                     BorderColor::all(EDGE),
                 ))
                 .with_children(|row| {
-                    if let Some(image) = item.image {
+                    if let Some((image, size)) = item.image {
                         let tint = if locked { Color::srgb(0.12, 0.12, 0.15) } else { Color::WHITE };
-                        row.spawn((ImageNode { color: tint, ..image }, Node { width: Val::Px(80.0), height: Val::Px(80.0), ..default() }));
+                        // Oranı bozmadan 80x80'lik yuvaya sığdır
+                        let size = size * (IMAGE_SLOT / size.max_element());
+                        row.spawn(Node {
+                            width: Val::Px(IMAGE_SLOT),
+                            height: Val::Px(IMAGE_SLOT),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::FlexEnd,
+                            ..default()
+                        })
+                        .with_children(|slot| {
+                            slot.spawn((ImageNode { color: tint, ..image }, Node { width: Val::Px(size.x), height: Val::Px(size.y), ..default() }));
+                        });
                     }
                     row.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), ..default() })
                         .with_children(|b| {
@@ -237,7 +226,6 @@ fn main_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServe
                 desc: format!("{}: {} / {}", crate::lang::t("Tamamlanan", "Completed"), save.goals.count_ones(), crate::goals::GOALS.len()),
                 ..Item::text(crate::lang::t("Görevler ve Hatıralar", "Goals and Memories"))
             },
-            Item::text(crate::lang::t("Krediler", "Credits")),
             Item::text(crate::lang::t("Çıkış", "Quit")),
         ],
         crate::lang::t("Klavye: WASD + Enter  •  Kol: sol çubuk + A / Çarpı  •  Esc / Start: duraklat        v0.4", "Keyboard: WASD + Enter  •  Pad: left stick + A / Cross  •  Esc / Start: pause        v0.4"),
@@ -250,15 +238,10 @@ fn main_menu_input(
     inputs: Res<Inputs>,
     mut focus: ResMut<Focus>,
     options: Query<(&Interaction, &MenuOption)>,
-    credits: Query<(), With<CreditsPanel>>,
-    mut commands: Commands,
     mut next: ResMut<NextState<GameState>>,
     mut back: ResMut<SettingsReturn>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if !credits.is_empty() {
-        return;
-    }
     match chosen(&inputs, &mut focus, &options) {
         Some(0) => next.set(GameState::CharacterSelect),
         Some(1) => next.set(GameState::SkillTree),
@@ -268,8 +251,7 @@ fn main_menu_input(
         }
         Some(3) => next.set(GameState::Story),
         Some(4) => next.set(GameState::Goals),
-        Some(5) => spawn_credits(&mut commands),
-        Some(6) => {
+        Some(5) => {
             exit.write(AppExit::Success);
         }
         _ => {}
@@ -278,7 +260,7 @@ fn main_menu_input(
 
 // ---------- Bölüm seçimi ----------
 
-fn stage_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServer>) {
+fn stage_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServer>, enemies: Res<crate::enemy::EnemyArt>) {
     let options = STAGES
         .iter()
         .enumerate()
@@ -291,7 +273,7 @@ fn stage_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServ
                 if crate::lang::en() { format!("{}  •  Boss: minute {}{}", crate::lang::tx(s.desc), s.boss_minute, best) } else { format!("{}  •  Boss: {}. dakika{}", s.desc, s.boss_minute, best) }
             };
             // Bölümün boss'unu göster: ne ile karşılaşacağın belli olsun
-            let image = Some(Art::load(s.boss.cell(), &server).ui());
+            let image = Some(enemies.get(s.boss).portrait());
             Item { head: crate::lang::tx(s.name).into(), desc, locked, image }
         })
         .collect();
@@ -357,71 +339,5 @@ fn stage_menu_input(
         sel.tier = sel.tier.min(save.tiers.get(i).copied().unwrap_or(0));
         // Partide hikayesi anlatılmamış kahraman varsa önce onu dinle
         next.set(if story.for_party(&sel, &save) { GameState::Story } else { GameState::Starting });
-    }
-}
-
-// ---------- Krediler ----------
-
-/// DawnLike CC-BY 4.0: oyunda kullanıldığı sürece isim vermek zorunlu.
-const CREDITS: &str = "\
-GÖRSEL
-DawnLike 16x16 Universal Rogue-like Tileset v1.81
-DragonDePlatino  •  palet: DawnBringer  •  CC-BY 4.0
-opengameart.org/content/dawnlike-16x16-universal-rogue-like-tileset-v181
-
-Teşekkürler!";
-
-fn spawn_credits(commands: &mut Commands) {
-    commands
-        .spawn((
-            CreditsPanel,
-            CreditsOpen,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(16.0),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.02, 0.02, 0.05, 0.97)),
-            GlobalZIndex(40),
-        ))
-        .with_children(|p| {
-            p.spawn((Text(crate::lang::t("KREDİLER", "CREDITS").into()), TextFont::from_font_size(40.0), TextColor(GOLD)));
-            p.spawn((
-                Text(CREDITS.into()),
-                TextFont::from_font_size(18.0),
-                TextColor(Color::WHITE),
-                TextLayout::justify(Justify::Center),
-            ));
-            p.spawn((Text(crate::lang::t("Geri / Onay: kapat", "Back / Confirm: close").into()), TextFont::from_font_size(14.0), TextColor(GREY)));
-        });
-}
-
-/// Krediler paneli: C tuşu açar/kapatır; açıkken Geri ya da Onay kapatır.
-fn toggle_credits(
-    mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
-    inputs: Res<Inputs>,
-    open: Query<Entity, With<CreditsPanel>>,
-    mut opened_this_frame: Local<bool>,
-) {
-    if let Ok(e) = open.single() {
-        // Açıldığı karede aynı Onay basışıyla hemen kapanmasın
-        if *opened_this_frame {
-            *opened_this_frame = false;
-            return;
-        }
-        if inputs.just(Action::Back) || inputs.just(Action::Confirm) || keys.just_pressed(KeyCode::KeyC) {
-            commands.entity(e).despawn();
-        }
-    } else {
-        *opened_this_frame = true;
-        if keys.just_pressed(KeyCode::KeyC) {
-            spawn_credits(&mut commands);
-        }
     }
 }

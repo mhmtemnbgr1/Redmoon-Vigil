@@ -1,9 +1,8 @@
 //! Saldırı efektleri: mermi görselleri, isabet kıvılcımları ve patlamalar.
 //!
-//! Pixlender efekt sayfaları kullanılır; özel sayfası olmayan türler DawnLike'ın
-//! `Objects/Effect0/1.png` ve `Items/Ammo.png` hücrelerinden çizilir.
+//! Hepsi Movix ile üretilen efekt sayfaları (`assets/chars/efektler`).
 
-use crate::sprites::{Anim2, Art, Cell, Clip};
+use crate::sprites::{Anim2, Clip};
 use crate::{GameEntity, GameState};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -38,8 +37,6 @@ pub enum Fx {
     Skull,
     /// Ateş iblisi, iblis, ejderha: ateş topu
     Fireball,
-    /// Ejderha nefesi: alev
-    Flame,
     /// Örümcek ağı
     Web,
     /// Vampir Lordu: kan küresi
@@ -63,31 +60,37 @@ pub enum Fx {
 }
 
 impl Fx {
-    /// (görsel, ekrandaki boyut, görselin sağa bakması için dönüş, kendi etrafında dönme hızı)
-    fn look(self) -> (Cell, f32, f32, f32) {
-        let e = |c, r| Cell::anim("Objects/Effect", c, r);
+    /// Mermi olarak ekrandaki yaklaşık boy (piksel); sayfa tam sayı katına yuvarlanır
+    fn size(self) -> f32 {
         match self {
-            // Yatay kuyruklu küre: kafası sağda
-            Fx::MagicBolt => (e(5, 18), 32.0, 0.0, 0.0),
-            // Ok: ucu sol alta (225°) bakıyor
-            Fx::Arrow => (Cell::still("Items/Ammo", 0, 2), 32.0, -1.25 * PI, 0.0),
-            Fx::Bone => (e(0, 25), 28.0, 0.0, 12.0),
-            Fx::Skull => (e(0, 23), 28.0, 0.0, 0.0),
-            Fx::Fireball => (e(1, 24), 24.0, 0.0, 0.0),
-            Fx::Flame => (e(1, 21), 28.0, 0.0, 0.0),
-            Fx::Web => (e(0, 24), 22.0, 0.0, 4.0),
-            Fx::Blood => (e(5, 24), 22.0, 0.0, 0.0),
-            Fx::Ice => (e(2, 21), 52.0, 0.0, 6.0),
-            Fx::Shadow => (e(3, 24), 24.0, 0.0, 0.0),
-            Fx::Spark => (e(6, 21), 28.0, 0.0, 0.0),
-            Fx::Holy => (e(7, 22), 64.0, 0.0, 0.0),
-            // Patlamalar 3x3 hücrelik; hücre konumu sol üst köşe
-            Fx::BlastFire => (e(0, 0), 96.0, 0.0, 0.0),
-            Fx::BlastFrost => (e(3, 6), 96.0, 0.0, 0.0),
-            Fx::BlastDark => (e(0, 3), 96.0, 0.0, 0.0),
-            // Yalnızca sayfadan çizilirler (hücre kullanılmaz)
-            Fx::Lightning => (e(6, 21), 144.0, 0.0, 0.0),
-            Fx::Heal => (e(6, 21), 64.0, 0.0, 0.0),
+            Fx::Fireball | Fx::Shadow => 24.0,
+            Fx::Bone | Fx::Skull | Fx::Spark => 28.0,
+            Fx::MagicBolt | Fx::Arrow | Fx::Web | Fx::Blood => 32.0,
+            Fx::Ice => 52.0,
+            Fx::Holy | Fx::Heal => 64.0,
+            Fx::BlastFire | Fx::BlastFrost | Fx::BlastDark => 96.0,
+            Fx::Lightning => 144.0,
+        }
+    }
+
+    fn sheet(self) -> &'static str {
+        match self {
+            Fx::MagicBolt => "efektler/rv_sihir_oku_16_three_quarter",
+            Fx::Arrow => "efektler/ok_14_three_quarter_3b",
+            Fx::Bone => "efektler/rv_kemik_16_three_quarter",
+            Fx::Skull => "efektler/rv_kurukafa_16_three_quarter",
+            Fx::Fireball => "efektler/ates_topu_16_three_quarter_3b",
+            Fx::Web => "efektler/rv_ag_16_three_quarter",
+            Fx::Blood => "efektler/rv_kan_16_three_quarter",
+            Fx::Ice => "efektler/buz_kristali_12_three_quarter_3b",
+            Fx::Shadow => "efektler/karanlik_mermi_16_three_quarter_3b",
+            Fx::Spark => "efektler/rv_kivilcim_16_three_quarter",
+            Fx::Holy => "efektler/iyilesme_alani_yesil_24_three_quarter_3b",
+            Fx::BlastFire => "efektler/bomba_patlama_32_three_quarter",
+            Fx::BlastFrost => "efektler/buz_patlama_24_three_quarter_3b",
+            Fx::BlastDark => "efektler/rv_karanlik_patlama_48_three_quarter",
+            Fx::Lightning => "efektler/simsek_carpma_48_three_quarter",
+            Fx::Heal => "efektler/iyilesme_32_three_quarter",
         }
     }
 
@@ -100,14 +103,13 @@ impl Fx {
     }
 }
 
-const ALL_FX: [Fx; 17] = [
+const ALL_FX: [Fx; 16] = [
     Fx::Holy,
     Fx::MagicBolt,
     Fx::Arrow,
     Fx::Bone,
     Fx::Skull,
     Fx::Fireball,
-    Fx::Flame,
     Fx::Web,
     Fx::Blood,
     Fx::Ice,
@@ -120,83 +122,43 @@ const ALL_FX: [Fx; 17] = [
     Fx::Heal,
 ];
 
-/// Efekt sayfası (Pixlender ya da Movix) (varsa DawnLike hücresinin yerine kullanılır)
-fn sheet_of(fx: Fx) -> Option<&'static str> {
-    match fx {
-        Fx::Arrow => Some("efektler/ok_14_three_quarter_3b"),
-        Fx::Fireball => Some("efektler/ates_topu_16_three_quarter_3b"),
-        Fx::Shadow => Some("efektler/karanlik_mermi_16_three_quarter_3b"),
-        Fx::BlastFire => Some("efektler/bomba_patlama_32_three_quarter"),
-        Fx::Ice => Some("efektler/buz_kristali_12_three_quarter_3b"),
-        Fx::BlastFrost => Some("efektler/buz_patlama_24_three_quarter_3b"),
-        Fx::Holy => Some("efektler/iyilesme_alani_yesil_24_three_quarter_3b"),
-        Fx::Lightning => Some("efektler/simsek_carpma_48_three_quarter"),
-        Fx::Heal => Some("efektler/iyilesme_32_three_quarter"),
-        _ => None,
-    }
-}
-
-/// Bir efektin görseli
-enum FxLook {
-    Cell(Art),
-    Sheet(Clip),
-}
-
-impl FxLook {
-    /// Buz tam 2× çizilir; diğer sayfalar tam sayı katına yuvarlanır.
-    fn make(&self, fx: Fx, size: f32) -> ((Sprite, Anchor), Anim2) {
-        match self {
-            FxLook::Cell(art) => ((art.sprite(size), Anchor::CENTER), Anim2::new(art, 0.0)),
-            FxLook::Sheet(clip) => {
-                let biggest = clip.info.frame[0].max(clip.info.frame[1]) as f32;
-                // Çok büyütülünce pikseller kaba durur: en fazla 4 kat
-                let scale = if fx.world_pixels() { crate::ground::SCALE } else { (size / biggest).round().clamp(1.0, 4.0) };
-                // Buz kristalinin yön satırını `projectile` seçer.
-                (clip.sprite(scale, 0), Anim2::sheet(clip, 0))
-            }
-        }
-    }
+/// Buz tam 2× çizilir; diğer sayfalar tam sayı katına yuvarlanır.
+fn make(clip: &Clip, fx: Fx, size: f32) -> ((Sprite, Anchor), Anim2) {
+    let biggest = clip.info.frame[0].max(clip.info.frame[1]) as f32;
+    // Çok büyütülünce pikseller kaba durur: en fazla 4 kat
+    let scale = if fx.world_pixels() { crate::ground::SCALE } else { (size / biggest).round().clamp(1.0, 4.0) };
+    // Buz kristalinin yön satırını `projectile` seçer.
+    (clip.sprite(scale, 0), Anim2::sheet(clip, 0))
 }
 
 #[derive(Resource)]
-pub struct FxArt(HashMap<Fx, FxLook>);
+pub struct FxArt(HashMap<Fx, Clip>);
 
 impl FxArt {
-    /// Mermi gibi kullanılacak görsel: (sprite, animasyon, dönüş düzeltmesi, dönme hızı)
-    pub fn sprite(&self, fx: Fx, scale: f32) -> ((Sprite, Anchor), Anim2, f32, f32) {
-        let (_, size, rot, spin) = fx.look();
-        let look = &self.0[&fx];
-        let (sprite, anim) = look.make(fx, size * scale);
-        // Yeni sayfalarda görsel zaten sağa bakar ve dönmez
-        let (rot, spin) = if matches!(look, FxLook::Sheet(_)) { (0.0, 0.0) } else { (rot, spin) };
-        (sprite, anim, rot, spin)
+    /// Mermi gibi kullanılacak görsel (sağa bakar): (sprite, animasyon)
+    pub fn sprite(&self, fx: Fx, scale: f32) -> ((Sprite, Anchor), Anim2) {
+        make(&self.0[&fx], fx, fx.size() * scale)
     }
 
-    /// Buz kristalinde pikseli döndürmek yerine sayfanın sekiz yönünden birini seçer.
-    pub fn projectile(&self, fx: Fx, dir: Vec2) -> ((Sprite, Anchor), Anim2, Quat, f32) {
+    /// Uçuş yönüne çevrilmiş mermi. Buz kristalinde pikseli döndürmek yerine sayfanın sekiz
+    /// yönünden biri seçilir; alevli kurukafa hep dik durur.
+    pub fn projectile(&self, fx: Fx, dir: Vec2) -> ((Sprite, Anchor), Anim2, Quat) {
         if fx == Fx::Ice {
-            if let FxLook::Sheet(clip) = &self.0[&fx] {
-                // Sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7; dünya y ekseni yukarı.
-                let row = (-(dir.to_angle() / (PI / 4.0)).round() as i32).rem_euclid(8) as u32;
-                return (clip.sprite(crate::ground::SCALE, clip.row_index(row, 0)), Anim2::sheet(clip, row), Quat::IDENTITY, 0.0);
-            }
+            let clip = &self.0[&fx];
+            // Sağ=0, ön-sağ=1, ön=2 ... arka-sağ=7; dünya y ekseni yukarı.
+            let row = (-(dir.to_angle() / (PI / 4.0)).round() as i32).rem_euclid(8) as u32;
+            return (clip.sprite(crate::ground::SCALE, clip.row_index(row, 0)), Anim2::sheet(clip, row), Quat::IDENTITY);
         }
-        let (sprite, anim, rot, spin) = self.sprite(fx, 1.0);
-        (sprite, anim, Quat::from_rotation_z(dir.to_angle() + rot), spin)
+        let (sprite, anim) = self.sprite(fx, 1.0);
+        let rotation = if fx == Fx::Skull { Quat::IDENTITY } else { Quat::from_rotation_z(dir.to_angle()) };
+        (sprite, anim, rotation)
     }
 }
 
-/// Kendi etrafında döner (kemik, ağ)
-#[derive(Component)]
-pub struct Spin(pub f32);
-
-/// Kısa ömürlü efekt: büyüyüp söner
+/// Kısa ömürlü efekt: sayfa animasyonu bitince silinir
 #[derive(Component)]
 struct Burst {
     life: f32,
-    max: f32,
-    /// Sayfa animasyonu büyüyüp sönmeyi kendi içinde çiziyor
-    sheet: bool,
 }
 
 /// Efekt isteği
@@ -217,28 +179,12 @@ impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<BurstMsg>()
             .add_systems(Startup, load)
-            .add_systems(Update, (spawn_bursts, tick_bursts, spin).run_if(in_state(GameState::Playing)));
+            .add_systems(Update, (spawn_bursts, tick_bursts).run_if(in_state(GameState::Playing)));
     }
 }
 
 fn load(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>) {
-    let map = ALL_FX
-        .iter()
-        .map(|fx| {
-            if let Some(key) = sheet_of(*fx) {
-                return (*fx, FxLook::Sheet(Clip::load(crate::sheets::sheet(key), &server, &mut layouts)));
-            }
-            let (cell, ..) = fx.look();
-            let mut art = Art::load(cell, &server);
-            if fx.big() {
-                // 48x48'lik patlama
-                let x = cell.col as f32 * 16.0;
-                let y = cell.row as f32 * 16.0;
-                art.rect = Rect::new(x, y, x + 48.0, y + 48.0);
-            }
-            (*fx, FxLook::Cell(art))
-        })
-        .collect();
+    let map = ALL_FX.iter().map(|fx| (*fx, Clip::load(crate::sheets::sheet(fx.sheet()), &server, &mut layouts))).collect();
     commands.insert_resource(FxArt(map));
 }
 
@@ -259,17 +205,9 @@ fn spawn_bursts(mut commands: Commands, art: Res<FxArt>, mut reader: MessageRead
 }
 
 fn burst(art: &FxArt, fx: Fx, size: f32) -> impl Bundle {
-    let look = &art.0[&fx];
-    let (sprite, anim) = look.make(fx, size);
-    let (sheet, life) = match look {
-        FxLook::Sheet(clip) => (true, clip.info.durations.iter().sum()),
-        FxLook::Cell(_) => (false, match fx {
-            Fx::Holy => 0.6,
-            f if f.big() => 0.45,
-            _ => 0.22,
-        }),
-    };
-    (Burst { life, max: life, sheet }, GameEntity, sprite, anim)
+    let clip = &art.0[&fx];
+    let (sprite, anim) = make(clip, fx, size);
+    (Burst { life: clip.info.durations.iter().sum() }, GameEntity, sprite, anim)
 }
 
 /// İyileşen oyuncunun üstünde, onunla birlikte hareket eden şifa efekti
@@ -278,26 +216,14 @@ pub fn spawn_heal(commands: &mut Commands, art: &FxArt, player: Entity) {
     commands.spawn((burst(art, Fx::Heal, 64.0), ChildOf(player), Transform::from_xyz(0.0, -26.0, 0.5)));
 }
 
-fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Burst, &mut Sprite, &mut Transform)>) {
-    for (e, mut b, mut sprite, mut t) in &mut q {
+fn tick_bursts(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Burst, &mut Sprite)>) {
+    for (e, mut b, mut sprite) in &mut q {
         b.life -= time.delta_secs();
         if b.life <= 0.0 {
             commands.entity(e).despawn();
             continue;
         }
-        if b.sheet {
-            sprite.color = Color::WHITE.with_alpha(alpha());
-            continue;
-        }
-        let k = 1.0 - b.life / b.max;
-        t.scale = Vec3::splat(0.7 + k * 0.5);
-        sprite.color = Color::WHITE.with_alpha((1.0 - k * k).clamp(0.0, 1.0) * alpha());
-    }
-}
-
-fn spin(time: Res<Time>, mut q: Query<(&Spin, &mut Transform)>) {
-    for (s, mut t) in &mut q {
-        t.rotate_z(s.0 * time.delta_secs());
+        sprite.color = Color::WHITE.with_alpha(alpha());
     }
 }
 
@@ -307,20 +233,30 @@ mod tests {
     use std::time::Duration;
 
     fn clip(fx: Fx) -> Clip {
-        Clip { image: default(), layout: default(), info: crate::sheets::sheet(sheet_of(fx).unwrap()) }
+        Clip { image: default(), layout: default(), info: crate::sheets::sheet(fx.sheet()) }
+    }
+
+    #[test]
+    fn her_efektin_sayfasi_tanimla_uyusuyor() {
+        for fx in ALL_FX {
+            let info = crate::sheets::sheet(fx.sheet());
+            let path = format!("{}/assets/chars/{}.png", env!("CARGO_MANIFEST_DIR"), info.key);
+            let bytes = std::fs::read(&path).expect(&path);
+            let at = |o: usize| u32::from_be_bytes(bytes[o..o + 4].try_into().unwrap());
+            assert_eq!((at(16), at(20)), (info.frame[0] * info.frames, info.frame[1] * info.dirs), "{}", info.key);
+        }
     }
 
     #[test]
     fn buz_mermisi_sekiz_yonde_donmeden_iki_kat_cizilir() {
         let clip = clip(Fx::Ice);
-        let art = FxArt(HashMap::from([(Fx::Ice, FxLook::Sheet(clip.clone()))]));
+        let art = FxArt(HashMap::from([(Fx::Ice, clip.clone())]));
         for row in 0..8 {
             let dir = Vec2::from_angle(-(row as f32) * PI / 4.0);
-            let ((sprite, _), _, rotation, spin) = art.projectile(Fx::Ice, dir);
+            let ((sprite, _), _, rotation) = art.projectile(Fx::Ice, dir);
             assert_eq!(sprite.custom_size, Some(Vec2::new(34.0, 18.0)));
             assert_eq!(sprite.texture_atlas.unwrap().index, clip.row_index(row, 0));
             assert_eq!(rotation, Quat::IDENTITY);
-            assert_eq!(spin, 0.0);
         }
     }
 
@@ -328,7 +264,7 @@ mod tests {
     fn buz_patlamasi_alan_buyuklugunden_ve_zamandan_bagimsiz_iki_kat_kalir() {
         let mut app = App::new();
         app.insert_resource(Time::<()>::default())
-            .insert_resource(FxArt(HashMap::from([(Fx::BlastFrost, FxLook::Sheet(clip(Fx::BlastFrost)))])))
+            .insert_resource(FxArt(HashMap::from([(Fx::BlastFrost, clip(Fx::BlastFrost))])))
             .add_message::<BurstMsg>()
             .add_systems(Update, (spawn_bursts, tick_bursts).chain());
         for size in [96.0, 144.0, 464.0] {

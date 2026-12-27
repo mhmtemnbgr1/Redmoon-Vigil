@@ -67,7 +67,3 @@ cargo run --release
 | Duraklat | Esc | Start / Options |
 
 Tuşlar oyun içinde **Ayarlar > Kontroller ve tuş atama** ekranından değiştirilebilir.
-
-## Krediler
-
-Oyun, DragonDePlatino'nun DawnLike tileset'ini kullanır (CC-BY 4.0); ayrıntı için bkz. [CREDITS.md](CREDITS.md).

@@ -8,7 +8,8 @@ use crate::items::{Inventory, Mark, PassiveKind, WeaponSlot};
 use crate::player::{Downed, Player, PlayerState, Stats};
 use crate::spatial::EnemyGrid;
 use crate::strips::{Art as Strip, Strips};
-use crate::sprites::{Art, Cell};
+use crate::icons;
+use crate::sprites::Art;
 use crate::{GameEntity, GameSet};
 use crate::sfx::{PlaySfx, Sfx};
 use bevy::prelude::*;
@@ -437,9 +438,9 @@ impl Plugin for WeaponsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
                 commands.insert_resource(WeaponArt {
-                    dagger: Art::load(Cell::still("Items/ShortWep", 0, 0), &server),
-                    axe: Art::load(Cell::still("Items/MedWep", 0, 1), &server),
-                    flask: Art::load(Cell::still("Items/Potion", 5, 2), &server),
+                    dagger: Art::load(icons::KNIFE, &server),
+                    axe: Art::load(icons::AXE, &server),
+                    flask: Art::load(icons::HOLY_WATER, &server),
                 });
             })
             .add_systems(Update, (boomerangs, move_projectiles).chain().in_set(GameSet::Movement))
@@ -449,10 +450,10 @@ impl Plugin for WeaponsPlugin {
 }
 
 
-/// Silah görselleri (DawnLike)
+/// Silah görselleri (simge sayfasından)
 #[derive(Resource)]
 struct WeaponArt {
-    /// Ucu sol üste (135°) bakan hançer
+    /// Ucu sağ üste (45°) bakan hançer
     dagger: Art,
     /// Balta (dönen silah)
     axe: Art,
@@ -582,8 +583,8 @@ fn fire_weapons(
                 for i in 0..w.amount as usize {
                     let target = targets[i % targets.len()];
                     let dir = (target - ppos).normalize_or(Vec2::X);
-                    let ((bolt, _), anim, rot, _) = fx.sprite(crate::fx::Fx::MagicBolt, 1.0);
-                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 10.0, bolt, rot, pid, WeaponKind::MagicBolt);
+                    let ((bolt, _), anim) = fx.sprite(crate::fx::Fx::MagicBolt, 1.0);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 10.0, bolt, 0.0, pid, WeaponKind::MagicBolt);
                     commands.entity(id).insert(anim);
                 }
             }
@@ -604,7 +605,7 @@ fn fire_weapons(
                         (side * k * 10.0 - dir * (i as f32 * 6.0), dir)
                     };
                     // Hançerin ucu sol üste (135°) bakıyor; uçuş yönüne çevirmek için -135°
-                    spawn_projectile(&mut commands, ppos + off, aim, &w, 12.0, art.dagger.sprite(48.0), -3.0 * FRAC_PI_4, pid, WeaponKind::Knife);
+                    spawn_projectile(&mut commands, ppos + off, aim, &w, 12.0, art.dagger.sprite(48.0), -FRAC_PI_4, pid, WeaponKind::Knife);
                 }
             }
             WeaponKind::Lightning => {
@@ -687,8 +688,8 @@ fn fire_weapons(
                 for _ in 0..w.amount {
                     let target = list[rng.index(list.len())];
                     let dir = (target - ppos).normalize_or(Vec2::X);
-                    let ((ball, anchor), anim, rot, _) = fx.sprite(crate::fx::Fx::Fireball, 1.4);
-                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 11.0, ball, rot, pid, WeaponKind::FireWand);
+                    let ((ball, anchor), anim) = fx.sprite(crate::fx::Fx::Fireball, 1.4);
+                    let id = spawn_projectile(&mut commands, ppos, dir, &w, 11.0, ball, 0.0, pid, WeaponKind::FireWand);
                     commands.entity(id).insert((anim, anchor, Explosive(45.0 * w.area)));
                 }
             }

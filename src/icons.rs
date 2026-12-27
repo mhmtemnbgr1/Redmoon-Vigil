@@ -1,53 +1,116 @@
-//! Silah, pasif ve güçlendirme ikonları (DawnLike Items sayfalarından).
+//! Simge sayfasının (`assets/ui/simgeler.png`) satırları: silah, pasif, güçlendirme ve
+//! toplanabilir simgeleri.
 
 use crate::items::PassiveKind;
-use crate::sprites::Cell;
+use crate::sprites::Icon;
 use crate::weapons::WeaponKind;
 
-const fn item(sheet: &'static str, col: u32, row: u32) -> Cell {
-    Cell::still(sheet, col, row)
-}
+/// Sayfadaki sırayla; sayfa yeniden üretilirse sıra korunmalı
+pub const MAGIC_WAND: Icon = Icon(0);
+pub const FIRE_STAFF: Icon = Icon(1);
+pub const BOLT_STAFF: Icon = Icon(2);
+pub const FROST_RING: Icon = Icon(3);
+pub const KNIFE: Icon = Icon(4);
+pub const SWORD: Icon = Icon(5);
+pub const HALO: Icon = Icon(6);
+pub const AXE: Icon = Icon(7);
+pub const HOLY_WATER: Icon = Icon(8);
+pub const POTION: Icon = Icon(9);
+pub const BOOMERANG: Icon = Icon(10);
+pub const WHIP: Icon = Icon(11);
+pub const TRAP: Icon = Icon(12);
+pub const QUAKE: Icon = Icon(13);
+pub const SHIELD: Icon = Icon(14);
+pub const LANCE: Icon = Icon(15);
+pub const SUN_PILLAR: Icon = Icon(16);
+pub const RING: Icon = Icon(17);
+pub const MAGNIFIER: Icon = Icon(18);
+pub const HOURGLASS: Icon = Icon(19);
+pub const BOOT: Icon = Icon(20);
+pub const MAGNET: Icon = Icon(21);
+pub const HEART: Icon = Icon(22);
+pub const AMULET: Icon = Icon(23);
+pub const HERB: Icon = Icon(24);
+pub const MIRRORS: Icon = Icon(25);
+pub const FANG: Icon = Icon(26);
+pub const CLOVER: Icon = Icon(27);
+pub const EYE: Icon = Icon(28);
+pub const BUBBLE: Icon = Icon(29);
+pub const THORNS: Icon = Icon(30);
+pub const BREASTPLATE: Icon = Icon(31);
+pub const CANDLE: Icon = Icon(32);
+pub const SWIFT_ARROW: Icon = Icon(33);
+pub const CLOCK: Icon = Icon(34);
+pub const GROWTH_BOOK: Icon = Icon(35);
+pub const SKULL: Icon = Icon(36);
+pub const FEATHER: Icon = Icon(37);
+pub const STAR: Icon = Icon(38);
+pub const HORN: Icon = Icon(39);
+pub const BROKEN_FANG: Icon = Icon(40);
+pub const DICE: Icon = Icon(41);
+pub const SKIP_ARROWS: Icon = Icon(42);
+pub const BAN: Icon = Icon(43);
+pub const KEY: Icon = Icon(44);
+pub const CHEST: Icon = Icon(45);
+pub const COIN: Icon = Icon(46);
+pub const GOLD: Icon = Icon(47);
+pub const BOMB: Icon = Icon(48);
+pub const GEM_BLUE: Icon = Icon(49);
+pub const GEM_GREEN: Icon = Icon(50);
+pub const GEM_RED: Icon = Icon(51);
 
-pub fn weapon(k: WeaponKind) -> Cell {
+pub fn weapon(k: WeaponKind) -> Icon {
     match k {
-        WeaponKind::MagicBolt => item("Items/Wand", 2, 0),
-        WeaponKind::Knife => item("Items/ShortWep", 0, 0),
-        WeaponKind::Aura => item("Items/Light", 4, 0),
-        WeaponKind::Orbit => item("Items/MedWep", 0, 1),
-        WeaponKind::Lightning => item("Items/Wand", 5, 0),
-        WeaponKind::HolyWater => item("Items/Potion", 5, 2),
-        WeaponKind::Boomerang => item("Items/Wand", 7, 2),
-        WeaponKind::FireWand => item("Items/Wand", 1, 0),
-        WeaponKind::Whip => item("Items/LongWep", 0, 0),
-        WeaponKind::Trap => item("Items/Tool", 3, 2),
-        WeaponKind::Frost => item("Items/Wand", 3, 2),
-        WeaponKind::Sword => item("Items/MedWep", 0, 0),
-        WeaponKind::Quake => item("Items/Rock", 2, 1),
-        WeaponKind::Shield => item("Items/Shield", 4, 0),
-        WeaponKind::Lance => item("Items/LongWep", 7, 0),
-        WeaponKind::Smite => item("Items/Light", 2, 0),
+        WeaponKind::MagicBolt => MAGIC_WAND,
+        WeaponKind::Knife => KNIFE,
+        WeaponKind::Aura => HALO,
+        WeaponKind::Orbit => AXE,
+        WeaponKind::Lightning => BOLT_STAFF,
+        WeaponKind::HolyWater => HOLY_WATER,
+        WeaponKind::Boomerang => BOOMERANG,
+        WeaponKind::FireWand => FIRE_STAFF,
+        WeaponKind::Whip => WHIP,
+        WeaponKind::Trap => TRAP,
+        WeaponKind::Frost => FROST_RING,
+        WeaponKind::Sword => SWORD,
+        WeaponKind::Quake => QUAKE,
+        WeaponKind::Shield => SHIELD,
+        WeaponKind::Lance => LANCE,
+        WeaponKind::Smite => SUN_PILLAR,
     }
 }
 
-pub fn passive(k: PassiveKind) -> Cell {
+pub fn passive(k: PassiveKind) -> Icon {
     match k {
-        PassiveKind::Might => item("Items/Ring", 2, 0),
-        PassiveKind::Area => item("Items/Book", 6, 0),
-        PassiveKind::Cooldown => item("Items/Scroll", 3, 0),
-        PassiveKind::MoveSpeed => item("Items/Boot", 3, 0),
-        PassiveKind::Magnet => item("Items/Rock", 0, 0),
-        PassiveKind::MaxHp => item("Items/Flesh", 6, 0),
-        PassiveKind::Armor => item("Items/Shield", 2, 0),
-        PassiveKind::Recovery => item("Items/Potion", 0, 0),
-        PassiveKind::Amount => item("Items/Ammo", 0, 0),
-        PassiveKind::Lifesteal => item("Items/Flesh", 4, 0),
-        PassiveKind::Luck => item("Items/Amulet", 3, 1),
-        PassiveKind::Crit => item("Items/Ring", 4, 0),
-        PassiveKind::Ward => item("Items/Amulet", 1, 0),
-        PassiveKind::Thorns => item("Items/Armor", 1, 0),
-        PassiveKind::Faith => item("Items/Book", 1, 0),
+        PassiveKind::Might => RING,
+        PassiveKind::Area => MAGNIFIER,
+        PassiveKind::Cooldown => HOURGLASS,
+        PassiveKind::MoveSpeed => BOOT,
+        PassiveKind::Magnet => MAGNET,
+        PassiveKind::MaxHp => HEART,
+        PassiveKind::Armor => AMULET,
+        PassiveKind::Recovery => HERB,
+        PassiveKind::Amount => MIRRORS,
+        PassiveKind::Lifesteal => FANG,
+        PassiveKind::Luck => CLOVER,
+        PassiveKind::Crit => EYE,
+        PassiveKind::Ward => BUBBLE,
+        PassiveKind::Thorns => THORNS,
+        PassiveKind::Faith => CANDLE,
     }
 }
 
-pub const GOLD: Cell = item("Items/Money", 0, 1);
-pub const POTION: Cell = item("Items/Potion", 0, 0);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sayfa_butun_simgeleri_iceriyor() {
+        let path = format!("{}/assets/{}", env!("CARGO_MANIFEST_DIR"), crate::sprites::ICON_SHEET);
+        let bytes = std::fs::read(&path).expect(&path);
+        // PNG başlığındaki genişlik ve yükseklik: tek sütun, son satır GEM_RED
+        let at = |o: usize| u32::from_be_bytes(bytes[o..o + 4].try_into().unwrap());
+        let cell = crate::sprites::ICON_SIZE as u32;
+        assert_eq!((at(16), at(20)), (cell, (GEM_RED.0 + 1) * cell));
+    }
+}

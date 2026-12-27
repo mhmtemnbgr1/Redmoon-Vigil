@@ -231,7 +231,7 @@ fn evo_lines(c: Choice, inv: &Inventory) -> Vec<(String, Color)> {
 }
 
 /// (başlık, açıklama, ikon, yeni mi)
-fn describe(c: Choice, inv: &Inventory) -> (String, String, crate::sprites::Cell, bool) {
+fn describe(c: Choice, inv: &Inventory) -> (String, String, crate::sprites::Icon, bool) {
     match c {
         Choice::NewWeapon(k) => (k.name().into(), k.desc().into(), icons::weapon(k), true),
         Choice::UpWeapon(i) => {

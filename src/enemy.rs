@@ -5,7 +5,6 @@ use crate::player::{Downed, Player, Stats, centroid, nearest};
 use crate::rng::Rng;
 use crate::sfx::PlayMusic;
 use crate::spatial::EnemyGrid;
-use crate::sprites::Cell;
 use crate::stages::{BOSS_MUSIC, Selection};
 use crate::{GameEntity, GameSet, GameState, RunClock};
 use bevy::platform::collections::HashMap;
@@ -128,66 +127,57 @@ struct EnemyDef {
     radius: f32,
     xp: u32,
     kb_resist: f32,
-    /// DawnLike'taki görseli
-    cell: Cell,
     /// Ekrandaki boyutu (16'nın katı = en keskin)
     size: f32,
 }
 
 fn def(kind: EnemyKind) -> EnemyDef {
     use EnemyKind::*;
-    let d = |hp, damage, speed, radius, xp, kb_resist, cell, size| EnemyDef {
+    let d = |hp, damage, speed, radius, xp, kb_resist, size| EnemyDef {
         hp,
         damage,
         speed,
         radius,
         xp,
         kb_resist,
-        cell,
         size,
     };
-    let c = Cell::anim;
     match kind {
-        Bat => d(5.0, 5.0, 105.0, 9.0, 1, 0.0, c("Characters/Avian", 2, 11), 32.0),
-        Zombie => d(14.0, 8.0, 60.0, 13.0, 2, 0.2, c("Characters/Undead", 1, 0), 48.0),
-        Skeleton => d(25.0, 10.0, 80.0, 13.0, 3, 0.3, c("Characters/Undead", 0, 2), 48.0),
-        Wolf => d(18.0, 9.0, 115.0, 12.0, 2, 0.1, c("Characters/Dog", 0, 4), 48.0),
-        Ghost => d(16.0, 8.0, 90.0, 12.0, 2, 0.0, c("Characters/Undead", 0, 4), 48.0),
-        Imp => d(12.0, 8.0, 120.0, 10.0, 2, 0.0, c("Characters/Demon", 1, 4), 32.0),
-        Spider => d(22.0, 10.0, 95.0, 12.0, 3, 0.2, c("Characters/Pest", 1, 4), 48.0),
-        Brute => d(80.0, 16.0, 50.0, 20.0, 8, 0.7, c("Characters/Undead", 6, 0), 64.0),
-        Wraith => d(45.0, 14.0, 85.0, 14.0, 5, 0.4, c("Characters/Undead", 2, 5), 48.0),
-        VampireCount => d(55.0, 13.0, 90.0, 13.0, 7, 0.4, c("Characters/Undead", 1, 7), 48.0),
+        Bat => d(5.0, 5.0, 105.0, 9.0, 1, 0.0, 32.0),
+        Zombie => d(14.0, 8.0, 60.0, 13.0, 2, 0.2, 48.0),
+        Skeleton => d(25.0, 10.0, 80.0, 13.0, 3, 0.3, 48.0),
+        Wolf => d(18.0, 9.0, 115.0, 12.0, 2, 0.1, 48.0),
+        Ghost => d(16.0, 8.0, 90.0, 12.0, 2, 0.0, 48.0),
+        Imp => d(12.0, 8.0, 120.0, 10.0, 2, 0.0, 32.0),
+        Spider => d(22.0, 10.0, 95.0, 12.0, 3, 0.2, 48.0),
+        Brute => d(80.0, 16.0, 50.0, 20.0, 8, 0.7, 64.0),
+        Wraith => d(45.0, 14.0, 85.0, 14.0, 5, 0.4, 48.0),
+        VampireCount => d(55.0, 13.0, 90.0, 13.0, 7, 0.4, 48.0),
         // Sonradan eklenenler: boy, sayfadaki küçük/geniş gövdelere göre ayarlı
-        Boar => d(34.0, 12.0, 72.0, 14.0, 4, 0.4, c("Characters/Dog", 0, 4), 52.0),
-        Bloat => d(20.0, 17.0, 68.0, 13.0, 3, 0.2, c("Characters/Undead", 1, 0), 56.0),
-        Slime => d(42.0, 10.0, 55.0, 15.0, 4, 0.3, c("Characters/Pest", 1, 4), 56.0),
-        Slimeling => d(12.0, 7.0, 88.0, 9.0, 1, 0.1, c("Characters/Pest", 1, 4), 34.0),
-        Witch => d(34.0, 10.0, 62.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 48.0),
-        Shade => d(30.0, 14.0, 82.0, 12.0, 5, 0.2, c("Characters/Undead", 0, 4), 48.0),
-        Archer => d(22.0, 6.0, 75.0, 12.0, 5, 0.2, c("Characters/Humanoid", 1, 5), 48.0),
-        Necromancer => d(30.0, 6.0, 65.0, 12.0, 6, 0.2, c("Characters/Undead", 1, 3), 48.0),
-        FireImp => d(26.0, 6.0, 90.0, 11.0, 6, 0.1, c("Characters/Demon", 2, 3), 40.0),
-        Werewolf => d(600.0, 25.0, 85.0, 28.0, 60, 0.95, c("Characters/Dog", 1, 1), 80.0),
-        Demon => d(900.0, 30.0, 75.0, 30.0, 80, 0.95, c("Characters/Demon", 1, 1), 80.0),
-        VampireLord => d(4000.0, 35.0, 70.0, 40.0, 200, 1.0, c("Characters/Undead", 1, 7), 128.0),
-        Lich => d(6000.0, 40.0, 65.0, 40.0, 300, 1.0, c("Characters/Undead", 2, 6), 128.0),
-        Dragon => d(9000.0, 50.0, 60.0, 52.0, 500, 1.0, c("Characters/Reptile", 1, 3), 135.0),
-        OrcWarlord => d(7000.0, 45.0, 72.0, 44.0, 350, 1.0, c("Characters/Humanoid", 1, 5), 128.0),
-        BoneKing => d(7500.0, 42.0, 62.0, 40.0, 380, 1.0, c("Characters/Undead", 2, 6), 128.0),
-        DemonLord => d(9500.0, 50.0, 66.0, 44.0, 520, 1.0, c("Characters/Demon", 1, 1), 136.0),
+        Boar => d(34.0, 12.0, 72.0, 14.0, 4, 0.4, 52.0),
+        Bloat => d(20.0, 17.0, 68.0, 13.0, 3, 0.2, 56.0),
+        Slime => d(42.0, 10.0, 55.0, 15.0, 4, 0.3, 56.0),
+        Slimeling => d(12.0, 7.0, 88.0, 9.0, 1, 0.1, 34.0),
+        Witch => d(34.0, 10.0, 62.0, 12.0, 6, 0.2, 48.0),
+        Shade => d(30.0, 14.0, 82.0, 12.0, 5, 0.2, 48.0),
+        Archer => d(22.0, 6.0, 75.0, 12.0, 5, 0.2, 48.0),
+        Necromancer => d(30.0, 6.0, 65.0, 12.0, 6, 0.2, 48.0),
+        FireImp => d(26.0, 6.0, 90.0, 11.0, 6, 0.1, 40.0),
+        Werewolf => d(600.0, 25.0, 85.0, 28.0, 60, 0.95, 80.0),
+        Demon => d(900.0, 30.0, 75.0, 30.0, 80, 0.95, 80.0),
+        VampireLord => d(4000.0, 35.0, 70.0, 40.0, 200, 1.0, 128.0),
+        Lich => d(6000.0, 40.0, 65.0, 40.0, 300, 1.0, 128.0),
+        Dragon => d(9000.0, 50.0, 60.0, 52.0, 500, 1.0, 135.0),
+        OrcWarlord => d(7000.0, 45.0, 72.0, 44.0, 350, 1.0, 128.0),
+        BoneKing => d(7500.0, 42.0, 62.0, 40.0, 380, 1.0, 128.0),
+        DemonLord => d(9500.0, 50.0, 66.0, 44.0, 520, 1.0, 136.0),
         // Movix 2 boyutlu çizimler: boy / çizim boyu = piksel ölçeği (~2.6-3, diğer bosslar gibi iri)
-        SpiderQueen => d(2600.0, 26.0, 72.0, 44.0, 150, 1.0, c("Characters/Pest", 1, 4), 84.0),
-        StoneGolem => d(2800.0, 32.0, 48.0, 42.0, 170, 1.0, c("Characters/Undead", 6, 0), 125.0),
+        SpiderQueen => d(2600.0, 26.0, 72.0, 44.0, 150, 1.0, 84.0),
+        StoneGolem => d(2800.0, 32.0, 48.0, 42.0, 170, 1.0, 125.0),
     }
 }
 
 impl EnemyKind {
-    /// DawnLike hücresi (menülerde göstermek için)
-    pub fn cell(self) -> Cell {
-        def(self).cell
-    }
-
     pub fn name(self) -> &'static str {
         use EnemyKind::*;
         match self {
@@ -227,6 +217,13 @@ impl EnemyKind {
 /// Her düşman türünün yüklenmiş, 8 yönlü animasyonlu görseli.
 #[derive(Resource)]
 pub struct EnemyArt(HashMap<EnemyKind, crate::chars::CharSet>);
+
+impl EnemyArt {
+    /// Menülerde göstermek için
+    pub fn get(&self, kind: EnemyKind) -> &crate::chars::CharSet {
+        &self.0[&kind]
+    }
+}
 
 fn load_art(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>) {
     let map = ALL_KINDS.iter().map(|k| (*k, crate::chars::enemy_set(*k, &server, &mut layouts))).collect();
@@ -288,7 +285,7 @@ pub enum EnemyAi {
     Chase,
     /// Sabit yönde düz geçer (sürü olayı).
     Swarm(Vec2),
-    /// Oyuncudan kaçar, zikzak çizerek (gizli Platino).
+    /// Oyuncudan kaçar, zikzak çizerek (gizli Ay Tilkisi).
     Flee,
     /// Mesafeli durur, etrafında dolaşır ve ateş eder (bekleme süresiyle).
     Ranged { cooldown: f32 },
@@ -299,7 +296,9 @@ const RANGED_MIN: f32 = 220.0;
 const RANGED_MAX: f32 = 320.0;
 /// Bu mesafeden yakınsa ateş eder
 const RANGED_FIRE: f32 = 460.0;
-const RANGED_COOLDOWN: f32 = 2.2;
+const RANGED_COOLDOWN: f32 = 4.5;
+/// Nişancı mermisi: oyuncudan (170) yavaş
+const RANGED_BOLT_SPEED: f32 = 155.0;
 
 /// Düşman mermisi (oyuncuya değince hasar verir; bkz. player::contact_damage)
 #[derive(Component)]
@@ -568,11 +567,11 @@ fn spawner(
         }
     }
 
-    // Uzaktan saldıranlar: ~7 sn'de bir, aynı anda en fazla 2 + dakika/2 tane
+    // Uzaktan saldıranlar: ~11 sn'de bir, aynı anda en fazla 1 + dakika/3 tane
     s.ranged_timer -= time.delta_secs();
     if s.ranged_timer <= 0.0 {
-        s.ranged_timer = if minute >= 3 { 5.5 } else { 7.0 } / (1.0 + curse);
-        let max_ranged = ((2.0 + minute as f32 * 0.7) * (1.0 + (party_size - 1.0) * 0.5)) as usize;
+        s.ranged_timer = if minute >= 3 { 10.0 } else { 12.0 } / (1.0 + curse);
+        let max_ranged = ((1.0 + minute as f32 * 0.33) * (1.0 + (party_size - 1.0) * 0.35)) as usize;
         if shooters.iter().count() < max_ranged {
             let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * SPAWN_RING);
             let kind = stage.ranged;
@@ -852,9 +851,9 @@ fn ranged_fire(
                 slow: 0.0,
                 color: Color::srgb(1.0, 0.45, 0.1),
             };
-            crate::abilities::bolt_ex(&mut commands, &fx, pos, dir, 200.0, e.damage * 0.8, look, 0.0, Some(pool), dist / 200.0);
+            crate::abilities::bolt_ex(&mut commands, &fx, pos, dir, RANGED_BOLT_SPEED, e.damage * 0.8, look, 0.0, Some(pool), dist / RANGED_BOLT_SPEED);
         } else {
-            crate::abilities::bolt(&mut commands, &fx, pos, dir, 200.0, e.damage, look);
+            crate::abilities::bolt(&mut commands, &fx, pos, dir, RANGED_BOLT_SPEED, e.damage, look);
         }
     }
 }

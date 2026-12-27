@@ -5,7 +5,8 @@ use crate::hud::ShowBanner;
 use crate::items::Inventory;
 use crate::player::{Downed, Health, Player, Stats};
 use crate::sfx::{PlaySfx, Sfx};
-use crate::sprites::{Art, Cell};
+use crate::icons;
+use crate::sprites::Art;
 use crate::{GameEntity, GameSet, GameState};
 use bevy::prelude::*;
 
@@ -174,16 +175,16 @@ impl Plugin for PickupsPlugin {
             .init_resource::<Progress>()
             .init_resource::<RunGold>()
             .add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
-                let money = |c, r| Art::load(Cell::still("Items/Money", c, r), &server);
+                let art = |icon| Art::load(icon, &server);
                 commands.insert_resource(LootArt {
-                    chest: Art::load(Cell::still("Items/Chest0", 1, 0), &server),
-                    potion: Art::load(Cell::still("Items/Potion", 0, 0), &server),
-                    coin: money(1, 1),
-                    coin_pile: money(0, 1),
-                    magnet: Art::load(Cell::still("Items/Rock", 0, 0), &server),
-                    bomb: Art::load(Cell::still("Items/Potion", 2, 2), &server),
+                    chest: art(icons::CHEST),
+                    potion: art(icons::POTION),
+                    coin: art(icons::COIN),
+                    coin_pile: art(icons::GOLD),
+                    magnet: art(icons::MAGNET),
+                    bomb: art(icons::BOMB),
                 });
-                commands.insert_resource(GemArt([money(1, 2), money(5, 4), money(1, 4)]));
+                commands.insert_resource(GemArt([icons::GEM_BLUE, icons::GEM_GREEN, icons::GEM_RED].map(art)));
             })
             .add_systems(OnEnter(GameState::Starting), |mut p: ResMut<Progress>, mut g: ResMut<RunGold>| {
                 *p = Progress::default();

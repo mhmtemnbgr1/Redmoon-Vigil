@@ -17,7 +17,8 @@ use crate::input::{Action, Inputs};
 use crate::player::Stats;
 use crate::save::SaveData;
 use crate::sfx::{PlaySfx, Sfx};
-use crate::sprites::{Art, Cell};
+use crate::icons;
+use crate::sprites::{Art, Icon};
 use crate::weapons::EVOLUTIONS;
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
@@ -58,42 +59,38 @@ pub struct PowerUp {
     pub effect: Effect,
     pub max_rank: u8,
     pub initial_cost: u32,
-    pub icon: Cell,
+    pub icon: Icon,
 }
 
-const fn pu(id: &'static str, name: &'static str, desc: &'static str, effect: Effect, max_rank: u8, initial_cost: u32, icon: Cell) -> PowerUp {
+const fn pu(id: &'static str, name: &'static str, desc: &'static str, effect: Effect, max_rank: u8, initial_cost: u32, icon: Icon) -> PowerUp {
     PowerUp { id, name, desc, effect, max_rank, initial_cost, icon }
-}
-
-const fn ic(sheet: &'static str, col: u32, row: u32) -> Cell {
-    Cell::still(sheet, col, row)
 }
 
 /// Vampire Survivors wiki değerleri (fiyat, kademe, etki).
 pub const POWERUPS: [PowerUp; 23] = [
-    pu("might", "Güç", "+%5 hasar", Effect::Might, 5, 200, ic("Items/Ring", 2, 0)),
-    pu("armor", "Zırh", "Gelen hasar -1", Effect::Armor, 3, 600, ic("Items/Armor", 0, 0)),
-    pu("maxhp", "Maks. Can", "+%10 maksimum can", Effect::MaxHealth, 3, 200, ic("Items/Flesh", 6, 0)),
-    pu("recovery", "İyileşme", "+0.1 can/sn", Effect::Recovery, 5, 200, ic("Items/Potion", 0, 0)),
-    pu("cooldown", "Bekleme", "Silahlar %2.5 daha hızlı", Effect::Cooldown, 2, 900, ic("Items/Scroll", 3, 0)),
-    pu("area", "Alan", "+%5 saldırı alanı", Effect::Area, 2, 300, ic("Items/Book", 6, 0)),
-    pu("speed", "Mermi Hızı", "Mermiler %10 daha hızlı", Effect::Speed, 2, 300, ic("Items/Ammo", 0, 1)),
-    pu("duration", "Süre", "Silah etkileri %15 daha uzun", Effect::Duration, 2, 300, ic("Items/Light", 3, 0)),
-    pu("amount", "Miktar", "Tüm silahlara +1 mermi", Effect::Amount, 1, 5000, ic("Items/Ammo", 0, 0)),
-    pu("movespeed", "Hareket Hızı", "+%5 hareket hızı", Effect::MoveSpeed, 2, 600, ic("Items/Boot", 3, 0)),
-    pu("magnet", "Mıknatıs", "+%25 toplama yarıçapı", Effect::Magnet, 2, 300, ic("Items/Rock", 0, 0)),
-    pu("luck", "Şans", "+%10 şans (4. seçenek ihtimali)", Effect::Luck, 3, 600, ic("Items/Amulet", 5, 0)),
-    pu("growth", "Gelişim", "+%3 tecrübe", Effect::Growth, 5, 900, ic("Items/Book", 1, 0)),
-    pu("greed", "Açgözlülük", "+%10 altın", Effect::Greed, 5, 200, ic("Items/Money", 0, 1)),
-    pu("curse", "Lanet", "Düşmanlar %10 güçlü ve kalabalık, ama +%10 altın", Effect::Curse, 5, 1666, ic("Items/Hat", 2, 0)),
-    pu("revival", "Diriliş", "Ölünce bir kez %50 canla dirilirsin", Effect::Revival, 1, 10000, ic("Items/Amulet", 6, 0)),
-    pu("omni", "Her Şey", "+%2 hasar, alan, süre ve mermi hızı", Effect::Omni, 5, 1000, ic("Items/Ring", 4, 0)),
-    pu("charm", "Cazibe", "+20 düşman (daha çok tecrübe)", Effect::Charm, 5, 10000, ic("Items/Music", 0, 1)),
-    pu("defang", "Dişsizleştir", "Düşmanın %3 ihtimalle zararsız doğması", Effect::Defang, 5, 10, ic("Items/Glove", 3, 0)),
-    pu("reroll", "Yenile", "+2 seçenek yenileme hakkı (R)", Effect::Reroll, 5, 1000, ic("Items/Scroll", 0, 0)),
-    pu("skip", "Atla", "+2 seçim atlama hakkı (S, tecrübe verir)", Effect::Skip, 5, 100, ic("Items/Boot", 1, 0)),
-    pu("banish", "Yasakla", "+2 yasaklama hakkı (B + 1-4)", Effect::Banish, 5, 100, ic("Items/Rock", 1, 0)),
-    pu("preserve", "Koru", "%10 ihtimalle yenile/atla/yasakla harcanmaz", Effect::Preserve, 5, 500, ic("Items/Key", 0, 0)),
+    pu("might", "Güç", "+%5 hasar", Effect::Might, 5, 200, icons::RING),
+    pu("armor", "Zırh", "Gelen hasar -1", Effect::Armor, 3, 600, icons::BREASTPLATE),
+    pu("maxhp", "Maks. Can", "+%10 maksimum can", Effect::MaxHealth, 3, 200, icons::HEART),
+    pu("recovery", "İyileşme", "+0.1 can/sn", Effect::Recovery, 5, 200, icons::HERB),
+    pu("cooldown", "Bekleme", "Silahlar %2.5 daha hızlı", Effect::Cooldown, 2, 900, icons::HOURGLASS),
+    pu("area", "Alan", "+%5 saldırı alanı", Effect::Area, 2, 300, icons::MAGNIFIER),
+    pu("speed", "Mermi Hızı", "Mermiler %10 daha hızlı", Effect::Speed, 2, 300, icons::SWIFT_ARROW),
+    pu("duration", "Süre", "Silah etkileri %15 daha uzun", Effect::Duration, 2, 300, icons::CLOCK),
+    pu("amount", "Miktar", "Tüm silahlara +1 mermi", Effect::Amount, 1, 5000, icons::MIRRORS),
+    pu("movespeed", "Hareket Hızı", "+%5 hareket hızı", Effect::MoveSpeed, 2, 600, icons::BOOT),
+    pu("magnet", "Mıknatıs", "+%25 toplama yarıçapı", Effect::Magnet, 2, 300, icons::MAGNET),
+    pu("luck", "Şans", "+%10 şans (4. seçenek ihtimali)", Effect::Luck, 3, 600, icons::CLOVER),
+    pu("growth", "Gelişim", "+%3 tecrübe", Effect::Growth, 5, 900, icons::GROWTH_BOOK),
+    pu("greed", "Açgözlülük", "+%10 altın", Effect::Greed, 5, 200, icons::GOLD),
+    pu("curse", "Lanet", "Düşmanlar %10 güçlü ve kalabalık, ama +%10 altın", Effect::Curse, 5, 1666, icons::SKULL),
+    pu("revival", "Diriliş", "Ölünce bir kez %50 canla dirilirsin", Effect::Revival, 1, 10000, icons::FEATHER),
+    pu("omni", "Her Şey", "+%2 hasar, alan, süre ve mermi hızı", Effect::Omni, 5, 1000, icons::STAR),
+    pu("charm", "Cazibe", "+20 düşman (daha çok tecrübe)", Effect::Charm, 5, 10000, icons::HORN),
+    pu("defang", "Dişsizleştir", "Düşmanın %3 ihtimalle zararsız doğması", Effect::Defang, 5, 10, icons::BROKEN_FANG),
+    pu("reroll", "Yenile", "+2 seçenek yenileme hakkı (R)", Effect::Reroll, 5, 1000, icons::DICE),
+    pu("skip", "Atla", "+2 seçim atlama hakkı (S, tecrübe verir)", Effect::Skip, 5, 100, icons::SKIP_ARROWS),
+    pu("banish", "Yasakla", "+2 yasaklama hakkı (B + 1-4)", Effect::Banish, 5, 100, icons::BAN),
+    pu("preserve", "Koru", "%10 ihtimalle yenile/atla/yasakla harcanmaz", Effect::Preserve, 5, 500, icons::KEY),
 ];
 
 impl Effect {

@@ -1,37 +1,34 @@
-//! Gizli sürpriz: Platino.
-//!
-//! DawnLike'ın yazarı DragonDePlatino, tileset'i kullanan herkesten kendi maskotu "Platino"yu
-//! oyunda iyi saklanmış bir sürpriz olarak kullanmasını rica ediyor (bkz. CREDITS.md).
+//! Gizli sürpriz: Ay Tilkisi.
 //!
 //! Kural: 5. dakikadan itibaren her dakika başında %3 ihtimalle (koşu başına en fazla bir kez)
-//! ekranın kenarında Platino belirir, zikzak çizerek kaçar ve 20 saniye sonra kaybolur.
+//! ekranın kenarında Ay Tilkisi belirir, zikzak çizerek kaçar ve 20 saniye sonra kaybolur.
 //! Zararsızdır. Yakalanırsa büyük bir XP taşı düşürür ve ekranda bir mesaj çıkar.
 //! (Nasıl çıktığını oyuncuya söylemiyoruz.)
 
+use crate::chars::{CharAnim, CharSet};
 use crate::enemy::{Enemy, EnemyAi, Knockback};
 use crate::player::{Downed, Player, centroid};
 use crate::rng::Rng;
-use crate::sprites::{Anim2, Art, Cell, Waddle};
 use crate::{GameEntity, GameSet, GameState, RunClock};
 use bevy::prelude::*;
 
-/// Reptile sayfasında Platino'nun hücresi (3. sütun, 12. satır)
-const PLATINO: Cell = Cell::anim("Characters/Reptile", 3, 12);
 const FIRST_MINUTE: u32 = 5;
 const CHANCE_PER_MINUTE: f32 = 0.03;
 const LIFETIME: f32 = 20.0;
 const XP_REWARD: u32 = 100;
+/// Ekrandaki boyu: kurtla aynı ölçek
+const HEIGHT: f32 = 48.0;
 
 #[derive(Component)]
-pub struct Platino {
+pub struct MoonFox {
     life: f32,
 }
 
 #[derive(Message)]
-pub struct PlatinoCaught;
+pub struct MoonFoxCaught;
 
 #[derive(Resource)]
-struct PlatinoArt(Art);
+struct MoonFoxArt(CharSet);
 
 #[derive(Resource, Default)]
 struct SecretState {
@@ -46,21 +43,23 @@ pub struct SecretPlugin;
 
 impl Plugin for SecretPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<PlatinoCaught>()
+        app.add_message::<MoonFoxCaught>()
             .init_resource::<SecretState>()
-            .add_systems(Startup, |mut commands: Commands, server: Res<AssetServer>| {
-                commands.insert_resource(PlatinoArt(Art::load(PLATINO, &server)));
-            })
+            .add_systems(Startup, load)
             .add_systems(OnEnter(GameState::Starting), |mut s: ResMut<SecretState>| *s = SecretState::default())
             .add_systems(Update, (maybe_spawn, lifetime).in_set(GameSet::Pickup))
             .add_systems(Update, (show_banner, fade_banner).run_if(in_state(GameState::Playing)));
     }
 }
 
+fn load(mut commands: Commands, server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>) {
+    commands.insert_resource(MoonFoxArt(crate::chars::moon_fox_set(&server, &mut layouts)));
+}
+
 fn maybe_spawn(
     mut commands: Commands,
     clock: Res<RunClock>,
-    art: Res<PlatinoArt>,
+    art: Res<MoonFoxArt>,
     mut state: ResMut<SecretState>,
     mut rng: ResMut<Rng>,
     player: Query<&Transform, (With<Player>, Without<Downed>)>,
@@ -78,8 +77,10 @@ fn maybe_spawn(
 
     // Ekranın kenarına yakın, görülebilecek bir yerde belirsin
     let pos = crate::bounds::clamp(crate::bounds::spawn_near(center, rng.unit_vec() * 380.0), 60.0);
+    let anim = CharAnim::new(&art.0, HEIGHT, 0.0);
+    let (sprite, anchor) = anim.sprite();
     commands.spawn((
-        Platino { life: LIFETIME },
+        MoonFox { life: LIFETIME },
         Enemy {
             hp: 60.0,
             damage: 0.0, // zararsız
@@ -92,15 +93,15 @@ fn maybe_spawn(
         EnemyAi::Flee,
         Knockback::default(),
         GameEntity,
-        art.0.sprite(32.0),
-        Anim2::new(&art.0, 0.0),
-        Waddle::new(0.0),
+        sprite,
+        anchor,
+        anim,
         Transform::from_translation(pos.extend(6.0)),
     ));
 }
 
 /// Ömür bitince kaybolur; son 3 saniyede yanıp söner.
-fn lifetime(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Platino, &mut Sprite)>) {
+fn lifetime(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut MoonFox, &mut Sprite)>) {
     for (e, mut g, mut s) in &mut q {
         g.life -= time.delta_secs();
         if g.life <= 0.0 {
@@ -112,14 +113,14 @@ fn lifetime(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut 
     }
 }
 
-fn show_banner(mut commands: Commands, mut caught: MessageReader<PlatinoCaught>) {
+fn show_banner(mut commands: Commands, mut caught: MessageReader<MoonFoxCaught>) {
     for _ in caught.read() {
         commands.spawn((
             Banner(3.0),
             GameEntity,
-            Text(crate::lang::t("PLATINO'YU YAKALADIN!", "YOU CAUGHT PLATINO!").into()),
+            Text(crate::lang::t("AY TİLKİSİNİ YAKALADIN!", "YOU CAUGHT THE MOON FOX!").into()),
             TextFont::from_font_size(36.0),
-            TextColor(Color::srgb(0.6, 1.0, 0.5)),
+            TextColor(Color::srgb(0.6, 0.9, 1.0)),
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Percent(30.0),

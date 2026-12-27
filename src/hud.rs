@@ -8,7 +8,7 @@ use crate::items::Inventory;
 use crate::player::{Downed, PLAYER_COLORS, Player, Stats, Health};
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use crate::settings::SettingsReturn;
-use crate::sprites::{Art, Cell};
+use crate::sprites::{Art, Icon};
 use crate::pickups::{Progress, RunGold};
 use crate::save::SaveData;
 use crate::stages::{STAGES, Selection};
@@ -333,7 +333,7 @@ fn update_slots(
                     Color::srgb(0.3, 0.27, 0.4)
                 }
             };
-            let weapons: Vec<(Cell, String, Color)> = inv
+            let weapons: Vec<(Icon, String, Color)> = inv
                 .weapons
                 .iter()
                 .map(|w| {
@@ -341,7 +341,7 @@ fn update_slots(
                     (icons::weapon(w.kind), level, frame(w.evolved, w.mark == crate::items::Mark::Blessed))
                 })
                 .collect();
-            let passives: Vec<(Cell, String, Color)> = inv
+            let passives: Vec<(Icon, String, Color)> = inv
                 .passives
                 .iter()
                 .map(|(k, l)| (icons::passive(*k), l.to_string(), frame(false, false)))
@@ -352,8 +352,8 @@ fn update_slots(
                     for row in [weapons, passives] {
                         group.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(3.0), ..default() })
                             .with_children(|r| {
-                                for (cell, level, border) in row {
-                                    slot(r, &server, cell, level, border, down);
+                                for (icon, level, border) in row {
+                                    slot(r, &server, icon, level, border, down);
                                 }
                             });
                     }
@@ -439,7 +439,7 @@ fn update_panels(
     }
 }
 
-fn slot(r: &mut ChildSpawnerCommands, server: &AssetServer, cell: Cell, level: String, border: Color, down: bool) {
+fn slot(r: &mut ChildSpawnerCommands, server: &AssetServer, icon: Icon, level: String, border: Color, down: bool) {
     let size = 30.0;
     r.spawn((
         Node { width: Val::Px(size + 4.0), height: Val::Px(size + 4.0), border: UiRect::all(Val::Px(2.0)), ..default() },
@@ -447,7 +447,7 @@ fn slot(r: &mut ChildSpawnerCommands, server: &AssetServer, cell: Cell, level: S
         BorderColor::all(border),
     ))
     .with_children(|s| {
-        let mut img = Art::load(cell, server).ui();
+        let mut img = Art::load(icon, server).ui();
         if down {
             img.color = Color::srgba(0.4, 0.4, 0.4, 0.6);
         }
@@ -788,7 +788,7 @@ fn show_game_over(
     ];
     // Boss'a / rekora ne kaldı, biten görevler, sıradaki görev
     lines.extend(report.0.iter().cloned());
-    lines.push((crate::lang::t("Onay (Enter / A): tekrar dene    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): retry    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY));
+    lines.push((crate::lang::t("Onay (Enter / A): tekrar dene    Geri (Esc / B): ana menü", "Confirm (Enter / A): retry    Back (Esc / B): main menu").into(), 18.0, GREY));
     spawn_overlay_with(&mut commands, GameState::GameOver, Color::srgba(0.1, 0.0, 0.0, 0.85), lines, true);
 }
 
@@ -831,22 +831,18 @@ fn show_victory(
         18.0,
         Color::srgb(1.0, 0.6, 0.5),
     ));
-    lines.push((crate::lang::t("Onay (Enter / A): DEVAM ET    R: baştan    Geri (Esc / B): ana menü    C: krediler", "Confirm (Enter / A): CONTINUE    R: restart    Back (Esc / B): main menu    C: credits").into(), 18.0, GREY));
+    lines.push((crate::lang::t("Onay (Enter / A): DEVAM ET    R: baştan    Geri (Esc / B): ana menü", "Confirm (Enter / A): CONTINUE    R: restart    Back (Esc / B): main menu").into(), 18.0, GREY));
     spawn_overlay_with(&mut commands, GameState::Victory, Color::srgba(0.0, 0.05, 0.1, 0.9), lines, true);
 }
 
 fn end_screen_input(
     keys: Res<ButtonInput<KeyCode>>,
     inputs: Res<Inputs>,
-    credits: Query<(), With<crate::menu::CreditsOpen>>,
     state: Res<State<GameState>>,
     sel: Res<Selection>,
     mut music: MessageWriter<crate::sfx::PlayMusic>,
     mut next: ResMut<NextState<GameState>>,
 ) {
-    if !credits.is_empty() {
-        return;
-    }
     let victory = *state.get() == GameState::Victory;
     // Zaferde Onay: oyuna devam (sonsuz mod)
     if victory && inputs.just(Action::Confirm) {

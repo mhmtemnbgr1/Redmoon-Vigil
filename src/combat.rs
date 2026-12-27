@@ -3,7 +3,7 @@
 use crate::enemy::{Boss, Elite, Enemy, HitFlash, Knockback};
 use crate::pickups::{GemSpawnMsg, Loot, LootMsg};
 use crate::rng::Rng;
-use crate::secret::{Platino, PlatinoCaught};
+use crate::secret::{MoonFox, MoonFoxCaught};
 use crate::sfx::{PlaySfx, Sfx};
 use crate::vfx::SpawnPuff;
 use crate::{GameEntity, GameSet, GameState};
@@ -60,13 +60,13 @@ fn apply_damage(
     mut puffs: MessageWriter<SpawnPuff>,
     mut bursts: MessageWriter<crate::fx::BurstMsg>,
     mut sfx: MessageWriter<PlaySfx>,
-    mut caught: MessageWriter<PlatinoCaught>,
+    mut caught: MessageWriter<MoonFoxCaught>,
     mut kills: ResMut<KillCount>,
     mut run: ResMut<crate::scoreboard::RunStats>,
     mut rng: ResMut<Rng>,
     save: Res<crate::save::SaveData>,
     mut next: ResMut<NextState<GameState>>,
-    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<Platino>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>)>,
+    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<MoonFox>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>)>,
     numbers: Query<(), With<DamageNumber>>,
     (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings, mut juice, view): (
         ResMut<crate::enemy::Endless>,
@@ -88,7 +88,7 @@ fn apply_damage(
         if dead.contains(&msg.target) {
             continue;
         }
-        let Ok((mut e, t, mut kb, is_platino, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits)) = enemies.get_mut(msg.target) else { continue };
+        let Ok((mut e, t, mut kb, is_fox, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits)) = enemies.get_mut(msg.target) else { continue };
         // Ekranda görünmeyen düşman vurulmaz (hangi silah olursa olsun)
         if !view.shows(t.translation.truncate()) {
             continue;
@@ -199,8 +199,8 @@ fn apply_damage(
                 puffs.write(SpawnPuff { pos, size: (e.radius * 4.0).max(48.0) });
             }
             sfx.write(PlaySfx(Sfx::Death));
-            if is_platino {
-                caught.write(PlatinoCaught);
+            if is_fox {
+                caught.write(MoonFoxCaught);
             }
             if is_elite || is_boss {
                 // Elit ve boss büyük bir patlamayla ölür

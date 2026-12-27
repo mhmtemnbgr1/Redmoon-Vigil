@@ -20,7 +20,7 @@
 
 use crate::chars::{BossMove, CharAnim, PlayAttack, PlayMove};
 use crate::enemy::{Boss, Enemy, EnemyArt, EnemyBolt, EnemyKind, spawn_enemy, EnemyAi};
-use crate::fx::{BurstMsg, Fx, FxArt, Spin};
+use crate::fx::{BurstMsg, Fx, FxArt};
 use crate::player::{Downed, Player};
 use crate::rng::Rng;
 use crate::{GameEntity, GameSet};
@@ -153,17 +153,14 @@ pub fn bolt_ex(
     pool: Option<HazardMsg>,
     life: f32,
 ) {
-    let (sprite, anim, rotation, spin) = fx.projectile(look, dir);
-    let mut e = commands.spawn((
+    let (sprite, anim, rotation) = fx.projectile(look, dir);
+    commands.spawn((
         EnemyBolt { vel: dir * speed, damage, life, pulse: look != Fx::Ice, slow, pool },
         GameEntity,
         sprite,
         anim,
         Transform::from_translation((pos + dir * 16.0).extend(8.5)).with_rotation(rotation),
     ));
-    if spin != 0.0 {
-        e.insert(Spin(spin));
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -196,10 +193,14 @@ const POISON: Color = Color::srgb(0.35, 0.95, 0.2);
 const LEAP: Color = Color::srgb(0.7, 0.16, 0.3);
 const STONE: Color = Color::srgb(0.75, 0.6, 0.4);
 
-/// Sıradan düşmanların yeteneği için ekrandaki mermi / alan sınırı
-const BOLT_BUDGET: usize = 90;
+/// Havada bundan çok mermi varken sıradan atıcılar bekler (tek oyuncu; her ek oyuncu için artar).
+/// Sınır olmayınca kalabalıkta mermiden kaçacak yer kalmıyordu
+const SHOT_BUDGET: usize = 5;
+const SHOT_PER_EXTRA_PLAYER: usize = 2;
+/// Sıradan atıcıların mermi hızı: oyuncudan (170) yavaş, yana çekilmeye vakit kalsın
+const SHOT_SPEED: f32 = 155.0;
 /// Aynı anda en fazla bu kadar zehir birikintisi: cadılar kalabalıkta ekranı yeşile boyuyordu
-const POISON_BUDGET: usize = 4;
+const POISON_BUDGET: usize = 2;
 const HAZARD_BUDGET: usize = 8;
 
 /// Hazırlanırken düşmanın aldığı renk (oyuncu ne geleceğini görsün)
@@ -321,11 +322,13 @@ fn use_abilities(
     view: Res<crate::player::View>,
 ) {
     // Kalabalıkta ekran mermiyle dolmasın: sıradan düşmanlar bu sınırları aşınca bekler
-    let busy = bolts.iter().count() > BOLT_BUDGET || live_hazards.iter().count() > HAZARD_BUDGET;
+    let busy = live_hazards.iter().count() > HAZARD_BUDGET;
     let party: Vec<Vec2> = players.iter().map(|t| t.translation.truncate()).collect();
     if party.is_empty() {
         return;
     }
+    let shot_budget = SHOT_BUDGET + (party.len() - 1) * SHOT_PER_EXTRA_PLAYER;
+    let mut flying = bolts.iter().count();
     let dt = time.delta_secs() * blessings.time_mult();
     let mut alive = all.iter().count();
     let mut pools = live_hazards.iter().filter(|h| h.poison()).count();
@@ -464,6 +467,13 @@ fn use_abilities(
             continue;
         }
 
+        // Havada yeterince mermi varsa sıradan atıcılar sırasını bekler (elit ve bosslar beklemez)
+        let shooter = matches!(kind, EnemyKind::Skeleton | EnemyKind::Spider | EnemyKind::Wraith | EnemyKind::VampireCount | EnemyKind::Archer);
+        if shooter && boss.is_none() && !elite && flying >= shot_budget {
+            ab.timer = rng.range(1.0, 2.5);
+            continue;
+        }
+
         // ----- Yeni hareket -----
         // Yeni türlerin saldırı karesi yalnız gerçekten saldırırken oynar (aşağıda)
         let own_anim = matches!(kind, EnemyKind::Boar | EnemyKind::Bloat | EnemyKind::Slime | EnemyKind::Slimeling | EnemyKind::Witch | EnemyKind::Shade);
@@ -487,9 +497,10 @@ fn use_abilities(
             }
             Skeleton => {
                 if dist < 360.0 {
-                    bolt(&mut commands, &fx, pos, dir, 200.0, e.damage * 0.6, Fx::Bone);
+                    bolt(&mut commands, &fx, pos, dir, SHOT_SPEED, e.damage * 0.6, Fx::Bone);
+                    flying += 1;
                 }
-                ab.timer = rng.range(3.0, 4.0);
+                ab.timer = rng.range(6.0, 9.0);
             }
             Wolf | Werewolf => {
                 if kind == Wolf || ab.step % 2 == 0 {
@@ -537,9 +548,10 @@ fn use_abilities(
             }
             Spider => {
                 if dist < 380.0 {
-                    bolt_ex(&mut commands, &fx, pos, dir, 180.0, e.damage * 0.3, Fx::Web, 1.5, None, 4.0);
+                    bolt_ex(&mut commands, &fx, pos, dir, SHOT_SPEED * 0.9, e.damage * 0.3, Fx::Web, 1.5, None, 4.0);
+                    flying += 1;
                 }
-                ab.timer = rng.range(4.5, 6.0);
+                ab.timer = rng.range(7.0, 10.0);
             }
             Brute => {
                 // Ogre'lerin hepsi aynı anda vurmasın: yarısı bu turu pas geçer
@@ -576,9 +588,9 @@ fn use_abilities(
                     pools += 1;
                     commands.entity(entity).insert(PlayAttack(dir));
                     hazards.write(HazardMsg { pos: target, radius: 62.0, damage: e.damage * 0.6, fuse: 0.9, linger: 3.0, slow: 1.0, color: POISON });
-                    ab.timer = rng.range(5.0, 6.5);
+                    ab.timer = rng.range(8.0, 10.0);
                 } else {
-                    ab.timer = 0.8;
+                    ab.timer = 1.5;
                 }
             }
             Shade => {
@@ -592,24 +604,27 @@ fn use_abilities(
             Slime | Slimeling => ab.timer = 99.0,
             Wraith => {
                 if dist < 440.0 {
-                    fan(&mut commands, &fx, pos, dir, 3, 0.6, 180.0, e.damage * 0.5, Fx::Shadow);
+                    fan(&mut commands, &fx, pos, dir, 3, 0.9, SHOT_SPEED, e.damage * 0.5, Fx::Shadow);
+                    flying += 3;
                 }
-                ab.timer = rng.range(4.0, 5.0);
+                ab.timer = rng.range(7.0, 9.0);
             }
             VampireCount => {
                 // Yakındaysa üstüne atılır, uzaktaysa kan küresi fırlatır
                 if dist < 200.0 {
                     commands.entity(entity).insert(MoveOverride { vel: dir * e.speed * 3.0, t: 0.4 });
                 } else if dist < 420.0 {
-                    bolt(&mut commands, &fx, pos, dir, 210.0, e.damage * 0.6, Fx::Blood);
+                    bolt(&mut commands, &fx, pos, dir, SHOT_SPEED * 1.1, e.damage * 0.6, Fx::Blood);
+                    flying += 1;
                 }
-                ab.timer = rng.range(3.5, 4.5);
+                ab.timer = rng.range(5.0, 7.0);
             }
             Archer => {
                 if dist < 480.0 {
-                    fan(&mut commands, &fx, pos, dir, 3, 0.4, 220.0, e.damage * 0.7, Fx::Arrow);
+                    fan(&mut commands, &fx, pos, dir, 3, 0.8, SHOT_SPEED * 1.1, e.damage * 0.7, Fx::Arrow);
+                    flying += 3;
                 }
-                ab.timer = rng.range(5.5, 7.0);
+                ab.timer = rng.range(11.0, 14.0);
             }
             Necromancer => {
                 for _ in 0..2 {
@@ -628,13 +643,13 @@ fn use_abilities(
             }
             Demon => {
                 if ab.step % 2 == 0 {
-                    nova(&mut commands, &fx, pos, 10, rng.f32() * TAU, 160.0, e.damage * 0.4, Fx::Fireball);
+                    nova(&mut commands, &fx, pos, 7, rng.f32() * TAU, SHOT_SPEED, e.damage * 0.4, Fx::Fireball);
                 } else {
                     commands.entity(entity).insert(MoveOverride { vel: Vec2::ZERO, t: 1.0 });
                     hazards.write(HazardMsg { pos, radius: 150.0, damage: e.damage * 0.9, fuse: 1.1, linger: 0.2, slow: 0.0, color: DANGER });
                 }
                 ab.step += 1;
-                ab.timer = 3.5;
+                ab.timer = 5.0;
             }
             // ----- Ara bosslar -----
             SpiderQueen => {

@@ -1,0 +1,138 @@
+{
+ "format": "movix.sprites/1",
+ "character": "dusmanlar/ay_tilkisi",
+ "animation": "Run_Loop",
+ "source": "movix",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 32,
+ "fps": 13.333,
+ "frames": 8,
+ "durations": [
+  0.075,
+  0.075,
+  0.075,
+  0.075,
+  0.075,
+  0.075,
+  0.075,
+  0.075
+ ],
+ "loop": true,
+ "directions": [
+  "right",
+  "front_right",
+  "front",
+  "front_left",
+  "left",
+  "back_left",
+  "back",
+  "back_right"
+ ],
+ "frame_size": [
+  42,
+  33
+ ],
+ "pivot": [
+  21,
+  27
+ ],
+ "generator": "movix.blender3d",
+ "ground_speed": 1.8167,
+ "velocity_px": {
+  "right": [
+   32.7,
+   -0.0
+  ],
+  "front_right": [
+   23.12,
+   11.56
+  ],
+  "front": [
+   0.0,
+   16.35
+  ],
+  "front_left": [
+   -23.12,
+   11.56
+  ],
+  "left": [
+   -32.7,
+   0.0
+  ],
+  "back_left": [
+   -23.12,
+   -11.56
+  ],
+  "back": [
+   -0.0,
+   -16.35
+  ],
+  "back_right": [
+   23.12,
+   -11.56
+  ]
+ },
+ "palette": [
+  "#09061f",
+  "#140c1c",
+  "#161337",
+  "#16729a",
+  "#1a0f30",
+  "#221e4e",
+  "#2a2656",
+  "#363264",
+  "#3d3a7a",
+  "#3fe0f0",
+  "#452661",
+  "#4f8aa0",
+  "#51538f",
+  "#5a5a9c",
+  "#64509c",
+  "#70f8eb",
+  "#7965bc",
+  "#8fa2e0",
+  "#8ff4fa",
+  "#998dce",
+  "#a19890",
+  "#adfcf3",
+  "#afcaf0",
+  "#fbf6ea",
+  "#fdfcf0"
+ ],
+ "outline": "#140c1c",
+ "ramps": {
+  "#1a0f30": [
+   "#09061f",
+   "#452661"
+  ],
+  "#2a2656": [
+   "#161337",
+   "#64509c"
+  ],
+  "#3d3a7a": [
+   "#221e4e",
+   "#7965bc"
+  ],
+  "#3fe0f0": [
+   "#16729a",
+   "#70f8eb"
+  ],
+  "#5a5a9c": [
+   "#363264",
+   "#998dce"
+  ],
+  "#8fa2e0": [
+   "#51538f",
+   "#afcaf0"
+  ],
+  "#8ff4fa": [
+   "#4f8aa0",
+   "#adfcf3"
+  ],
+  "#fbf6ea": [
+   "#a19890",
+   "#fdfcf0"
+  ]
+ }
+}

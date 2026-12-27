@@ -2,14 +2,11 @@
 
 use crate::items::PassiveKind as P;
 use crate::player::Stats;
-use crate::sprites::Cell;
 use crate::weapons::WeaponKind as W;
 
 pub struct HeroDef {
     pub name: &'static str,
     pub desc: &'static str,
-    /// DawnLike görseli
-    pub cell: Cell,
     pub weapon: W,
     /// Yalnız bu kahramanın silahları (başlangıç silahı dahil); kahramanlar arasında ortak silah yok
     pub pool: &'static [W],
@@ -43,7 +40,6 @@ pub const HEROES: [HeroDef; 4] = [
     HeroDef {
         name: "Avcı",
         desc: "Çevik nişancı: bıçak, bumerang, kırbaç ve kapan. +%10 hız, +20 can. Her seviyede +%0.8 kritik şansı",
-        cell: Cell::anim("Characters/Player", 2, 3),
         weapon: W::Knife,
         pool: &[W::Knife, W::Boomerang, W::Whip, W::Trap],
         passives: &[P::Crit, P::Might, P::Lifesteal, P::MoveSpeed, P::MaxHp, P::Magnet],
@@ -58,7 +54,6 @@ pub const HEROES: [HeroDef; 4] = [
     HeroDef {
         name: "Büyücü",
         desc: "Kırılgan ama güçlü: sihirli ok, ateş, yıldırım ve buz. -%10 bekleme, -10 can. 6. seviyede +1 mermi, her seviyede +%1.5 hasar (en fazla %25)",
-        cell: Cell::anim("Characters/Player", 6, 3),
         weapon: W::MagicBolt,
         pool: &[W::MagicBolt, W::FireWand, W::Lightning, W::Frost],
         passives: &[P::Amount, P::Cooldown, P::Area, P::Ward, P::MaxHp, P::Magnet],
@@ -73,7 +68,6 @@ pub const HEROES: [HeroDef; 4] = [
     HeroDef {
         name: "Şövalye",
         desc: "Ağır zırhlı: balta, kılıç, kalkan ve deprem. +2 zırh, +10 can, -%10 hız. Her seviyede +3 can, her 9 seviyede +1 zırh",
-        cell: Cell::anim("Characters/Player", 1, 3),
         weapon: W::Orbit,
         pool: &[W::Orbit, W::Sword, W::Quake, W::Shield],
         passives: &[P::Armor, P::Thorns, P::MaxHp, P::Might, P::Recovery, P::Magnet],
@@ -88,7 +82,6 @@ pub const HEROES: [HeroDef; 4] = [
     HeroDef {
         name: "Rahip",
         desc: "Hale ve kutsal suyla başlar; ışık mızrağı ve güneş sütunu. Şifa Alanı: yanında duran herkes iyileşir. Her seviyede +%0.8 alan",
-        cell: Cell::anim("Characters/Player", 1, 4),
         weapon: W::Aura,
         pool: &[W::Aura, W::HolyWater, W::Lance, W::Smite],
         passives: &[P::Recovery, P::Faith, P::Cooldown, P::Luck, P::MaxHp, P::Magnet],

@@ -5,11 +5,11 @@
 //! ve o kahramanla ilk koşudan önce anlatılır. Metin harf harf yazılır. Onay: metni tamamla /
 //! sonraki sahne, Geri: hikayeyi atla. Ana menüdeki "Hikaye"de Sol/Sağ ile hikayeler arasında gezilir.
 
-use crate::enemy::EnemyKind;
+use crate::chars::{CharArt, CharSet};
+use crate::enemy::{EnemyArt, EnemyKind};
 use crate::heroes::HEROES;
 use crate::input::{Action, Inputs};
 use crate::save::SaveData;
-use crate::sprites::{Art, Cell};
 use crate::stages::{STAGES, Selection};
 use crate::tales::{pick, tale};
 use crate::{GameEntity, GameState};
@@ -191,10 +191,12 @@ struct StoryUi;
 #[derive(Component)]
 struct StoryText;
 
-/// UI'da iki kare arasında gidip gelen figür
+/// UI'da bekleme animasyonunu oynayan figür
 #[derive(Component)]
 struct Figure {
-    frames: [Handle<Image>; 2],
+    /// Sayfadaki ön satırın ilk karesi
+    first: usize,
+    frames: usize,
     timer: f32,
     frame: usize,
 }
@@ -277,8 +279,8 @@ fn story_input(
     mut commands: Commands,
     inputs: Res<Inputs>,
     mouse: Res<ButtonInput<MouseButton>>,
-    server: Res<AssetServer>,
-    chars: Res<crate::chars::CharArt>,
+    chars: Res<CharArt>,
+    enemies: Res<EnemyArt>,
     mut play: ResMut<Play>,
     mut save: ResMut<SaveData>,
     mut next: ResMut<NextState<GameState>>,
@@ -314,11 +316,11 @@ fn story_input(
     for e in &old {
         commands.entity(e).despawn();
     }
-    spawn_scene(&mut commands, &server, &chars, &play);
+    spawn_scene(&mut commands, &chars, &enemies, &play);
 }
 
-fn draw_scene(mut commands: Commands, server: Res<AssetServer>, chars: Res<crate::chars::CharArt>, play: Res<Play>) {
-    spawn_scene(&mut commands, &server, &chars, &play);
+fn draw_scene(mut commands: Commands, chars: Res<CharArt>, enemies: Res<EnemyArt>, play: Res<Play>) {
+    spawn_scene(&mut commands, &chars, &enemies, &play);
 }
 
 fn typewriter(time: Res<Time<Real>>, mut play: ResMut<Play>, mut q: Query<&mut Text, With<StoryText>>) {
@@ -339,30 +341,39 @@ fn typewriter(time: Res<Time<Real>>, mut play: ResMut<Play>, mut q: Query<&mut T
 fn animate_figures(time: Res<Time<Real>>, mut q: Query<(&mut Figure, &mut ImageNode)>) {
     for (mut f, mut img) in &mut q {
         f.timer += time.delta_secs();
-        if f.timer >= 0.35 {
+        if f.timer >= 0.18 {
             f.timer = 0.0;
-            f.frame = 1 - f.frame;
-            img.image = f.frames[f.frame].clone();
+            f.frame = (f.frame + 1) % f.frames;
+            if let Some(atlas) = &mut img.texture_atlas {
+                atlas.index = f.first + f.frame;
+            }
         }
     }
 }
 
-fn figure(p: &mut bevy::ecs::hierarchy::ChildSpawnerCommands, server: &AssetServer, cell: Cell, size: f32) {
-    let art = Art::load(cell, server);
+/// Sahne figürlerinin durduğu satırın yüksekliği
+const STAGE_HEIGHT: f32 = 240.0;
+
+/// `size` figürün gövde boyu; piksel bozulmasın diye tam sayı katına yuvarlanır
+fn figure(p: &mut bevy::ecs::hierarchy::ChildSpawnerCommands, set: &CharSet, size: f32) {
+    let (image, frame) = set.portrait();
+    let info = set.idle().info;
+    let scale = (size / info.res).floor().min((STAGE_HEIGHT / frame.y).floor()).max(1.0);
+    let first = image.texture_atlas.as_ref().map_or(0, |a| a.index);
     p.spawn((
-        Figure { frames: art.frames.clone(), timer: 0.0, frame: 0 },
-        art.ui(),
-        Node { width: Val::Px(size), height: Val::Px(size), ..default() },
+        Figure { first, frames: info.frames as usize, timer: 0.0, frame: 0 },
+        image,
+        Node { width: Val::Px(frame.x * scale), height: Val::Px(frame.y * scale), ..default() },
     ));
 }
 
-fn cast_cells(cast: Cast) -> Vec<(Cell, f32)> {
-    let e = |k: EnemyKind, s: f32| (k.cell(), s);
+fn cast_sets<'a>(cast: Cast, chars: &'a CharArt, enemies: &'a EnemyArt) -> Vec<(&'a CharSet, f32)> {
+    let e = |k: EnemyKind, s: f32| (enemies.get(k), s);
     match cast {
         Cast::Moon => vec![e(STAGES[0].boss, 192.0)],
         Cast::Stage(i) => vec![e(STAGES[i].ranged, 128.0), e(STAGES[i].elite, 160.0), e(STAGES[i].ranged, 128.0)],
         Cast::Boss(i) => vec![e(STAGES[i].ranged, 112.0), e(STAGES[i].boss, 192.0), e(STAGES[i].ranged, 112.0)],
-        Cast::Heroes => HEROES.iter().map(|h| (h.cell, 128.0)).collect(),
+        Cast::Heroes => (0..HEROES.len()).map(|i| (chars.hero(i), 128.0)).collect(),
     }
 }
 
@@ -374,7 +385,7 @@ const HERO_BG: [Color; 4] = [
     Color::srgb(0.11, 0.08, 0.03),
 ];
 
-fn spawn_scene(commands: &mut Commands, server: &AssetServer, chars: &crate::chars::CharArt, play: &Play) {
+fn spawn_scene(commands: &mut Commands, chars: &CharArt, enemies: &EnemyArt, play: &Play) {
     let (reel, index) = (play.reel, play.scene);
     let scene = (reel == 0).then(|| &SCENES[index]);
     let bg = scene.map_or_else(|| HERO_BG[reel - 1], |s| s.bg);
@@ -431,8 +442,8 @@ fn spawn_scene(commands: &mut Commands, server: &AssetServer, chars: &crate::cha
                 }
                 match scene {
                     Some(s) => {
-                        for (cell, size) in cast_cells(s.cast) {
-                            figure(row, server, cell, size);
+                        for (set, size) in cast_sets(s.cast, chars, enemies) {
+                            figure(row, set, size);
                         }
                     }
                     None => {

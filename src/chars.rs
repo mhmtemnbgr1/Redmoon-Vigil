@@ -179,6 +179,11 @@ impl CharSet {
         &self.clips[s as usize]
     }
 
+    /// Bekleme animasyonunun sayfası
+    pub fn idle(&self) -> &Clip {
+        self.clip(State::Idle)
+    }
+
     /// Ön (kameraya dönük) bekleme karesi: menülerde portre olarak kullanılır
     pub fn portrait(&self) -> (ImageNode, Vec2) {
         let c = self.clip(State::Idle);
@@ -202,6 +207,12 @@ impl CharArt {
 /// Bir düşman türünün görsellerini yükler
 pub fn enemy_set(kind: EnemyKind, server: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> CharSet {
     CharSet::load(&enemy_look(kind), server, layouts)
+}
+
+/// Gizli sürpriz Ay Tilkisi'nin görselleri (bkz. `secret`): kaçarken koşar
+pub fn moon_fox_set(server: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> CharSet {
+    let l = look("dusmanlar/ay_tilkisi", "Idle_Loop_32_three_quarter", "Run_Loop_32_three_quarter", BITE, DEATH);
+    CharSet::load(&l, server, layouts)
 }
 
 /// Yön satırları

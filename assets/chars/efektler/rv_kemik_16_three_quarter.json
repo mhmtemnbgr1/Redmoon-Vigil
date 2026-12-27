@@ -1,0 +1,40 @@
+{
+ "format": "movix.sprites/1",
+ "kind": "effect",
+ "effect": "rv_kemik",
+ "animation": "rv_kemik",
+ "source": "movix",
+ "generator": "movix.pixstyle",
+ "view": "three_quarter",
+ "pitch": 30.0,
+ "resolution": 16,
+ "fps": 14.286,
+ "frames": 4,
+ "durations": [
+  0.07,
+  0.07,
+  0.07,
+  0.07
+ ],
+ "loop": true,
+ "directions": [
+  "right"
+ ],
+ "frame_size": [
+  16,
+  16
+ ],
+ "pivot": [
+  8,
+  8
+ ],
+ "ground_speed": 0.0,
+ "velocity_px": {
+  "right": [
+   0.0,
+   0.0
+  ]
+ },
+ "palette": "db16",
+ "translucent": false
+}
