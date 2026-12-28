@@ -5,7 +5,6 @@
 //! - Şövalye: **Kalkan Hamlesi**. Baktığı yöne dokunulmaz hâlde yarıp geçer.
 //! - Rahip: **Büyük Şifa**. Herkes iyileşir, çevresindekiler geri itilir, düşen arkadaş erken döner.
 //!
-//! Botlar (denge ölçümü ve ekran görüntüsü) etrafları kalabalıkken kendiliğinden kullanır.
 
 use crate::combat::DamageMsg;
 use crate::events::Blessings;
@@ -196,7 +195,7 @@ fn charge(
         if s.charge >= 1.0 {
             sfx.write(PlaySfx(Sfx::Ready));
             // Koşuda ilk dolduğunda tuşu söyle
-            if !s.announced && !matches!(p.device, Device::Bot(_)) {
+            if !s.announced {
                 s.announced = true;
                 let key = match p.device {
                     Device::Gamepad(_) => crate::input::pad_name(bindings.pad(Action::Special)),
@@ -229,19 +228,12 @@ fn activate(
 ) {
     // Büyük Şifa herkese işler: döngü bitince uygulanır
     let mut heal = false;
-    for (owner, p, hero, mut s, mut state, t, hp) in &mut q {
+    for (owner, p, hero, mut s, mut state, t, _) in &mut q {
         if s.charge < 1.0 || s.active > 0.0 {
             continue;
         }
         let pos = t.translation.truncate();
-        let want = match p.device {
-            Device::Bot(_) => {
-                let mut near = 0;
-                grid.query(pos, 300.0, |_| near += 1);
-                near >= 6 || (hero.0 == crate::holy::PRIEST && hp.cur < hp.max * 0.55)
-            }
-            dev => inputs.device(dev).just(Action::Special),
-        };
+        let want = inputs.device(p.device).just(Action::Special);
         if !want {
             continue;
         }

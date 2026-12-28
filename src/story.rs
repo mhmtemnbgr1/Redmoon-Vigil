@@ -226,9 +226,6 @@ impl Plugin for StoryPlugin {
                         if !queue.is_empty() {
                             p.reel = queue.remove(0);
                             p.queue = queue;
-                        } else if let Some(r) = std::env::var("VAMPIR_REEL").ok().and_then(|v| v.parse::<usize>().ok()) {
-                            // Otomatik test: istenen kahramanın hikayesini fotoğrafla
-                            p.reel = r % REELS;
                         }
                         m.write(crate::sfx::PlayMusic(Some(STORY_MUSIC)));
                     },
@@ -243,9 +240,9 @@ impl Plugin for StoryPlugin {
     }
 }
 
-/// İlk açılışta hikayeyi göster (test modunda değil).
+/// İlk açılışta hikayeyi göster.
 fn first_launch(save: Res<SaveData>, mut next: ResMut<NextState<GameState>>) {
-    if !save.story_seen && std::env::var_os("VAMPIR_TEST").is_none() {
+    if !save.story_seen {
         next.set(GameState::Story);
     }
 }
@@ -326,9 +323,7 @@ fn draw_scene(mut commands: Commands, chars: Res<CharArt>, enemies: Res<EnemyArt
 fn typewriter(time: Res<Time<Real>>, mut play: ResMut<Play>, mut q: Query<&mut Text, With<StoryText>>) {
     let text = body(play.reel, play.scene);
     let len = text.chars().count() as f32;
-    // Otomatik testte ekran görüntüsü tam metni göstersin
-    let speed = if std::env::var_os("VAMPIR_TEST").is_some() { 10_000.0 } else { TYPE_SPEED };
-    play.shown = (play.shown + time.delta_secs() * speed).min(len);
+    play.shown = (play.shown + time.delta_secs() * TYPE_SPEED).min(len);
     let n = play.shown as usize;
     for mut t in &mut q {
         let s: String = text.chars().take(n).collect();

@@ -18,7 +18,6 @@ use crate::player::{Downed, Health, HeroBase, PLAYER_COLORS, Player, PlayerState
 use crate::rng::Rng;
 use crate::sfx::{PlaySfx, Sfx};
 use crate::sprites::Art;
-use crate::testmode::TestMode;
 use crate::weapons::{WEAPON_MAX_LEVEL, WeaponKind};
 use crate::GameState;
 use bevy::platform::collections::HashMap;
@@ -252,11 +251,6 @@ fn describe(c: Choice, inv: &Inventory) -> (String, String, crate::sprites::Icon
     }
 }
 
-/// Günlük için seçenek adları
-fn names(offer: &[Choice], inv: &Inventory) -> String {
-    offer.iter().map(|c| describe(*c, inv).0).collect::<Vec<_>>().join(", ")
-}
-
 /// Yaşayan oyuncuları sıraya koyar ve öndekine seçenek hazırlar.
 fn refill_and_offer(
     screen: &mut Screen,
@@ -329,8 +323,6 @@ fn pick(
     mut banned: ResMut<Banished>,
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<GameState>>,
-    test: Option<Res<TestMode>>,
-    (mut log, clock): (ResMut<crate::playlog::PlayLog>, Res<crate::RunClock>),
 ) {
     let Some(&who) = screen.queue.first() else {
         next.set(GameState::Playing);
@@ -369,19 +361,6 @@ fn pick(
             chosen = Some(b.0);
         }
     }
-    if test.is_some_and(|t| !t.hold_levelup) {
-        // Denge botu makul bir oyuncu gibi seçer: silah yükselt, yeni silah al, yoksa ilk seçenek
-        chosen = Some(if crate::bot::enabled() {
-            let offer = &screen.offer;
-            offer
-                .iter()
-                .position(|c| matches!(c, Choice::UpWeapon(_) | Choice::Branch(..)))
-                .or_else(|| offer.iter().position(|c| matches!(c, Choice::NewWeapon(_))))
-                .unwrap_or(0)
-        } else {
-            0
-        });
-    }
     let reroll = f.just(Action::Reroll) && c.rerolls > 0;
     let skip = f.just(Action::Skip) && c.skips > 0;
     let banish_toggle = f.just(Action::Banish) && (screen.banish_mode || c.banishes > 0);
@@ -394,7 +373,6 @@ fn pick(
             state.rerolls_used += 1;
         }
         let none = Vec::new();
-        log.note(clock.elapsed, format!("P{} yenile, geçilen: {}", player_id + 1, names(&screen.offer, &inv)));
         screen.offer = build_offer(&inv, &stats, banned.0.get(&who).unwrap_or(&none), &mut rng);
         screen.focus = 0;
         screen.banish_mode = false;
@@ -412,7 +390,6 @@ fn pick(
         if !preserved(&stats, &mut rng) {
             state.skips_used += 1;
         }
-        log.note(clock.elapsed, format!("P{} atla, geçilen: {}", player_id + 1, names(&screen.offer, &inv)));
         let lv = progress.get_mut(player_id);
         lv.xp += lv.next / 10;
     } else {
@@ -433,16 +410,6 @@ fn pick(
             screen.banish_mode = false;
             screen.dirty = true;
             return;
-        }
-
-        let level = progress.get(player_id);
-        let level = (level.level + 1).saturating_sub(level.pending).max(1);
-        if matches!(choice, Choice::Heal) {
-            log.note(clock.elapsed, format!("P{} sv={level} AĞAÇ DOLDU", player_id + 1));
-        } else {
-            let mut others = screen.offer.clone();
-            others.remove(idx);
-            log.note(clock.elapsed, format!("P{} sv={level} seçti: {}  |  bıraktı: {}", player_id + 1, names(&[choice], &inv), names(&others, &inv)));
         }
 
         match choice {

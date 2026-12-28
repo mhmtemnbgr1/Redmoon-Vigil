@@ -2,7 +2,7 @@
 //! atlatan takım sandık kazanır. Boss varken ya da boss gelmek üzereyken başlamaz.
 //!
 //! Etkiler `events::Blessings` içinde durur (hız, hasar ve kalabalık çarpanları oradan okunur);
-//! burada zamanlama ve ekran görüntüsü var. `VAMPIR_MOON=<sn>` ilk ayın zamanını değiştirir.
+//! burada zamanlama ve ekrandaki görüntüsü var.
 
 use crate::enemy::{Boss, Spawner};
 use crate::events::Blessings;
@@ -38,15 +38,11 @@ struct MoonIcon;
 
 pub struct MoonPlugin;
 
-fn first_moon() -> f32 {
-    std::env::var("VAMPIR_MOON").ok().and_then(|v| v.parse().ok()).unwrap_or(FIRST)
-}
-
 impl Plugin for MoonPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(NextMoon(FIRST))
             .add_systems(Startup, setup)
-            .add_systems(OnEnter(GameState::Starting), |mut n: ResMut<NextMoon>| n.0 = first_moon())
+            .add_systems(OnEnter(GameState::Starting), |mut n: ResMut<NextMoon>| n.0 = FIRST)
             .add_systems(Update, tick.in_set(GameSet::Pickup))
             .add_systems(Update, show);
     }

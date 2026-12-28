@@ -317,16 +317,11 @@ pub fn player_move(
     pads: Query<(Entity, &Gamepad)>,
     bindings: Res<Bindings>,
     time: Res<Time>,
-    clock: Res<crate::RunClock>,
     mut q: Query<(&Player, &Stats, &mut PlayerState, &mut Transform, &mut Sprite), Without<Downed>>,
     blessings: Res<crate::events::Blessings>,
-    brain: Option<Res<crate::bot::BotBrain>>,
 ) {
     for (p, stats, mut state, mut t, mut sprite) in &mut q {
-        let dir = match p.device {
-            Device::Bot(n) => brain.as_ref().map_or_else(|| crate::testmode::auto_direction(&clock, n), |b| b.dirs[(n as usize).min(2)]),
-            d => move_vector(d, &keys, &pads, &bindings),
-        };
+        let dir = move_vector(p.device, &keys, &pads, &bindings);
         if dir != Vec2::ZERO {
             state.facing = dir.normalize_or(state.facing);
             if dir.x.abs() > 0.1 {

@@ -117,10 +117,6 @@ fn react(
     mut time: ResMut<Time<Virtual>>,
     existing: Query<(), With<Bit>>,
 ) {
-    if crate::bot::enabled() {
-        reader.clear();
-        return;
-    }
     let mut count = existing.iter().count();
     for msg in reader.read() {
         match *msg {
@@ -193,7 +189,7 @@ fn edge(
 ) {
     let playing = *state.get() == GameState::Playing;
     feel.hurt = if playing { (feel.hurt - time.delta_secs() * 2.5).max(0.0) } else { 0.0 };
-    let low = playing && !crate::bot::enabled() && party.iter().any(|h| h.cur < h.max * 0.25);
+    let low = playing && party.iter().any(|h| h.cur < h.max * 0.25);
     let pulse = if low { 0.25 + 0.12 * (real.elapsed_secs() * 4.0).sin() } else { 0.0 };
     let alpha = (feel.hurt * 0.6).max(pulse);
     for mut node in &mut q {

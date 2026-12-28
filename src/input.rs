@@ -253,8 +253,6 @@ impl Bindings {
 pub enum Device {
     Keyboard,
     Gamepad(Entity),
-    /// Otomatik test modundaki bot (numarası ile)
-    Bot(u8),
 }
 
 /// Bir aygıtta bu karede "yeni basılan" eylemler
@@ -343,7 +341,6 @@ pub fn move_vector(d: Device, keys: &ButtonInput<KeyCode>, pads: &Query<(Entity,
             }
             (v + d).clamp_length_max(1.0)
         }
-        Device::Bot(_) => Vec2::ZERO,
     }
 }
 
@@ -457,6 +454,5 @@ pub fn device_name(d: Device, pads: &Query<(Entity, &Gamepad)>) -> String {
             let n = gamepad_list(pads).iter().position(|x| *x == e).map(|i| i + 1).unwrap_or(0);
             format!("{} {n}", crate::lang::t("Kol", "Pad"))
         }
-        Device::Bot(n) => format!("Bot {n}"),
     }
 }

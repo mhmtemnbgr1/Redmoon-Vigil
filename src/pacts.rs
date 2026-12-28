@@ -8,7 +8,6 @@ use crate::pickups::Progress;
 use crate::player::{Downed, Health, HeroBase, PLAYER_COLORS, Player, Stats};
 use crate::rng::Rng;
 use crate::sfx::{PlaySfx, Sfx};
-use crate::testmode::TestMode;
 use crate::{GameState, RunClock};
 use bevy::prelude::*;
 
@@ -191,8 +190,6 @@ fn pick(
     mut tide: ResMut<Tide>,
     mut rng: ResMut<Rng>,
     mut next: ResMut<NextState<GameState>>,
-    test: Option<Res<TestMode>>,
-    (mut log, clock): (ResMut<crate::playlog::PlayLog>, Res<RunClock>),
 ) {
     let Some(&who) = screen.queue.first() else {
         next.set(GameState::Playing);
@@ -227,15 +224,7 @@ fn pick(
             chosen = Some(b.0);
         }
     }
-    // Test botu ilk antlaşmayı kabul eder (ölçümlerde bedeller de hesaba girsin);
-    // VAMPIR_REFUSE=1 ile hep reddeder (antlaşmasız dengeyi ayrı ölçmek için)
-    if test.is_some_and(|t| !t.hold_pact) {
-        chosen = Some(if std::env::var_os("VAMPIR_REFUSE").is_some() { screen.offer.len() } else { 0 });
-    }
     let Some(idx) = chosen else { return };
-    let shown: Vec<&str> = screen.offer.iter().map(|p| p.name()).collect();
-    let answer = screen.offer.get(idx).map_or("reddetti", |p| p.name());
-    log.note(clock.elapsed, format!("P{} antlaşma: {answer}  |  teklif: {}", player.id + 1, shown.join(", ")));
 
     if let Some(&pact) = screen.offer.get(idx) {
         if let Ok((_, p, mut inv, mut stats, base, mut hp)) = players.get_mut(who) {

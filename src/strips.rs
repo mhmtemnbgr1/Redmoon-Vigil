@@ -1,5 +1,5 @@
 //! Movix ile çizilen efekt şeritleri: `assets/chars/efektler/rv_*.png`, kareler yan yana tek sıra.
-//! Kare boyu, pivot ve süreler Movix'in verdiği .json dosyalarından alınmıştır.
+//! Kare boyu, pivot ve süreler aşağıdaki tabloda.
 
 use crate::GameState;
 use crate::abilities::EnemyHazard;

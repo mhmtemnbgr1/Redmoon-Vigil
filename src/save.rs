@@ -139,10 +139,6 @@ impl SaveData {
     }
 
     pub fn store(&self) {
-        // Otomatik test modunda gerçek kayda dokunma
-        if std::env::var_os("VAMPIR_TEST").is_some() {
-            return;
-        }
         let mut text = format!(
             "cleared={}\ngold={}\nspent={}\nmusic_volume={}\nsfx_volume={}\nfullscreen={}\ndamage_numbers={}\nscreen_shake={}\nstory_seen={}\nrumble={}\nlanguage={}\nfx_alpha={}\n",
             self.cleared,

@@ -1,11 +1,13 @@
 //! Redmoon Vigil (Kızıl Ay Nöbeti) — survivors-like oyun.
 
+// Sürüm derlemesi çift tıklayınca arkada konsol penceresi açmasın
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use bevy::prelude::*;
 
 mod abilities;
 mod arsenal;
 mod beam;
-mod bot;
 mod bounds;
 mod bond;
 mod branches;
@@ -36,7 +38,6 @@ mod menu;
 mod moon;
 mod pacts;
 mod pickups;
-mod playlog;
 mod player;
 mod props;
 mod rings;
@@ -58,7 +59,6 @@ mod strips;
 mod tales;
 mod ui;
 mod story;
-mod testmode;
 mod vfx;
 mod weapons;
 mod world;
@@ -186,8 +186,8 @@ fn main() {
         .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin, respawn::RespawnPlugin))
         .add_plugins(rings::RingsPlugin)
         .add_plugins((strips::StripsPlugin, ui::UiThemePlugin, arsenal::ArsenalPlugin))
-        .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin, pacts::PactsPlugin, goals::GoalsPlugin, playlog::PlayLogPlugin))
-        .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, juice::JuicePlugin, vfx::VfxPlugin, testmode::TestModePlugin, bot::BotPlugin))
+        .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin, pacts::PactsPlugin, goals::GoalsPlugin))
+        .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, juice::JuicePlugin, vfx::VfxPlugin))
         .add_systems(Startup, (setup_camera, install_font, load_bindings))
         .add_systems(Update, set_window_icon)
         .add_systems(OnEnter(GameState::Starting), start_run)
