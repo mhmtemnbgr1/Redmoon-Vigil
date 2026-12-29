@@ -11,6 +11,7 @@ use crate::save::SaveData;
 use crate::stages::{STAGES, Selection};
 use crate::ui::{EDGE, GOLD, PANEL, PANEL_FOCUS};
 use crate::{GameState, RunClock};
+use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 
 #[derive(Clone, Copy)]
@@ -525,7 +526,7 @@ fn open(mut commands: Commands, mut cursor: ResMut<Cursor>, save: Res<SaveData>,
                 });
             });
             root.spawn((
-                Text(crate::lang::t("Yukarı/aşağı ya da fare: görev seç    Geri (Esc / B): ana menü", "Up/down or mouse: pick a goal    Back (Esc / B): main menu").into()),
+                Text(crate::lang::t("Yukarı/aşağı (basılı tut: kaydır) ya da fare: görev seç    Geri (Esc / B): ana menü", "Up/down (hold to scroll) or mouse: pick a goal    Back (Esc / B): main menu").into()),
                 TextFont::from_font_size(14.0),
                 TextColor(Color::srgb(0.76, 0.73, 0.8)),
             ));
@@ -536,7 +537,10 @@ fn browse(
     inputs: Res<Inputs>,
     save: Res<SaveData>,
     mut cursor: ResMut<Cursor>,
-    mut rows: Query<(&Interaction, &GoalRow, &mut BackgroundColor, &mut BorderColor)>,
+    mut wheel: MessageReader<MouseWheel>,
+    mut sfx: MessageWriter<crate::sfx::PlaySfx>,
+    hovered: Query<(&Interaction, &GoalRow), Changed<Interaction>>,
+    mut rows: Query<(&GoalRow, &mut BackgroundColor, &mut BorderColor)>,
     mut texts: Query<(&DetailText, &mut Text)>,
     mut next: ResMut<NextState<GameState>>,
 ) {
@@ -545,18 +549,24 @@ fn browse(
         return;
     }
     let n = GOALS.len();
-    if inputs.just(Action::Up) {
-        cursor.0 = (cursor.0 + n - 1) % n;
+    let before = cursor.0;
+    cursor.0 = inputs.walk(cursor.0, n);
+    for w in wheel.read() {
+        if w.y != 0.0 {
+            cursor.0 = if w.y > 0.0 { cursor.0.saturating_sub(1) } else { (cursor.0 + 1).min(n - 1) };
+        }
     }
-    if inputs.just(Action::Down) {
-        cursor.0 = (cursor.0 + 1) % n;
+    // Tek basışın sesi menu_sounds'tan gelir; burada yalnız akış ve tekerlek
+    if cursor.0 != before && !inputs.just(Action::Up) && !inputs.just(Action::Down) {
+        sfx.write(crate::sfx::PlaySfx(crate::sfx::Sfx::UiMove));
     }
-    for (i, row, ..) in &rows {
+    // Yalnız fare yeni bir satıra gelince: duran fare tuşlarla gezinmeyi geri çekmesin
+    for (i, row) in &hovered {
         if *i != Interaction::None {
             cursor.0 = row.0;
         }
     }
-    for (_, row, mut bg, mut border) in &mut rows {
+    for (row, mut bg, mut border) in &mut rows {
         let focused = row.0 == cursor.0;
         bg.0 = if focused { PANEL_FOCUS } else { PANEL };
         *border = BorderColor::all(if focused { GOLD } else { EDGE });

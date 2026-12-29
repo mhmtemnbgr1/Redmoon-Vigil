@@ -393,16 +393,16 @@ fn input(
             cursor.0 = t.0;
         }
     }
-    if inputs.just(Action::Left) && cursor.0 > 0 {
+    if inputs.step(Action::Left) && cursor.0 > 0 {
         cursor.0 -= 1;
     }
-    if inputs.just(Action::Right) && cursor.0 + 1 < n {
+    if inputs.step(Action::Right) && cursor.0 + 1 < n {
         cursor.0 += 1;
     }
-    if inputs.just(Action::Up) && cursor.0 >= COLS {
+    if inputs.step(Action::Up) && cursor.0 >= COLS {
         cursor.0 -= COLS;
     }
-    if inputs.just(Action::Down) && cursor.0 + COLS < n {
+    if inputs.step(Action::Down) && cursor.0 + COLS < n {
         cursor.0 += COLS;
     }
     let mut changed = cursor.0 != before;

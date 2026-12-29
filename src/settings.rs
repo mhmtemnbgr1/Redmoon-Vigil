@@ -175,10 +175,10 @@ fn input(
         return;
     }
     let before = cursor.0;
-    if inputs.just(Action::Up) && cursor.0 > 0 {
+    if inputs.step(Action::Up) && cursor.0 > 0 {
         cursor.0 -= 1;
     }
-    if inputs.just(Action::Down) && cursor.0 + 1 < ROWS {
+    if inputs.step(Action::Down) && cursor.0 + 1 < ROWS {
         cursor.0 += 1;
     }
     // -1 / +1 / aç-kapat
