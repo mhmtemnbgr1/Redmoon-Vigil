@@ -318,7 +318,7 @@ fn draw(
                                         TextColor(Color::srgb(0.85, 0.78, 1.0)),
                                         TextLayout::justify(Justify::Center),
                                     ));
-                                    let (power, what) = crate::special::describe(s.hero.min(3));
+                                    let (power, what) = crate::special::describe(s.hero);
                                     c.spawn((
                                         Text(format!("{}: {power}\n{what}", crate::lang::t("Özel güç", "Special"))),
                                         TextFont::from_font_size(13.0),

@@ -66,7 +66,7 @@ fn apply_damage(
     mut rng: ResMut<Rng>,
     save: Res<crate::save::SaveData>,
     mut next: ResMut<NextState<GameState>>,
-    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<MoonFox>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>)>,
+    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<MoonFox>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>, Option<&crate::bosses::Guard>, Has<crate::bosses::Untouchable>)>,
     numbers: Query<(), With<DamageNumber>>,
     (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings, mut juice, view): (
         ResMut<crate::enemy::Endless>,
@@ -88,14 +88,14 @@ fn apply_damage(
         if dead.contains(&msg.target) {
             continue;
         }
-        let Ok((mut e, t, mut kb, is_fox, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits)) = enemies.get_mut(msg.target) else { continue };
+        let Ok((mut e, t, mut kb, is_fox, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits, guard, untouchable)) = enemies.get_mut(msg.target) else { continue };
         // Ekranda görünmeyen düşman vurulmaz (hangi silah olursa olsun)
-        if !view.shows(t.translation.truncate()) {
+        if untouchable || !view.shows(t.translation.truncate()) {
             continue;
         }
         // Taşan hasar sayılmaz
         // Güç Sunağı etkinse oyuncu hasarı artar
-        let mut amount = msg.amount * blessings.damage_mult();
+        let mut amount = msg.amount * blessings.damage_mult() * guard.map_or(1.0, |g| g.0);
         // Kritik vuruş yalnız silah hasarında
         let mut crit = false;
         if msg.weapon.is_some() {

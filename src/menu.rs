@@ -221,7 +221,7 @@ fn main_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServe
             Item::text(crate::lang::t("Oyna", "Play")),
             Item { desc: format!("{}: {}", crate::lang::t("Altın", "Gold"), save.gold), ..Item::text(crate::lang::t("Güçlendirmeler", "Power-ups")) },
             Item { desc: crate::lang::t("Ses, ekran, dil ve tuş atamaları", "Sound, display, language and controls").into(), ..Item::text(crate::lang::t("Ayarlar", "Settings")) },
-            Item { desc: crate::lang::t("Kızıl ay ve dört nöbetçinin hikayeleri", "The red moon and the tales of the four watchers").into(), ..Item::text(crate::lang::t("Hikaye", "Story")) },
+            Item { desc: crate::lang::t("Kızıl ay ve beş nöbetçinin hikayeleri", "The red moon and the tales of the five watchers").into(), ..Item::text(crate::lang::t("Hikaye", "Story")) },
             Item {
                 desc: format!("{}: {} / {}", crate::lang::t("Tamamlanan", "Completed"), save.goals.count_ones(), crate::goals::GOALS.len()),
                 ..Item::text(crate::lang::t("Görevler ve Hatıralar", "Goals and Memories"))

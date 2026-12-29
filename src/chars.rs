@@ -28,6 +28,17 @@ const fn look(folder: &'static str, idle: &'static str, walk: &'static str, atta
     Look { folder, idle, walk, attack, death, moves: [None; 4] }
 }
 
+/// Konuk boss: 48 piksel boyunda Movix çizimi (`walk` ve `attack` gövdesine göre değişir)
+const fn guest(folder: &'static str, walk: &'static str, attack: &'static str) -> Look {
+    Look { folder, idle: "Idle_Loop_48_three_quarter", walk, attack, death: "Death01_48_three_quarter", moves: [Some("Hero_Cast_48_three_quarter"), Some("Roar_48_three_quarter"), Some("Ground_Slam_48_three_quarter"), Some("Roar_48_three_quarter")] }
+}
+
+const WALK48: &str = "Walk_Loop_48_three_quarter";
+const RUN48: &str = "Run_Loop_48_three_quarter";
+const HEAVY48: &str = "Heavy_Attack_48_three_quarter";
+const STRIKE48: &str = "Sword_Attack_48_three_quarter";
+const BITE48: &str = "Bite_48_three_quarter";
+
 /// Özel saldırı animasyonları olan boss hareketleri
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BossMove {
@@ -49,12 +60,13 @@ const BOW: &str = "Bow_Shoot_32_three_quarter";
 const BITE: &str = "Bite_32_three_quarter";
 const DEATH: &str = "Death01_32_three_quarter";
 
-/// Kahramanların görselleri (HEROES sırasıyla: Avcı, Büyücü, Şövalye, Rahip)
-const HERO_LOOKS: [Look; 4] = [
+/// Kahramanların görselleri (HEROES sırasıyla: Avcı, Büyücü, Şövalye, Rahip, Çağırıcı)
+const HERO_LOOKS: [Look; 5] = [
     look("kahramanlar/avci", IDLE, WALK, BOW, DEATH),
     look("kahramanlar/buyucu", IDLE, WALK, CAST, DEATH),
     look("kahramanlar/sovalye", IDLE, WALK, SWORD, DEATH),
     look("kahramanlar/rahip", IDLE, WALK, CAST, DEATH),
+    look("kahramanlar/cagirici", "Idle_Loop_32_three_quarter", "Walk_Loop_32_three_quarter", "Hero_Cast_32_three_quarter", "Death01_32_three_quarter"),
 ];
 
 fn enemy_look(kind: EnemyKind) -> Look {
@@ -100,7 +112,8 @@ fn enemy_look(kind: EnemyKind) -> Look {
         Witch => look("dusmanlar/cadi", IDLE, WALK, CAST, DEATH),
         Shade => look("dusmanlar/golge", IDLE, WALK, SWORD, DEATH),
         Archer => look("dusmanlar/okcu", IDLE, WALK, BOW, DEATH),
-        Necromancer => look("dusmanlar/nekromant", IDLE, WALK, SPELL, DEATH),
+        // Ölüleri çağırırken asasını kaldırır (Roar)
+        Necromancer => Look { moves: [None, Some("Summon_32_three_quarter"), None, None], ..look("dusmanlar/nekromant", "Idle_Loop_32_three_quarter", "Walk_Loop_32_three_quarter", "Hero_Cast_32_three_quarter", "Death01_32_three_quarter") },
         FireImp => look("dusmanlar/ates_iblisi", IDLE, WALK, SPELL, DEATH),
         Werewolf => look("dusmanlar/kurt_adam", IDLE, WALK, "Claw_Pounce_32_three_quarter", DEATH),
         Demon => look("dusmanlar/iblis", IDLE, WALK, "Demon_Cleave_32_three_quarter", DEATH),
@@ -136,6 +149,16 @@ fn enemy_look(kind: EnemyKind) -> Look {
                 "Death01_48_three_quarter",
             )
         },
+        AncientRoot => guest("bosslar/kadim_kok", WALK48, HEAVY48),
+        RavenQueen => guest("bosslar/kuzgun_kralice", WALK48, STRIKE48),
+        MoonStag => guest("bosslar/ay_geyigi", RUN48, BITE48),
+        HeadlessRider => guest("bosslar/bassiz_suvari", RUN48, BITE48),
+        PatchworkGiant => guest("bosslar/dikisli_dev", WALK48, HEAVY48),
+        WailQueen => guest("bosslar/agit_kralicesi", WALK48, STRIKE48),
+        Minotaur => guest("bosslar/minotor", WALK48, HEAVY48),
+        GazeTyrant => guest("bosslar/goz_tirani", WALK48, STRIKE48),
+        LavaWorm => guest("bosslar/lav_solucani", WALK48, STRIKE48),
+        MimicKing => guest("bosslar/mimik_kral", WALK48, STRIKE48),
         OrcWarlord => look("bosslar/ork_agasi", IDLE, WALK, SWORD, DEATH),
         BoneKing => look("bosslar/kemik_kral", IDLE, WALK, SPELL, DEATH),
         DemonLord => look("bosslar/iblis_lordu", IDLE, WALK, SPELL, DEATH),
@@ -213,6 +236,17 @@ pub fn enemy_set(kind: EnemyKind, server: &AssetServer, layouts: &mut Assets<Tex
 pub fn moon_fox_set(server: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> CharSet {
     let l = look("dusmanlar/ay_tilkisi", "Idle_Loop_32_three_quarter", "Run_Loop_32_three_quarter", BITE, DEATH);
     CharSet::load(&l, server, layouts)
+}
+
+/// Çağırıcı'nın yaratıkları: ruh kurdu, kemik muhafız, ruh ayısı (bkz. summons.rs)
+pub fn minion_sets(server: &AssetServer, layouts: &mut Assets<TextureAtlasLayout>) -> [CharSet; 3] {
+    const RUN: &str = "Run_Loop_32_three_quarter";
+    [
+        ("yaratiklar/ruh_kurdu", RUN, BITE),
+        ("yaratiklar/kemik_muhafiz", "Walk_Loop_32_three_quarter", "Sword_Attack_32_three_quarter"),
+        ("yaratiklar/ruh_ayisi", RUN, "Ground_Slam_32_three_quarter"),
+    ]
+    .map(|(folder, walk, attack)| CharSet::load(&look(folder, "Idle_Loop_32_three_quarter", walk, attack, DEATH), server, layouts))
 }
 
 /// Yön satırları

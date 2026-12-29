@@ -57,6 +57,18 @@ pub enum Fx {
     Lightning,
     /// Şifa Alanı'nda iyileşen oyuncunun üstündeki oklar (Movix)
     Heal,
+    // Konuk bossların mermileri (bkz. bosses.rs)
+    Leaf,
+    Feather,
+    Pumpkin,
+    Coin,
+    /// Ağıt Kraliçesi'nin çığlığı
+    Wail,
+    Eye,
+    /// Minotor'un baltası
+    Axe,
+    /// Çağırıcı'nın ruh feneri mermisi
+    Spirit,
 }
 
 impl Fx {
@@ -66,6 +78,8 @@ impl Fx {
             Fx::Fireball | Fx::Shadow => 24.0,
             Fx::Bone | Fx::Skull | Fx::Spark => 28.0,
             Fx::MagicBolt | Fx::Arrow | Fx::Web | Fx::Blood => 32.0,
+            Fx::Leaf | Fx::Feather | Fx::Pumpkin | Fx::Coin | Fx::Wail | Fx::Eye | Fx::Spirit => 32.0,
+            Fx::Axe => 64.0,
             Fx::Ice => 52.0,
             Fx::Holy | Fx::Heal => 64.0,
             Fx::BlastFire | Fx::BlastFrost | Fx::BlastDark => 96.0,
@@ -91,6 +105,14 @@ impl Fx {
             Fx::BlastDark => "efektler/rv_karanlik_patlama_48_three_quarter",
             Fx::Lightning => "efektler/simsek_carpma_48_three_quarter",
             Fx::Heal => "efektler/iyilesme_32_three_quarter",
+            Fx::Leaf => "efektler/rv_yaprak",
+            Fx::Feather => "efektler/rv_tuy",
+            Fx::Pumpkin => "efektler/rv_balkabagi",
+            Fx::Coin => "efektler/rv_altin",
+            Fx::Wail => "efektler/rv_agit",
+            Fx::Eye => "efektler/rv_goz",
+            Fx::Axe => "efektler/rv_balta",
+            Fx::Spirit => "efektler/rv_ruh",
         }
     }
 
@@ -103,7 +125,15 @@ impl Fx {
     }
 }
 
-const ALL_FX: [Fx; 16] = [
+const ALL_FX: [Fx; 24] = [
+    Fx::Leaf,
+    Fx::Feather,
+    Fx::Pumpkin,
+    Fx::Coin,
+    Fx::Wail,
+    Fx::Eye,
+    Fx::Axe,
+    Fx::Spirit,
     Fx::Holy,
     Fx::MagicBolt,
     Fx::Arrow,
@@ -141,7 +171,7 @@ impl FxArt {
     }
 
     /// Uçuş yönüne çevrilmiş mermi. Buz kristalinde pikseli döndürmek yerine sayfanın sekiz
-    /// yönünden biri seçilir; alevli kurukafa hep dik durur.
+    /// yönünden biri seçilir; alevli kurukafa, balkabağı ve altın hep dik durur, balta kendi döner.
     pub fn projectile(&self, fx: Fx, dir: Vec2) -> ((Sprite, Anchor), Anim2, Quat) {
         if fx == Fx::Ice {
             let clip = &self.0[&fx];
@@ -150,7 +180,7 @@ impl FxArt {
             return (clip.sprite(crate::ground::SCALE, clip.row_index(row, 0)), Anim2::sheet(clip, row), Quat::IDENTITY);
         }
         let (sprite, anim) = self.sprite(fx, 1.0);
-        let rotation = if fx == Fx::Skull { Quat::IDENTITY } else { Quat::from_rotation_z(dir.to_angle()) };
+        let rotation = if matches!(fx, Fx::Skull | Fx::Pumpkin | Fx::Coin | Fx::Axe) { Quat::IDENTITY } else { Quat::from_rotation_z(dir.to_angle()) };
         (sprite, anim, rotation)
     }
 }

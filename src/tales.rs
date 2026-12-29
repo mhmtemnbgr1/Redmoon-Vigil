@@ -1,4 +1,4 @@
-//! Kahramanların kendi hikâyeleri (HEROES sırasıyla: Avcı, Büyücü, Şövalye, Rahip).
+//! Kahramanların kendi hikâyeleri (HEROES sırasıyla: Avcı, Büyücü, Şövalye, Rahip, Çağırıcı).
 //!
 //! Her metin `[Türkçe, İngilizce]` çiftidir. Geçmiş (`prologue`) kahramanla ilk koşudan önce
 //! anlatılır; bölüme girerken, bölümü bitirince ve düşünce birer satır daha gelir.
@@ -31,7 +31,7 @@ pub fn tale(hero: usize) -> &'static Tale {
     &TALES[hero.min(TALES.len() - 1)]
 }
 
-pub const TALES: [Tale; 4] = [
+pub const TALES: [Tale; 5] = [
     Tale {
         name: "Demir",
         tag: ["tahta kuşları saklayan avcı", "the hunter who keeps wooden birds"],
@@ -210,5 +210,52 @@ pub const TALES: [Tale; 4] = [
             ],
         ],
         fallen: ["\"Mum yandıkça...\" dedi Selim. Cümlesini bitiremedi.", "\"While the candle burns...\" said Selim. He did not finish."],
+    },
+    Tale {
+        name: "Umay",
+        tag: ["kurdunu bırakamayan çağırıcı", "the summoner who cannot let her wolf go"],
+        prologue: [
+            Page {
+                title: ["Boz", "Boz"],
+                text: [
+                    "Umay dağda koyun güderdi. Kışın ortasında yaralı bir kurt yavrusu buldu, adını Boz koydu.\nKöylüler \"Kurt kurttur\" dedi. Boz yedi yıl onun kapısında uyudu.",
+                    "Umay herded sheep in the mountains. In midwinter she found a wounded wolf cub and named him Boz.\n\"A wolf is a wolf,\" the villagers said. For seven years Boz slept at her door.",
+                ],
+            },
+            Page {
+                title: ["Geçit", "The Pass"],
+                text: [
+                    "Ay kızardığında ölüler köye indi. Umay geçide koşarken düştü; Boz geri döndü.\nSabaha kadar tek başına dövüştü. Umay onun sesini dağın öbür yanından dinledi.",
+                    "When the moon turned red, the dead came down on the village. Umay fell on the way to the pass; Boz turned back.\nHe fought alone until morning. Umay listened to him from the far side of the mountain.",
+                ],
+            },
+            Page {
+                title: ["Yasak Çağrı", "The Forbidden Call"],
+                text: [
+                    "Ninesi ona ruh çağırmayı öğretmiş, sonra da yasaklamıştı: \"Çağırdığın gelir. Gitmesine izin vermek sana düşer.\"\nUmay mezarın başında yine de seslendi. Karanlıkta iki soluk göz açıldı.",
+                    "Her grandmother had taught her to call spirits, then forbidden it: \"What you call will come. Letting it go is your burden.\"\nAt the grave Umay called all the same. In the dark, two pale eyes opened.",
+                ],
+            },
+        ],
+        arrive: [
+            ["Boz bu ormanın kokusunu hatırlıyor. Kulakları dikildi.", "Boz remembers the smell of this forest. His ears are up."],
+            ["Burada herkes birini geri istiyor. Ben istedim ve oldu.", "Everyone here wants someone back. I asked, and it happened."],
+            ["Aşağıda bir şey de ruhları çağırıyor. Ama onları hiç bırakmıyor.", "Something below calls spirits too. But it never lets them go."],
+        ],
+        victory: [
+            [
+                "Lord küle dönünce Boz ormana doğru birkaç adım attı. Umay adını söyledi, geri geldi.",
+                "When the Lord turned to ash, Boz took a few steps toward the trees. Umay said his name, and he came back.",
+            ],
+            [
+                "Lich düştü, tuttuğu ruhlar gökyüzüne yükseldi. Boz onları izledi. Umay ona bakamadı.",
+                "The Lich fell and the souls it held rose into the sky. Boz watched them go. Umay could not look at him.",
+            ],
+            [
+                "Şafakta Umay diz çöktü, alnını kurdun alnına koydu. \"Git artık,\" dedi. Boz gitti; ama önce kapısında bir kez daha uyudu.",
+                "At dawn Umay knelt and laid her brow against the wolf's. \"You can go now,\" she said. Boz went, but first he slept at her door one last time.",
+            ],
+        ],
+        fallen: ["Umay düştüğünde Boz başında bekledi. Bu kez çağıran oydu.", "When Umay fell, Boz stood over her. This time he was the one calling."],
     },
 ];

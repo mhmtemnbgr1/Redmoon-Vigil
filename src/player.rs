@@ -138,6 +138,8 @@ pub struct Stats {
     pub thorns: f32,
     /// İnanç seviyesi: şifa alanı ve kutsal su
     pub faith: f32,
+    /// Çağrılan yaratıkların hasar artışı
+    pub summon: f32,
     /// İksirden alınan canın çarpanı (antlaşma sıfırlayabilir)
     pub potion: f32,
 }
@@ -173,6 +175,7 @@ impl Default for Stats {
             ward: 0.0,
             thorns: 0.0,
             faith: 0.0,
+            summon: 0.0,
         }
     }
 }

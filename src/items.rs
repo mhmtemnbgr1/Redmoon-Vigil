@@ -31,6 +31,8 @@ pub enum PassiveKind {
     Thorns,
     /// Rahip: şifa alanı ve kutsal su güçlenir
     Faith,
+    /// Çağırıcı: yaratıklar sert vurur ve uzun kalır
+    Summon,
 }
 
 impl PassiveKind {
@@ -51,6 +53,7 @@ impl PassiveKind {
             Self::Ward => crate::lang::tx("Mana Kalkanı"),
             Self::Thorns => crate::lang::tx("Diken Zırh"),
             Self::Faith => crate::lang::tx("İnanç"),
+            Self::Summon => crate::lang::tx("Çağrı Tılsımı"),
         }
     }
 
@@ -71,6 +74,7 @@ impl PassiveKind {
             Self::Ward => crate::lang::tx("Bir darbeyi yutar; daha sık yenilenir"),
             Self::Thorns => crate::lang::tx("Sana değen düşman hasar alır"),
             Self::Faith => crate::lang::tx("+%15 şifa, kutsal su daha uzun yanar"),
+            Self::Summon => crate::lang::tx("+%12 yaratık hasarı, daha uzun kalırlar"),
         }
     }
 
@@ -180,6 +184,7 @@ impl Inventory {
                 PassiveKind::Ward => {}
                 PassiveKind::Thorns => s.thorns += 8.0 * l,
                 PassiveKind::Faith => s.faith += l,
+                PassiveKind::Summon => s.summon += 0.12 * l,
             }
         }
         // Eşya uyumları ve çatışmaları
@@ -205,7 +210,7 @@ pub struct Link {
     pub apply: fn(&mut Stats, f32),
 }
 
-pub const LINKS: [Link; 11] = [
+pub const LINKS: [Link; 12] = [
     Link { a: PassiveKind::Area, b: PassiveKind::Amount, name: "Genişleyen Yansıma", synergy: true,
         desc: "+%6 alan", apply: |s, n| s.area += 0.06 * n },
     Link { a: PassiveKind::MoveSpeed, b: PassiveKind::Magnet, name: "Avcı İçgüdüsü", synergy: true,
@@ -220,6 +225,8 @@ pub const LINKS: [Link; 11] = [
         desc: "Kalkan 0.5 sn erken yenilenir", apply: |s, n| s.ward -= 0.5 * n },
     Link { a: PassiveKind::Faith, b: PassiveKind::Luck, name: "İlahi Talih", synergy: true,
         desc: "+%5 alan", apply: |s, n| s.area += 0.05 * n },
+    Link { a: PassiveKind::Summon, b: PassiveKind::MaxHp, name: "Ruh Bağı", synergy: true,
+        desc: "+%4 yaratık hasarı", apply: |s, n| s.summon += 0.04 * n },
     Link { a: PassiveKind::Might, b: PassiveKind::Armor, name: "Öfke ve Temkin", synergy: false,
         desc: "-%6 hasar", apply: |s, n| s.might -= 0.06 * n },
     Link { a: PassiveKind::MoveSpeed, b: PassiveKind::MaxHp, name: "Ağır Gövde", synergy: false,

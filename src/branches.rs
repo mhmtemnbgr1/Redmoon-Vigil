@@ -81,6 +81,22 @@ pub fn info(kind: WeaponKind, branch: u8) -> (&'static str, &'static str) {
             t("Sütun Korosu", "Pillar Choir"), t("+2 güneş sütunu, her biri %30 az vurur", "+2 sun pillars, each 30% weaker"),
             t("Son Yargı", "Final Verdict"), t("+%80 hasar, geniş sütun; daha seyrek", "+80% damage and a wide pillar, less often")
         ),
+        W::SpiritWolf => pair!(
+            t("Büyük Sürü", "Great Pack"), t("+2 kurt, her biri %30 az vurur", "+2 wolves, each 30% weaker"),
+            t("Alfa", "Alpha"), t("Tek dev kurt: bütün sürünün gücüyle geniş ısırır, sertçe iter", "One giant wolf: bites wide with the force of the pack, strong knockback")
+        ),
+        W::BoneGuard => pair!(
+            t("Kalkan Duvarı", "Shield Wall"), t("+2 muhafız, düşmanı çok daha sert iter; %25 az vurur", "+2 guards that shove far harder, 25% weaker"),
+            t("Cellatlar", "Headsmen"), t("+%60 hasar, daha uzun kılıç; daha seyrek çağrılır", "+60% damage, longer blades, called less often")
+        ),
+        W::SpiritLantern => pair!(
+            t("Fener Alayı", "Lantern Row"), t("+2 fener, her biri %35 az vurur", "+2 lanterns, each 35% weaker"),
+            t("Araf Işığı", "Limbo Light"), t("+%50 hasar, +3 delme, uzun menzil", "+50% damage, +3 pierce, longer range")
+        ),
+        W::RavenFlock => pair!(
+            t("Kara Bulut", "Black Cloud"), t("+3 kuzgun, her biri %35 az vurur", "+3 ravens, each 35% weaker"),
+            t("Leş Kargası", "Carrion Crow"), t("+%60 hasar, +3 delme, iri kuzgunlar; daha seyrek", "+60% damage, +3 pierce, larger ravens, less often")
+        ),
     }
 }
 
@@ -229,6 +245,45 @@ pub fn apply(kind: WeaponKind, branch: u8, s: &mut WStats) {
             s.damage *= 1.8;
             s.area *= 1.5;
             s.cooldown *= 1.25;
+        }
+        (W::SpiritWolf, true) => {
+            s.amount += 2;
+            s.damage *= 0.7;
+        }
+        (W::SpiritWolf, false) => {
+            s.damage *= 0.5 + 0.6 * s.amount as f32;
+            s.amount = 1;
+            s.area *= 1.7;
+            s.knockback *= 2.0;
+        }
+        (W::BoneGuard, true) => {
+            s.amount += 2;
+            s.damage *= 0.75;
+            s.knockback *= 1.8;
+        }
+        (W::BoneGuard, false) => {
+            s.damage *= 1.6;
+            s.area *= 1.25;
+            s.cooldown *= 1.15;
+        }
+        (W::SpiritLantern, true) => {
+            s.amount += 2;
+            s.damage *= 0.65;
+        }
+        (W::SpiritLantern, false) => {
+            s.damage *= 1.5;
+            s.pierce += 3;
+            s.area *= 1.3;
+        }
+        (W::RavenFlock, true) => {
+            s.amount += 3;
+            s.damage *= 0.65;
+        }
+        (W::RavenFlock, false) => {
+            s.damage *= 1.6;
+            s.pierce += 3;
+            s.area *= 1.4;
+            s.cooldown *= 1.2;
         }
     }
 }

@@ -4,7 +4,7 @@
 //! - Büyücü: **Zaman Büyüsü**. Düşmanlar, mermileri ve uyarı alanları ağır çekime girer.
 //! - Şövalye: **Kalkan Hamlesi**. Baktığı yöne dokunulmaz hâlde yarıp geçer.
 //! - Rahip: **Büyük Şifa**. Herkes iyileşir, çevresindekiler geri itilir, düşen arkadaş erken döner.
-//!
+//! - Çağırıcı: **Ruh Kapısı**. Dev bir ruh ayısı gelir (bkz. summons.rs).
 
 use crate::combat::DamageMsg;
 use crate::events::Blessings;
@@ -56,6 +56,7 @@ pub fn describe(hero: usize) -> (&'static str, &'static str) {
         0 => (t("Ok Yağmuru", "Arrow Rain"), t("seninle yürüyen bir ok yağmuru", "a storm of arrows that follows you")),
         1 => (t("Zaman Büyüsü", "Time Spell"), t("düşmanları 6 sn ağır çekime alır", "slows enemies for 6s")),
         2 => (t("Kalkan Hamlesi", "Shield Charge"), t("kalabalığı yarıp geçer", "charges through the crowd")),
+        4 => (t("Ruh Kapısı", "Spirit Gate"), t("9 sn yanında savaşan dev ruh ayısı", "a giant spirit bear fights for 9s")),
         _ => (t("Büyük Şifa", "Great Heal"), t("herkesi iyileştirir, düşmanı iter", "heals everyone, pushes enemies back")),
     }
 }
@@ -215,7 +216,7 @@ fn activate(
     mut commands: Commands,
     inputs: Res<Inputs>,
     grid: Res<EnemyGrid>,
-    (glow, strips): (Res<Glow>, Res<Strips>),
+    (glow, strips, minions): (Res<Glow>, Res<Strips>, Res<crate::summons::MinionArt>),
     mut blessings: ResMut<Blessings>,
     mut q: Query<(Entity, &Player, &Hero, &mut Special, &mut PlayerState, &Transform, &mut Health), Without<Downed>>,
     mut fallen: Query<&mut crate::respawn::Respawn>,
@@ -275,6 +276,14 @@ fn activate(
                 state.invuln = state.invuln.max(CHARGE_TIME + 0.6);
                 s.shield = CHARGE_TIME + 0.6;
                 sfx.write(PlaySfx(Sfx::Charge));
+                juice.write(Juice::BigBlast);
+            }
+            4 => {
+                s.active = crate::summons::BEAR_TIME;
+                let boost = stats.get(owner).map(|s| (1.0 + s.might) * (1.0 + s.summon)).unwrap_or(1.0);
+                let damage = (28.0 + 4.0 * progress.get(p.id).level as f32) * boost;
+                crate::summons::call_bear(&mut commands, &minions, &strips, owner, p.id, pos, damage);
+                sfx.write(PlaySfx(Sfx::Roar));
                 juice.write(Juice::BigBlast);
             }
             _ => {

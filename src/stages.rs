@@ -33,6 +33,8 @@ pub struct StageDef {
     pub boss: EnemyKind,
     /// Bölüm ortasında (`MID_BOSS_AT`) gelen, bölümü bitirmeyen boss
     pub mid_boss: Option<EnemyKind>,
+    /// Bu haritanın konuk bossları: ikisi bölüm içinde (rastgele), kalanlar sonsuz modda gelir
+    pub guests: &'static [EnemyKind],
     /// Bölüm kazanıldıktan sonra gelen ikinci boss
     pub extra_boss: EnemyKind,
     /// Seyrek gelen, uzaktan ateş eden düşman
@@ -59,7 +61,10 @@ pub const MID_BOSS_AT: f32 = 300.0;
 pub const EXTRA_BOSS_EVERY: f32 = 300.0;
 
 /// Sonsuz modda sırayla gelen bütün bosslar
-pub const ALL_BOSSES: [EnemyKind; 8] = [VampireLord, OrcWarlord, Lich, BoneKing, Dragon, DemonLord, SpiderQueen, StoneGolem];
+pub const ALL_BOSSES: [EnemyKind; 18] = [
+    VampireLord, OrcWarlord, Lich, BoneKing, Dragon, DemonLord, SpiderQueen, StoneGolem, MoonStag, HeadlessRider, GazeTyrant, AncientRoot, WailQueen, Minotaur, RavenQueen,
+    PatchworkGiant, LavaWorm, MimicKing,
+];
 
 use EnemyKind::*;
 
@@ -83,6 +88,7 @@ pub const STAGES: [StageDef; 3] = [
         elite: Werewolf,
         boss: VampireLord,
         mid_boss: Some(SpiderQueen),
+        guests: &[AncientRoot, RavenQueen, MoonStag],
         extra_boss: OrcWarlord,
         ranged: Archer,
         hp_mult: 1.0,
@@ -108,6 +114,7 @@ pub const STAGES: [StageDef; 3] = [
         elite: Wraith,
         boss: Lich,
         mid_boss: Some(StoneGolem),
+        guests: &[HeadlessRider, PatchworkGiant, WailQueen],
         extra_boss: BoneKing,
         ranged: Necromancer,
         hp_mult: 1.12,
@@ -135,6 +142,7 @@ pub const STAGES: [StageDef; 3] = [
         elite: Demon,
         boss: Dragon,
         mid_boss: None,
+        guests: &[Minotaur, GazeTyrant, LavaWorm, MimicKing],
         extra_boss: DemonLord,
         ranged: FireImp,
         hp_mult: 1.3,

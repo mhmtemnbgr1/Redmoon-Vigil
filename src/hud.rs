@@ -475,7 +475,7 @@ fn update_boss_bar(
                 n.width = Val::Percent((e.hp / b.max_hp).clamp(0.0, 1.0) * 100.0);
             }
             if let Ok(mut t) = name.single_mut() {
-                t.0 = b.name.to_uppercase();
+                t.0 = crate::lang::upper(b.name);
             }
         }
         None => *vis = Visibility::Hidden,

@@ -36,7 +36,7 @@ impl HeroDef {
     }
 }
 
-pub const HEROES: [HeroDef; 4] = [
+pub const HEROES: [HeroDef; 5] = [
     HeroDef {
         name: "Avcı",
         desc: "Çevik nişancı: bıçak, bumerang, kırbaç ve kapan. +%10 hız, +20 can. Her seviyede +%0.8 kritik şansı",
@@ -93,6 +93,20 @@ pub const HEROES: [HeroDef; 4] = [
         might: 0.0,
         unlock_after: 2,
     },
+    HeroDef {
+        name: "Çağırıcı",
+        desc: "Kendisi vurmaz, çağırdıkları vurur: ruh kurdu, kemik muhafız, ruh feneri, kuzgunlar. +10 can. Her seviyede +%1.2 yaratık hasarı, 7. seviyede +1 yaratık",
+        weapon: W::SpiritWolf,
+        pool: &[W::SpiritWolf, W::BoneGuard, W::SpiritLantern, W::RavenFlock],
+        passives: &[P::Summon, P::MaxHp, P::Cooldown, P::Amount, P::Recovery, P::Magnet],
+        max_hp: 110.0,
+        armor: 0.0,
+        move_speed: 0.0,
+        cooldown: 0.0,
+        recovery: 0.1,
+        might: 0.0,
+        unlock_after: 0,
+    },
 ];
 
 /// Kahramanın seviyeyle büyüyen kendi bonusu (Vampire Survivors'taki karakter bonusları gibi)
@@ -112,7 +126,12 @@ pub fn innate(hero: usize, level: u32, s: &mut Stats) {
             s.armor += (level / 9) as f32;
         }
         // Rahip: her seviyede +%0.8 alan, en fazla %15
-        _ => s.area += (l * 0.008).min(0.15),
+        3 => s.area += (l * 0.008).min(0.15),
+        // Çağırıcı: her seviyede +%1.2 yaratık hasarı (en fazla %25), 7. seviyede +1 yaratık
+        _ => {
+            s.summon += (l * 0.012).min(0.25);
+            s.amount += u32::from(level >= 7);
+        }
     }
 }
 

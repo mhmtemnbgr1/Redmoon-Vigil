@@ -11,6 +11,7 @@ mod beam;
 mod bounds;
 mod bond;
 mod branches;
+mod bosses;
 mod brazier;
 mod chars;
 mod chest;
@@ -56,6 +57,7 @@ mod spatial;
 mod sprites;
 mod stages;
 mod strips;
+mod summons;
 mod tales;
 mod ui;
 mod story;
@@ -184,7 +186,7 @@ fn main() {
             sprites::SpritesPlugin,
         ))
         .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin, respawn::RespawnPlugin))
-        .add_plugins(rings::RingsPlugin)
+        .add_plugins((rings::RingsPlugin, bosses::BossesPlugin, summons::SummonsPlugin))
         .add_plugins((strips::StripsPlugin, ui::UiThemePlugin, arsenal::ArsenalPlugin))
         .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin, pacts::PactsPlugin, goals::GoalsPlugin))
         .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, juice::JuicePlugin, vfx::VfxPlugin))

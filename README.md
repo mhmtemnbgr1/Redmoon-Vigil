@@ -4,7 +4,7 @@
 
 *Kızıl Ay Nöbeti* — Rust ve [Bevy](https://bevyengine.org) ile yapılmış, 1-3 oyunculu, survivors-like bir aksiyon oyunu.
 
-Yüz yıl önce mühürlenen Vampir Lordu uyandı ve gökyüzüne kızıl bir ay doğdu. Avcı, Büyücü, Şövalye ve Rahip, şafağa kadar hayatta kalmak zorunda.
+Yüz yıl önce mühürlenen Vampir Lordu uyandı ve gökyüzüne kızıl bir ay doğdu. Avcı, Büyücü, Şövalye, Rahip ve Çağırıcı, şafağa kadar hayatta kalmak zorunda.
 
 ## Oyundan görüntüler
 
@@ -18,19 +18,23 @@ Yüz yıl önce mühürlenen Vampir Lordu uyandı ve gökyüzüne kızıl bir ay
 
 ![Kahramanlar, düşmanlar ve boss'lar](docs/gorseller/kadro.gif)
 
+![Çağırıcı, yaratıkları ve konuk boss'lar](docs/gorseller/yeni-kadro.gif)
+
 ## Özellikler
 
 ### Dövüş
 
 - Silahlar kendiliğinden saldırır; sen konumunu, atılmanı ve özel gücünü yönetirsin
 - Her kahramanın kendi 4 silahı: 8. seviyeye kadar gelişir, 4. seviyede iki daldan biri seçilir, uygun pasif eşyayla evrimleşir
-- Her kahramana özel güç: Ok Yağmuru, Zaman Büyüsü, Kalkan Hamlesi, Büyük Şifa
+- Her kahramana özel güç: Ok Yağmuru, Zaman Büyüsü, Kalkan Hamlesi, Büyük Şifa, Ruh Kapısı
+- Çağırıcı kendisi vurmaz: ruh kurtları, kemik muhafızlar, ruh fenerleri ve kuzgunlar onun yerine dövüşür
 - Her düşmanın kendi yeteneği: atılan kurtlar, kaybolan hayaletler, ağ atan örümcekler, yere vuran ogreler, ölü çağıran nekromantlar...
 
 ### Koşu
 
 - 3 bölüm: Lanetli Orman, Sessiz Mezarlık, Kızıl Zindan; her biri kenarları çevrili geniş bir harita
 - 5. dakikada ara boss, 10. dakikada bölüm boss'u, ardından her 5 dakikada yeni boss gelen sonsuz mod
+- 10 konuk boss: 4. ve 8. dakika civarında (Zindan'da bölüm ortasında da) haritanın kendi havuzundan rastgele biri gelir, her birinin üç ayrı saldırısı var
 - Kızıl Ay Antlaşmaları, haritada beliren sunaklar ve 5 zorluk basamağı
 - Görevler tamamlandıkça açılan kahraman hatıraları
 - Altınla kalıcı güçlendirmeler

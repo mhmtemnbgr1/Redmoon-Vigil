@@ -59,6 +59,11 @@ pub fn t(tr: &'static str, en: &'static str) -> &'static str {
     if self::en() { en } else { tr }
 }
 
+/// Seçili dilin kurallarıyla büyük harf: Türkçede i → İ ("Rahip" → "RAHİP")
+pub fn upper(s: &str) -> String {
+    if en() { s.to_uppercase() } else { s.replace('i', "İ").to_uppercase() }
+}
+
 /// Oyun verilerindeki (bölüm, kahraman, eşya, düşman, güçlendirme...) Türkçe metnin
 /// İngilizcesi. Türkçe seçiliyse ya da karşılığı yoksa metnin kendisi döner.
 pub fn tx(s: &'static str) -> &'static str {
@@ -81,8 +86,9 @@ pub fn tx(s: &'static str) -> &'static str {
         "Şövalye" => "Knight",
         "Ağır zırhlı: balta, kılıç, kalkan ve deprem. +2 zırh, +10 can, -%10 hız. Her seviyede +3 can, her 9 seviyede +1 zırh" => "Heavily armored: axes, sword, shield and quake. +2 armor, +10 HP, -10% speed. +3 HP per level, +1 armor every 9 levels",
         "Rahip" => "Priest",
-        "Kutsal haleyle düşmanları yakar. +0.5 can/sn yenilenme" => "Burns foes with a holy aura. +0.5 HP/s regen",
         "Hale ve kutsal suyla başlar; ışık mızrağı ve güneş sütunu. Şifa Alanı: yanında duran herkes iyileşir. Her seviyede +%0.8 alan" => "Starts with Aura and Holy Water; light lances and sun pillars. Healing Field: everyone nearby heals. +0.8% area per level",
+        "Çağırıcı" => "Summoner",
+        "Kendisi vurmaz, çağırdıkları vurur: ruh kurdu, kemik muhafız, ruh feneri, kuzgunlar. +10 can. Her seviyede +%1.2 yaratık hasarı, 7. seviyede +1 yaratık" => "Never strikes, her spirits do: wolves, bone guards, lanterns and ravens. +10 HP. +1.2% minion damage per level, +1 minion at level 7",
         // Pasif eşyalar
         "Güç Yüzüğü" => "Ring of Might",
         "Büyüteç Kristali" => "Lens Crystal",
@@ -188,6 +194,22 @@ pub fn tx(s: &'static str) -> &'static str {
         "Aegis" => "Aegis",
         "Şafak Mızrakları" => "Dawn Lances",
         "Güneş Yargısı" => "Solar Judgement",
+        "Ruh Kurdu" => "Spirit Wolf",
+        "Kemik Muhafız" => "Bone Guard",
+        "Ruh Feneri" => "Spirit Lantern",
+        "Kuzgun Sürüsü" => "Raven Flock",
+        "Yanından ayrılmayan ruh kurdu düşmanları ısırır" => "A spirit wolf that never leaves you bites nearby foes",
+        "Çevrende dizilen iskeletler yaklaşanı biçer" => "Skeletons form up around you and cut down whoever comes close",
+        "Yere dikilen fener yakındakilere ruh ateşi atar" => "A planted lantern hurls spirit fire at nearby foes",
+        "Hedefini kendi bulan kuzgunlar salar" => "Releases ravens that hunt down their own targets",
+        "Ay Sürüsü" => "Moon Pack",
+        "Ölümsüz Alay" => "Deathless Legion",
+        "Araf Feneri" => "Lantern of Limbo",
+        "Kara Fırtına" => "Black Tempest",
+        "Çağrı Tılsımı" => "Calling Charm",
+        "+%12 yaratık hasarı, daha uzun kalırlar" => "+12% minion damage, they stay longer",
+        "Ruh Bağı" => "Spirit Bond",
+        "+%4 yaratık hasarı" => "+4% minion damage",
         // Düşmanlar
         "Yarasa" => "Bat",
         "Zombi" => "Zombie",
@@ -218,6 +240,16 @@ pub fn tx(s: &'static str) -> &'static str {
         "İblis Lordu" => "Demon Lord",
         "Örümcek Ana" => "Broodmother",
         "Taş Golem" => "Stone Golem",
+        "Kadim Kök" => "Ancient Root",
+        "Kuzgun Kraliçe" => "Raven Queen",
+        "Ay Geyiği" => "Moon Stag",
+        "Başsız Süvari" => "Headless Rider",
+        "Dikişli Dev" => "Patchwork Giant",
+        "Ağıt Kraliçesi" => "Wailing Queen",
+        "Minotor" => "Minotaur",
+        "Göz Tiranı" => "Gaze Tyrant",
+        "Lav Solucanı" => "Lava Worm",
+        "Mimik Kral" => "Mimic King",
         // Güçlendirmeler
         "Güç" => "Might",
         "+%5 hasar" => "+5% damage",
@@ -231,7 +263,7 @@ pub fn tx(s: &'static str) -> &'static str {
         "Silahlar %2.5 daha hızlı" => "Weapons 2.5% faster",
         "Alan" => "Area",
         "+%5 saldırı alanı" => "+5% attack area",
-        "Mermi Hızı" => "Projectile Speed",
+        "Mermi Hızı" => "Shot Speed",
         "Mermiler %10 daha hızlı" => "Projectiles 10% faster",
         "Süre" => "Duration",
         "Silah etkileri %15 daha uzun" => "Weapon effects last 15% longer",

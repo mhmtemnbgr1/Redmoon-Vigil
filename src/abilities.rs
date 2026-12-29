@@ -11,7 +11,7 @@
 //! - Ogre: yere vurur (kırmızı alan uyarısından sonra patlar)
 //! - Ruh Biçen: üçlü karanlık mermi
 //! - Okçu: arada üçlü ok yağmuru
-//! - Nekromant: ölüleri çağırır
+//! - Nekromant: yere mühür açar, ölüler mühürden doğrulur
 //! - Ateş İblisi: düştüğü yerde yanan ateş topu (bkz. enemy.rs)
 //! - Elitler ve bosslar: 2-3 saldırıyı sırayla yapar, canı yarının altına inince hızlanır.
 //!
@@ -120,7 +120,43 @@ impl Plugin for AbilitiesPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<HazardMsg>()
             .add_systems(Startup, crate::beam::load)
-            .add_systems(Update, (use_abilities, burst_bloats, crate::beam::tick, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
+            .add_systems(Update, (use_abilities, burst_bloats, rise, crate::beam::tick, spawn_hazards, tick_hazards).chain().in_set(GameSet::Weapons));
+    }
+}
+
+/// Nekromant'ın mühründen doğrulacak ölü
+#[derive(Component)]
+struct Rising {
+    kind: EnemyKind,
+    pos: Vec2,
+    scale: f32,
+    t: f32,
+}
+
+/// Mührün açılmasından ölünün doğrulmasına kadar geçen süre
+const RISE_TIME: f32 = 0.6;
+
+fn rise(
+    mut commands: Commands,
+    time: Res<Time>,
+    art: Res<EnemyArt>,
+    strips: Res<crate::strips::Strips>,
+    mut rng: ResMut<Rng>,
+    blessings: Res<crate::events::Blessings>,
+    mut q: Query<(Entity, &mut Rising)>,
+) {
+    let dt = time.delta_secs() * blessings.time_mult();
+    for (e, mut r) in &mut q {
+        if r.t == RISE_TIME {
+            let (mut look, anchor, anim) = strips.play(crate::strips::Art::CallDead, 1.6);
+            look.color = Color::WHITE.with_alpha(0.9);
+            commands.spawn((look, anchor, anim, GameEntity, Transform::from_translation((r.pos + Vec2::new(0.0, -20.0)).extend(4.5))));
+        }
+        r.t -= dt;
+        if r.t <= 0.0 {
+            spawn_enemy(&mut commands, &art, &mut rng, r.kind, r.pos, EnemyAi::Chase, r.scale, 0.0);
+            commands.entity(e).despawn();
+        }
     }
 }
 
@@ -152,7 +188,7 @@ pub fn bolt_ex(
     slow: f32,
     pool: Option<HazardMsg>,
     life: f32,
-) {
+) -> Entity {
     let (sprite, anim, rotation) = fx.projectile(look, dir);
     commands.spawn((
         EnemyBolt { vel: dir * speed, damage, life, pulse: look != Fx::Ice, slow, pool },
@@ -160,7 +196,8 @@ pub fn bolt_ex(
         sprite,
         anim,
         Transform::from_translation((pos + dir * 16.0).extend(8.5)).with_rotation(rotation),
-    ));
+    ))
+    .id()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -182,16 +219,18 @@ fn nova(commands: &mut Commands, fx: &FxArt, pos: Vec2, n: usize, offset: f32, s
 
 const BONE: Color = Color::srgb(0.92, 0.9, 0.8);
 const BLOOD: Color = Color::srgb(0.85, 0.1, 0.2);
-const SHADOW: Color = Color::srgb(0.55, 0.25, 0.9);
-const FIRE: Color = Color::srgb(1.0, 0.5, 0.15);
-const FROST: Color = Color::srgb(0.5, 0.8, 1.0);
+pub(crate) const SHADOW: Color = Color::srgb(0.55, 0.25, 0.9);
+pub(crate) const FIRE: Color = Color::srgb(1.0, 0.5, 0.15);
+pub(crate) const FROST: Color = Color::srgb(0.5, 0.8, 1.0);
 const WEB: Color = Color::srgb(0.85, 0.85, 0.9);
 const DANGER: Color = Color::srgb(1.0, 0.2, 0.15);
-const POISON: Color = Color::srgb(0.35, 0.95, 0.2);
-/// Kaya / toprak alanları: patlayınca ateş yerine toz kalkar
+pub(crate) const POISON: Color = Color::srgb(0.35, 0.95, 0.2);
 /// Örümcek Ana'nın ineceği yer: koyu kızıl uyarı
-const LEAP: Color = Color::srgb(0.7, 0.16, 0.3);
-const STONE: Color = Color::srgb(0.75, 0.6, 0.4);
+pub(crate) const LEAP: Color = Color::srgb(0.7, 0.16, 0.3);
+/// Kaya / toprak alanları: patlayınca ateş yerine toz kalkar
+pub(crate) const STONE: Color = Color::srgb(0.75, 0.6, 0.4);
+/// Kadim Kök'ün kökleri: patlayınca yerden sivri kökler çıkar
+pub(crate) const ROOT: Color = Color::srgb(0.6, 0.75, 0.25);
 
 /// Havada bundan çok mermi varken sıradan atıcılar bekler (tek oyuncu; her ek oyuncu için artar).
 /// Sınır olmayınca kalabalıkta mermiden kaçacak yer kalmıyordu
@@ -477,7 +516,7 @@ fn use_abilities(
         // ----- Yeni hareket -----
         // Yeni türlerin saldırı karesi yalnız gerçekten saldırırken oynar (aşağıda)
         let own_anim = matches!(kind, EnemyKind::Boar | EnemyKind::Bloat | EnemyKind::Slime | EnemyKind::Slimeling | EnemyKind::Witch | EnemyKind::Shade);
-        if !matches!(kind, EnemyKind::Bat | EnemyKind::Zombie) && !is_boss_kind(kind) && !own_anim {
+        if !matches!(kind, EnemyKind::Bat | EnemyKind::Zombie | EnemyKind::Necromancer) && !is_boss_kind(kind) && !own_anim {
             commands.entity(entity).insert(PlayAttack(dir));
         }
         use EnemyKind::*;
@@ -602,6 +641,8 @@ fn use_abilities(
                 }
             }
             Slime | Slimeling => ab.timer = 99.0,
+            // Konuk bossların saldırıları bosses.rs'te (bu bileşeni taşımazlar)
+            AncientRoot | RavenQueen | MoonStag | HeadlessRider | PatchworkGiant | WailQueen | Minotaur | GazeTyrant | LavaWorm | MimicKing => ab.timer = 99.0,
             Wraith => {
                 if dist < 440.0 {
                     fan(&mut commands, &fx, pos, dir, 3, 0.9, SHOT_SPEED, e.damage * 0.5, Fx::Shadow);
@@ -627,13 +668,15 @@ fn use_abilities(
                 ab.timer = rng.range(11.0, 14.0);
             }
             Necromancer => {
-                for _ in 0..2 {
+                // Asasını kaldırır, iki yanında mühür açılır; ölüler mühürden doğrulur (bkz. rise)
+                commands.entity(entity).insert((PlayMove(BossMove::Roar, dir), MoveOverride { vel: Vec2::ZERO, t: 1.0 }));
+                for side in [-1.0, 1.0] {
                     if alive >= crate::enemy::MAX_ENEMIES {
                         break;
                     }
                     let k = if rng.f32() < 0.5 { Skeleton } else { Zombie };
-                    let p = pos + rng.unit_vec() * 40.0;
-                    spawn_enemy(&mut commands, &art, &mut rng, k, p, EnemyAi::Chase, ab.scale, 0.0);
+                    let p = pos + Vec2::new(side * rng.range(44.0, 60.0), rng.range(-26.0, 14.0));
+                    commands.spawn((Rising { kind: k, pos: p, scale: ab.scale, t: RISE_TIME }, GameEntity));
                     alive += 1;
                 }
                 ab.timer = rng.range(8.0, 10.0);
@@ -864,7 +907,7 @@ fn release(
 }
 
 /// Tehlikeli alan isteklerini çizer.
-fn spawn_hazards(
+pub fn spawn_hazards(
     mut commands: Commands,
     mut reader: MessageReader<HazardMsg>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -893,6 +936,7 @@ fn tick_hazards(
     mut sfx: MessageWriter<crate::sfx::PlaySfx>,
     mut juice: MessageWriter<crate::juice::Juice>,
     blessings: Res<crate::events::Blessings>,
+    strips: Option<Res<crate::strips::Strips>>,
 ) {
     let dt = time.delta_secs() * blessings.time_mult();
     for (e, mut h, t) in &mut q {
@@ -903,10 +947,16 @@ fn tick_hazards(
                 sfx.write(crate::sfx::PlaySfx(crate::sfx::Sfx::Slam));
                 juice.write(crate::juice::Juice::Slam(h.radius));
                 let pos = t.translation.truncate();
-                if h.color == STONE || h.color == LEAP {
+                if h.color == ROOT {
+                    if let Some(strips) = &strips {
+                        let (mut look, anchor, anim) = strips.play(crate::strips::Art::Quake, h.radius / 13.0);
+                        look.color = Color::srgb(0.75, 0.9, 0.6);
+                        commands.spawn((look, anchor, anim, GameEntity, Transform::from_translation((pos + Vec2::new(0.0, -h.radius * 0.4)).extend(6.0))));
+                    }
+                } else if h.color == STONE || h.color == LEAP {
                     puffs.write(crate::vfx::SpawnPuff { pos, size: h.radius * 1.8 });
                 } else {
-                    let fx = if h.slow > 0.0 { Fx::BlastFrost } else if h.color == SHADOW { Fx::BlastDark } else { Fx::BlastFire };
+                    let fx = if h.color == SHADOW { Fx::BlastDark } else if h.slow > 0.0 || h.color == FROST { Fx::BlastFrost } else { Fx::BlastFire };
                     bursts.write(BurstMsg { fx, pos, size: h.radius * 1.6 });
                 }
             }
