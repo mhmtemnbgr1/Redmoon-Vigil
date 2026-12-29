@@ -156,12 +156,12 @@ mod tests {
     }
 }
 
-/// Taşın değerine göre (görsel sırası, ekrandaki boyut)
+/// Taşın değerine göre (görsel sırası, ekrandaki boyut). Küçük: yüzlercesi birikince yeri kaplamasın
 fn gem_tier(value: u32) -> (usize, f32) {
     match value {
-        0..=2 => (0, 32.0),
-        3..=15 => (1, 40.0),
-        _ => (2, 48.0),
+        0..=2 => (0, 16.0),
+        3..=15 => (1, 20.0),
+        _ => (2, 24.0),
     }
 }
 
