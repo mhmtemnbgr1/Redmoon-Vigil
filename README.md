@@ -33,7 +33,8 @@ Yüz yıl önce mühürlenen Vampir Lordu uyandı ve gökyüzüne kızıl bir ay
 ### Koşu
 
 - 3 bölüm: Lanetli Orman, Sessiz Mezarlık, Kızıl Zindan; her biri kenarları çevrili geniş bir harita
-- 5. dakikada ara boss, 10. dakikada bölüm boss'u, ardından her 5 dakikada yeni boss gelen sonsuz mod
+- Bölüm ortasında (5:30) ara boss, 10. dakikada bölüm boss'u, ardından her 5 dakikada yeni boss gelen sonsuz mod
+- Her dakika bir dalga: önce baskı, sonra kısa bir nefes; sürü, halka, elit, Kızıl Ay ve bosslar üst üste binmez
 - 10 konuk boss: 4. ve 8. dakika civarında (Zindan'da bölüm ortasında da) haritanın kendi havuzundan rastgele biri gelir, her birinin üç ayrı saldırısı var
 - Kızıl Ay Antlaşmaları, haritada beliren sunaklar ve 5 zorluk basamağı
 - Görevler tamamlandıkça açılan kahraman hatıraları

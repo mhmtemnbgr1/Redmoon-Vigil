@@ -50,12 +50,21 @@ impl StageDef {
     pub fn wave(&self, minute: u32) -> &Wave {
         self.waves.iter().rev().find(|w| w.from_minute <= minute).unwrap_or(&self.waves[0])
     }
+
+    /// O anki kalabalık hedefi: iki dalga arasında basamak basamak değil düz artar
+    pub fn crowd(&self, elapsed: f32) -> f32 {
+        let m = elapsed / 60.0;
+        let w = self.wave(m as u32);
+        let Some(next) = self.waves.iter().find(|n| n.from_minute > w.from_minute) else { return w.min_alive as f32 };
+        let t = (m - w.from_minute as f32) / (next.from_minute - w.from_minute) as f32;
+        w.min_alive as f32 + (next.min_alive as f32 - w.min_alive as f32) * t.clamp(0.0, 1.0)
+    }
 }
 
 pub const BOSS_MUSIC: &str = "audio/music/redmoon/boss.wav";
 
 /// Ara bossun geldiği an (sn)
-pub const MID_BOSS_AT: f32 = 300.0;
+pub const MID_BOSS_AT: f32 = 330.0;
 
 /// Sonsuz modda bosslar arası süre (sn)
 pub const EXTRA_BOSS_EVERY: f32 = 300.0;
@@ -76,12 +85,12 @@ pub const STAGES: [StageDef; 3] = [
         theme: Theme::Forest,
         ground_tint: Color::srgb(0.085, 0.12, 0.11),
         waves: &[
-            Wave { from_minute: 0, min_alive: 14, interval: 1.0, kinds: &[Bat] },
-            Wave { from_minute: 1, min_alive: 28, interval: 0.9, kinds: &[Bat, Zombie] },
-            Wave { from_minute: 2, min_alive: 45, interval: 0.8, kinds: &[Zombie, Zombie, Wolf, Wolf, Boar] },
-            Wave { from_minute: 4, min_alive: 70, interval: 0.6, kinds: &[Wolf, Wolf, Skeleton, Skeleton, Bat, Bat, Boar, Bloat] },
-            Wave { from_minute: 6, min_alive: 100, interval: 0.5, kinds: &[Skeleton, Skeleton, Brute, Wolf, Wolf, VampireCount, Boar, Boar, Bloat, Slime] },
-            Wave { from_minute: 8, min_alive: 140, interval: 0.4, kinds: &[Zombie, Zombie, Skeleton, Skeleton, Brute, VampireCount, Boar, Bloat, Slime] },
+            Wave { from_minute: 0, min_alive: 16, interval: 1.0, kinds: &[Bat] },
+            Wave { from_minute: 1, min_alive: 26, interval: 0.9, kinds: &[Bat, Zombie] },
+            Wave { from_minute: 2, min_alive: 34, interval: 0.8, kinds: &[Zombie, Zombie, Wolf, Wolf, Boar] },
+            Wave { from_minute: 4, min_alive: 46, interval: 0.6, kinds: &[Wolf, Wolf, Skeleton, Skeleton, Bat, Bat, Boar, Bloat] },
+            Wave { from_minute: 6, min_alive: 64, interval: 0.5, kinds: &[Skeleton, Skeleton, Brute, Wolf, Wolf, VampireCount, Boar, Boar, Bloat, Slime] },
+            Wave { from_minute: 8, min_alive: 84, interval: 0.4, kinds: &[Zombie, Zombie, Skeleton, Skeleton, Brute, VampireCount, Boar, Bloat, Slime] },
         ],
         swarm: Bat,
         ring: Zombie,
@@ -102,12 +111,12 @@ pub const STAGES: [StageDef; 3] = [
         theme: Theme::Graveyard,
         ground_tint: Color::srgb(0.085, 0.09, 0.12),
         waves: &[
-            Wave { from_minute: 0, min_alive: 18, interval: 1.0, kinds: &[Zombie] },
-            Wave { from_minute: 1, min_alive: 35, interval: 0.8, kinds: &[Zombie, Ghost] },
-            Wave { from_minute: 3, min_alive: 60, interval: 0.6, kinds: &[Skeleton, Skeleton, Ghost, Ghost, Bat, Bloat] },
-            Wave { from_minute: 5, min_alive: 90, interval: 0.5, kinds: &[Skeleton, Skeleton, Skeleton, Wraith, Wraith, Zombie, Zombie, Bloat, Witch] },
-            Wave { from_minute: 8, min_alive: 100, interval: 0.4, kinds: &[Wraith, Wraith, Wraith, Brute, Brute, Ghost, Ghost, Shade, Shade, Witch] },
-            Wave { from_minute: 10, min_alive: 170, interval: 0.3, kinds: &[Skeleton, Skeleton, Wraith, Wraith, Brute, Brute, Shade, Bloat] },
+            Wave { from_minute: 0, min_alive: 16, interval: 1.0, kinds: &[Zombie] },
+            Wave { from_minute: 1, min_alive: 26, interval: 0.8, kinds: &[Zombie, Ghost] },
+            Wave { from_minute: 3, min_alive: 40, interval: 0.6, kinds: &[Skeleton, Skeleton, Ghost, Ghost, Bat, Bloat] },
+            Wave { from_minute: 5, min_alive: 56, interval: 0.5, kinds: &[Skeleton, Skeleton, Skeleton, Wraith, Wraith, Zombie, Zombie, Bloat, Witch] },
+            Wave { from_minute: 8, min_alive: 80, interval: 0.4, kinds: &[Wraith, Wraith, Wraith, Brute, Brute, Ghost, Ghost, Shade, Shade, Witch] },
+            Wave { from_minute: 10, min_alive: 120, interval: 0.3, kinds: &[Skeleton, Skeleton, Wraith, Wraith, Brute, Brute, Shade, Bloat] },
         ],
         swarm: Ghost,
         ring: Skeleton,
@@ -129,13 +138,13 @@ pub const STAGES: [StageDef; 3] = [
         ground_tint: Color::srgb(0.15, 0.11, 0.12),
         waves: &[
             Wave { from_minute: 0, min_alive: 12, interval: 1.0, kinds: &[Imp] },
-            Wave { from_minute: 1, min_alive: 30, interval: 0.8, kinds: &[Imp, Spider] },
-            Wave { from_minute: 2, min_alive: 45, interval: 0.7, kinds: &[Imp, Imp, Skeleton, Skeleton, Spider, Spider, Slime] },
+            Wave { from_minute: 1, min_alive: 22, interval: 0.8, kinds: &[Imp, Spider] },
+            Wave { from_minute: 2, min_alive: 32, interval: 0.7, kinds: &[Imp, Imp, Skeleton, Skeleton, Spider, Spider, Slime] },
             // İblis (900 can) dalgada yok, yalnız elit olarak gelir: dalgadayken kalabalığı eritilemez yapıyordu
-            Wave { from_minute: 4, min_alive: 75, interval: 0.6, kinds: &[Skeleton, Skeleton, Imp, Imp, Brute, Slime, Witch] },
-            Wave { from_minute: 7, min_alive: 85, interval: 0.45, kinds: &[Skeleton, Skeleton, Brute, Brute, Spider, Slime, Shade] },
-            Wave { from_minute: 10, min_alive: 160, interval: 0.35, kinds: &[Wraith, Wraith, Wraith, Brute, Shade, Bloat] },
-            Wave { from_minute: 13, min_alive: 200, interval: 0.3, kinds: &[Wraith, Brute, Imp] },
+            Wave { from_minute: 4, min_alive: 46, interval: 0.6, kinds: &[Skeleton, Skeleton, Imp, Imp, Brute, Slime, Witch] },
+            Wave { from_minute: 7, min_alive: 70, interval: 0.45, kinds: &[Skeleton, Skeleton, Brute, Brute, Spider, Slime, Shade] },
+            Wave { from_minute: 10, min_alive: 115, interval: 0.35, kinds: &[Wraith, Wraith, Wraith, Brute, Shade, Bloat] },
+            Wave { from_minute: 13, min_alive: 140, interval: 0.3, kinds: &[Wraith, Brute, Imp] },
         ],
         swarm: Imp,
         ring: Spider,
@@ -145,8 +154,8 @@ pub const STAGES: [StageDef; 3] = [
         guests: &[Minotaur, GazeTyrant, LavaWorm, MimicKing],
         extra_boss: DemonLord,
         ranged: FireImp,
-        hp_mult: 1.3,
-        damage_mult: 1.1,
+        hp_mult: 1.22,
+        damage_mult: 1.05,
         music: "audio/music/ungerncy_chiptunev2_0.ogg",
     },
 ];

@@ -21,7 +21,10 @@ pub const PLAYER_RADIUS: f32 = 14.0;
 pub const BASE_SPEED: f32 = 170.0;
 const PLAYER_SIZE: f32 = 48.0;
 /// Hasar aldıktan sonraki dokunulmazlık süresi.
-const IFRAMES: f32 = 0.35;
+const IFRAMES: f32 = 0.5;
+/// Aynı anda birkaç düşman değiyorsa en sert vuruş tam, diğerleri bu payla sayılır. Hepsi toplanınca
+/// beş imp dolu canı iki saniyede bitiriyor, ölüm nereden geldiği anlaşılmadan oluyordu
+const PILE_ON: f32 = 0.3;
 /// Vampir Dişi en fazla saniyede `lifesteal` × bu kadar can verir
 const LEECH_PER_SEC: f32 = 2.0;
 
@@ -426,17 +429,18 @@ fn contact_damage(
         }
         let guarded = state.hit_cd > 0.0;
         let pos = t.translation.truncate();
-        let mut total = 0.0;
+        let (mut total, mut hardest) = (0.0f32, 0.0f32);
         // Ölçüm için: temas, mermi ve alan hasarı ayrı ayrı
         let mut by = [0.0f32; 3];
         let mut touching = Vec::new();
         grid.query(pos, PLAYER_RADIUS, |en| {
             if !guarded && en.pos.distance_squared(pos) < (en.radius + PLAYER_RADIUS).powi(2) {
                 total += en.damage;
+                hardest = hardest.max(en.damage);
                 touching.push((en.entity, en.pos));
             }
         });
-        total *= blessings.enemy_damage_mult();
+        total = (hardest + (total - hardest) * PILE_ON) * blessings.enemy_damage_mult();
         by[0] = total;
         // Düşman mermileri
         for (be, bt, bolt) in &bolts {

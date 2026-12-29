@@ -139,7 +139,9 @@ pub fn xp_for_level(level: u32) -> u32 {
     // Karesel eğri, 10 dakikada ~15-20 seviye. Daha ucuzken 30 seviye geliyor, yetenek ağacı
     // boss gelmeden doluyor ve seçimlerin anlamı kalmıyordu
     let k = level.saturating_sub(1) as f32;
-    (LEVEL_COST * (8.0 + 15.0 * k + 1.4 * k * k)).round() as u32
+    // İlk seviyeler ucuz: oyuncu 3. dakikadaki ilk Kızıl Ay'a birkaç seçim yapmış girsin
+    let early = (0.55 + 0.03 * k).min(1.0);
+    (LEVEL_COST * early * (8.0 + 15.0 * k + 1.4 * k * k)).round() as u32
 }
 
 #[cfg(test)]
@@ -152,7 +154,7 @@ mod tests {
         assert!(xp_for_level(1) <= 30, "ilk seviye ilk yarım dakikada gelmeli");
         assert!((1..60).all(|l| xp_for_level(l + 1) > xp_for_level(l)));
         // Ölçülen bir koşuda toplanan tecrübe 13-23 bin: 25. seviye bile zor gelmeli
-        assert!(total(25) > 30_000);
+        assert!(total(25) > 28_000);
     }
 }
 

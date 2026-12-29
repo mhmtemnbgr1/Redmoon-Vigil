@@ -222,6 +222,10 @@ fn apply_damage(
                     drops.write(LootMsg { pos: pos + Vec2::new(-40.0, 0.0), kind: Loot::Chest });
                 }
                 drops.write(LootMsg { pos: pos + Vec2::new(40.0, 0.0), kind: Loot::Coin(40) });
+                // Zor dövüşten sonra toparlanma payı: herkese bir, bir de fazladan iksir
+                for i in 0..=sel.party.len() {
+                    drops.write(LootMsg { pos: pos + Vec2::new(-30.0 + 30.0 * i as f32, -44.0), kind: Loot::Potion });
+                }
                 music.write(crate::sfx::PlayMusic(Some(sel.stage().music)));
                 banner.write(crate::hud::ShowBanner(crate::lang::t("BOSS YENİLDİ!", "BOSS DEFEATED!").into(), Color::srgb(1.0, 0.85, 0.3)));
             } else if is_elite {

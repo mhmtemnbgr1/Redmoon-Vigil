@@ -89,7 +89,7 @@ pub const HEROES: [HeroDef; 5] = [
         armor: 0.0,
         move_speed: 0.0,
         cooldown: 0.0,
-        recovery: 0.2,
+        recovery: 0.5,
         might: 0.0,
         unlock_after: 2,
     },
