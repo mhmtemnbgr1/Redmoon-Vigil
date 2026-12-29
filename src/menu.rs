@@ -74,6 +74,8 @@ fn spawn_menu(
     footer: &str,
     backdrop: ImageNode,
 ) {
+    // Kalabalık menü 720 piksele sığsın diye sıkışır
+    let (pad, gap, logo_size) = if options.len() > 6 { (5.0, 6.0, 80.0) } else { (10.0, 9.0, 96.0) };
     commands
         .spawn((
             DespawnOnExit(state),
@@ -84,7 +86,7 @@ fn spawn_menu(
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(9.0),
+                row_gap: Val::Px(gap),
                 ..default()
             },
             backdrop,
@@ -92,7 +94,7 @@ fn spawn_menu(
         ))
         .with_children(|root| {
             if let Some(logo) = logo {
-                root.spawn((ImageNode::new(logo), Node { width: Val::Px(96.0), height: Val::Px(96.0), ..default() }));
+                root.spawn((ImageNode::new(logo), Node { width: Val::Px(logo_size), height: Val::Px(logo_size), ..default() }));
             }
             root.spawn((Text(title.into()), TextFont::from_font_size(48.0), TextColor(GOLD)));
             if !subtitle.is_empty() {
@@ -108,7 +110,7 @@ fn spawn_menu(
                         width: Val::Px(660.0),
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
-                        padding: UiRect::all(Val::Px(10.0)),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(pad)),
                         column_gap: Val::Px(16.0),
                         border: UiRect::all(Val::Px(2.0)),
                         border_radius: BorderRadius::all(Val::Px(RADIUS)),
@@ -219,6 +221,10 @@ fn main_menu(mut commands: Commands, save: Res<SaveData>, server: Res<AssetServe
         crate::lang::t("Kızıl Ay Nöbeti  •  Şafağa kadar hayatta kal  •  1-3 oyuncu", "Survive until dawn  •  1-3 players"),
         vec![
             Item::text(crate::lang::t("Oyna", "Play")),
+            Item {
+                desc: format!("{}: {} / {}", crate::lang::t("Açık", "Unlocked"), save.open_heroes().count_ones(), crate::heroes::HEROES.len()),
+                ..Item::text(crate::lang::t("Kahramanlar", "Heroes"))
+            },
             Item { desc: format!("{}: {}", crate::lang::t("Altın", "Gold"), save.gold), ..Item::text(crate::lang::t("Güçlendirmeler", "Power-ups")) },
             Item { desc: crate::lang::t("Ses, ekran, dil ve tuş atamaları", "Sound, display, language and controls").into(), ..Item::text(crate::lang::t("Ayarlar", "Settings")) },
             Item { desc: crate::lang::t("Kızıl ay ve beş nöbetçinin hikayeleri", "The red moon and the tales of the five watchers").into(), ..Item::text(crate::lang::t("Hikaye", "Story")) },
@@ -244,14 +250,15 @@ fn main_menu_input(
 ) {
     match chosen(&inputs, &mut focus, &options) {
         Some(0) => next.set(GameState::CharacterSelect),
-        Some(1) => next.set(GameState::SkillTree),
-        Some(2) => {
+        Some(1) => next.set(GameState::Heroes),
+        Some(2) => next.set(GameState::SkillTree),
+        Some(3) => {
             back.0 = GameState::MainMenu;
             next.set(GameState::Settings);
         }
-        Some(3) => next.set(GameState::Story),
-        Some(4) => next.set(GameState::Goals),
-        Some(5) => {
+        Some(4) => next.set(GameState::Story),
+        Some(5) => next.set(GameState::Goals),
+        Some(6) => {
             exit.write(AppExit::Success);
         }
         _ => {}

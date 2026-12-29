@@ -209,6 +209,9 @@ fn apply_damage(
                 juice.write(if is_boss { crate::juice::Juice::BossDown } else { crate::juice::Juice::BigBlast });
             }
             juice.write(crate::juice::Juice::Kill(pos));
+            if is_boss {
+                commands.write_message(crate::roster::BossDown);
+            }
             if is_boss && !is_mid && !endless.cleared {
                 // İlk boss: bölüm kazanıldı. Altın zafer ödülü olarak verilir (bkz. hud::record_victory);
                 // zafer ekranından sonra oyun sürer

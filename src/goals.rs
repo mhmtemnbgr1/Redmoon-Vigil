@@ -571,6 +571,13 @@ fn browse(
         crate::lang::t("altın", "gold"),
         if goal.memory.is_some() { crate::lang::t(" + bir hatıra", " + a memory") } else { "" }
     );
+    let reward = match goal.hero {
+        Some(h) if !save.hero_unlocked(h) => {
+            let how = crate::heroes::HEROES[h].unlock.text().replace('\n', " ");
+            format!("{reward}\n{} {how}", crate::lang::t("Kahraman kilitli:", "Hero locked:"))
+        }
+        _ => reward,
+    };
     let (title, body) = match goal.memory {
         Some((title, body)) if done => (crate::tales::pick(title).to_string(), crate::tales::pick(body).to_string()),
         Some(_) => ("???".to_string(), crate::lang::t("Bu hatıra henüz karanlıkta. Görevi tamamla.", "This memory is still in the dark. Complete the goal.").to_string()),

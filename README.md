@@ -38,6 +38,7 @@ Yüz yıl önce mühürlenen Vampir Lordu uyandı ve gökyüzüne kızıl bir ay
 - 10 konuk boss: 4. ve 8. dakika civarında (Zindan'da bölüm ortasında da) haritanın kendi havuzundan rastgele biri gelir, her birinin üç ayrı saldırısı var
 - Kızıl Ay Antlaşmaları, haritada beliren sunaklar ve 5 zorluk basamağı
 - Görevler tamamlandıkça açılan kahraman hatıraları
+- Oyun Avcı ve Büyücü ile başlar; Şövalye 1. bölümü, Rahip 2. bölümü bitirince, Çağırıcı toplam 5 boss yenince açılır (ana menü → Kahramanlar)
 - Altınla kalıcı güçlendirmeler
 
 ### Birlikte oynama
