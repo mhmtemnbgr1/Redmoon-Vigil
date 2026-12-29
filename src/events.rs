@@ -46,7 +46,7 @@ impl Blessings {
     }
     /// Lanet dalgası sürerken düşman kalabalığı çarpanı
     pub fn crowd_mult(&self) -> f32 {
-        let moon = if self.moon > 0.0 { 1.3 } else { 1.0 };
+        let moon = if self.moon > 0.0 { 1.2 } else { 1.0 };
         if self.surge > 0.0 { 2.0 * moon } else { moon }
     }
     /// Zaman Büyüsü: düşman tarafındaki her şeyin (yürüme, mermi, saldırı) saat hızı
@@ -55,11 +55,11 @@ impl Blessings {
     }
     /// Kızıl Ay'da düşmanlar hızlanır
     pub fn enemy_speed_mult(&self) -> f32 {
-        if self.moon > 0.0 { 1.2 } else { 1.0 }
+        if self.moon > 0.0 { 1.15 } else { 1.0 }
     }
     /// Kızıl Ay'da temas hasarı artar
     pub fn enemy_damage_mult(&self) -> f32 {
-        if self.moon > 0.0 { 1.25 } else { 1.0 }
+        if self.moon > 0.0 { 1.15 } else { 1.0 }
     }
 
     /// HUD'da gösterilecek kısa durum

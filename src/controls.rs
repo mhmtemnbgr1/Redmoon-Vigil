@@ -131,12 +131,7 @@ fn input(
         return;
     }
     let before = (ui.row, ui.col);
-    if inputs.just(Action::Up) {
-        ui.row = (ui.row + ROWS - 1) % ROWS;
-    }
-    if inputs.just(Action::Down) {
-        ui.row = (ui.row + 1) % ROWS;
-    }
+    ui.row = inputs.walk(ui.row, ROWS);
     if inputs.just(Action::Left) {
         ui.col = 0;
     }

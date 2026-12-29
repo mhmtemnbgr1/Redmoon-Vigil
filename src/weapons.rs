@@ -55,9 +55,14 @@ pub enum WeaponKind {
     Lance,
     /// Güneş sütunu: en güçlü düşmanların tepesine iner
     Smite,
+    // Çağırıcı'nın yaratıkları (bkz. summons.rs)
+    SpiritWolf,
+    BoneGuard,
+    SpiritLantern,
+    RavenFlock,
 }
 
-pub const ALL_WEAPONS: [WeaponKind; 16] = [
+pub const ALL_WEAPONS: [WeaponKind; 20] = [
     WeaponKind::Knife,
     WeaponKind::Boomerang,
     WeaponKind::Whip,
@@ -74,6 +79,10 @@ pub const ALL_WEAPONS: [WeaponKind; 16] = [
     WeaponKind::HolyWater,
     WeaponKind::Lance,
     WeaponKind::Smite,
+    WeaponKind::SpiritWolf,
+    WeaponKind::BoneGuard,
+    WeaponKind::SpiritLantern,
+    WeaponKind::RavenFlock,
 ];
 
 /// Seviye başına bonus türleri.
@@ -134,6 +143,10 @@ impl WeaponKind {
             Self::Shield => crate::lang::tx("Kalkan Fırlatma"),
             Self::Lance => crate::lang::tx("Işık Mızrağı"),
             Self::Smite => crate::lang::tx("Güneş Sütunu"),
+            Self::SpiritWolf => crate::lang::tx("Ruh Kurdu"),
+            Self::BoneGuard => crate::lang::tx("Kemik Muhafız"),
+            Self::SpiritLantern => crate::lang::tx("Ruh Feneri"),
+            Self::RavenFlock => crate::lang::tx("Kuzgun Sürüsü"),
         }
     }
 
@@ -155,6 +168,10 @@ impl WeaponKind {
             Self::Shield => crate::lang::tx("Düşmandan düşmana seken kalkan fırlatır"),
             Self::Lance => crate::lang::tx("Bir hattaki herkesi delen ışık mızrağı"),
             Self::Smite => crate::lang::tx("En güçlü düşmanın üstüne güneş indirir"),
+            Self::SpiritWolf => crate::lang::tx("Yanından ayrılmayan ruh kurdu düşmanları ısırır"),
+            Self::BoneGuard => crate::lang::tx("Çevrende dizilen iskeletler yaklaşanı biçer"),
+            Self::SpiritLantern => crate::lang::tx("Yere dikilen fener yakındakilere ruh ateşi atar"),
+            Self::RavenFlock => crate::lang::tx("Hedefini kendi bulan kuzgunlar salar"),
         }
     }
 
@@ -189,6 +206,12 @@ impl WeaponKind {
             Self::Lance => WStats { damage: 14.0, cooldown: 1.7, amount: 1, pierce: 4, speed: 500.0, duration: 1.2, area: 1.0, knockback: 60.0, branch: 0 },
             // Güneş Sütunu: amount = vurulan düşman sayısı
             Self::Smite => WStats { damage: 45.0, cooldown: 3.0, amount: 1, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 20.0, branch: 0 },
+            // Ruh Kurdu: amount = sürüdeki kurt, cooldown = iki ısırık arası
+            Self::SpiritWolf => WStats { damage: 11.0, cooldown: 0.8, amount: 2, pierce: 0, speed: 0.0, duration: 0.0, area: 1.0, knockback: 90.0, branch: 0 },
+            // Muhafız ve fener: duration = kalma süresi (fenerin mermisi speed ile uçar)
+            Self::BoneGuard => WStats { damage: 17.0, cooldown: 7.0, amount: 2, pierce: 0, speed: 0.0, duration: 5.5, area: 1.0, knockback: 190.0, branch: 0 },
+            Self::SpiritLantern => WStats { damage: 10.0, cooldown: 6.0, amount: 1, pierce: 2, speed: 380.0, duration: 6.0, area: 1.0, knockback: 45.0, branch: 0 },
+            Self::RavenFlock => WStats { damage: 10.0, cooldown: 2.2, amount: 2, pierce: 2, speed: 340.0, duration: 2.2, area: 1.0, knockback: 50.0, branch: 0 },
         }
     }
 
@@ -212,6 +235,10 @@ impl WeaponKind {
             Self::Shield => &[&[Pierce(1)], &[Damage(6.0)], &[Amount(1)], &[Pierce(1)], &[Damage(8.0)], &[Cooldown(0.3)], &[Pierce(2)]],
             Self::Lance => &[&[Amount(1)], &[Damage(5.0)], &[Amount(1)], &[Pierce(2)], &[Damage(7.0)], &[Amount(1)], &[Damage(8.0)]],
             Self::Smite => &[&[Damage(12.0)], &[Amount(1)], &[Cooldown(0.3)], &[Damage(15.0)], &[Area(0.3)], &[Amount(1)], &[Damage(20.0)]],
+            Self::SpiritWolf => &[&[Damage(4.0)], &[Amount(1)], &[Cooldown(0.1)], &[Damage(6.0)], &[Amount(1)], &[Cooldown(0.1)], &[Damage(8.0)]],
+            Self::BoneGuard => &[&[Damage(6.0)], &[Amount(1)], &[Area(0.15)], &[Damage(8.0)], &[Cooldown(0.8)], &[Amount(1)], &[Damage(10.0)]],
+            Self::SpiritLantern => &[&[Damage(4.0)], &[Pierce(1)], &[Amount(1)], &[Damage(5.0)], &[Area(0.2)], &[Cooldown(0.8)], &[Damage(8.0)]],
+            Self::RavenFlock => &[&[Amount(1)], &[Damage(4.0)], &[Pierce(1)], &[Amount(1)], &[Cooldown(0.3)], &[Damage(6.0)], &[Amount(1)]],
         }
     }
 
@@ -287,7 +314,7 @@ pub struct Evolution {
     pub name: &'static str,
 }
 
-pub const EVOLUTIONS: [Evolution; 16] = [
+pub const EVOLUTIONS: [Evolution; 20] = [
     Evolution { weapon: WeaponKind::Knife, passive: PassiveKind::Crit, name: "Hançer Kasırgası" },
     Evolution { weapon: WeaponKind::Boomerang, passive: PassiveKind::Might, name: "Kan Hilali" },
     Evolution { weapon: WeaponKind::Whip, passive: PassiveKind::Lifesteal, name: "Kanlı Kamçı" },
@@ -304,6 +331,10 @@ pub const EVOLUTIONS: [Evolution; 16] = [
     Evolution { weapon: WeaponKind::HolyWater, passive: PassiveKind::Faith, name: "Kutsal Sel" },
     Evolution { weapon: WeaponKind::Lance, passive: PassiveKind::Cooldown, name: "Şafak Mızrakları" },
     Evolution { weapon: WeaponKind::Smite, passive: PassiveKind::Luck, name: "Güneş Yargısı" },
+    Evolution { weapon: WeaponKind::SpiritWolf, passive: PassiveKind::Summon, name: "Ay Sürüsü" },
+    Evolution { weapon: WeaponKind::BoneGuard, passive: PassiveKind::MaxHp, name: "Ölümsüz Alay" },
+    Evolution { weapon: WeaponKind::SpiritLantern, passive: PassiveKind::Cooldown, name: "Araf Feneri" },
+    Evolution { weapon: WeaponKind::RavenFlock, passive: PassiveKind::Amount, name: "Kara Fırtına" },
 ];
 
 impl WeaponSlot {
@@ -463,7 +494,7 @@ struct WeaponArt {
 
 /// `look` mermi görseli; `rot_offset` görsel sağa bakmıyorsa düzeltme açısı.
 #[allow(clippy::too_many_arguments)]
-fn spawn_projectile(
+pub fn spawn_projectile(
     commands: &mut Commands,
     pos: Vec2,
     dir: Vec2,
@@ -504,7 +535,7 @@ fn fire_weapons(
     time: Res<Time>,
     (art, strips, traps): (Res<WeaponArt>, Res<Strips>, Query<&arsenal::Trap>),
     mut players: Query<(Entity, &Player, &Transform, &Stats, &PlayerState, &mut Inventory), Without<Downed>>,
-    enemies: Query<(&Transform, &Enemy), Without<Player>>,
+    enemies: Query<(&Transform, &Enemy), (Without<Player>, Without<crate::bosses::Untouchable>)>,
     fx: Res<crate::fx::FxArt>,
     (grid, view): (Res<EnemyGrid>, Res<crate::player::View>),
     glow: Res<crate::glow::Glow>,
@@ -537,7 +568,7 @@ fn fire_weapons(
     };
 
     for slot in inv.weapons.iter_mut() {
-        if matches!(slot.kind, WeaponKind::Aura | WeaponKind::Orbit) {
+        if matches!(slot.kind, WeaponKind::Aura | WeaponKind::Orbit) || crate::summons::summons(slot.kind) {
             continue;
         }
         slot.timer -= dt;

@@ -31,7 +31,7 @@ enum Cast {
     Stage(usize),
     /// Bir bölümün bossu + uzaktan saldıranı
     Boss(usize),
-    /// Dört kahraman
+    /// Bütün kahramanlar
     Heroes,
 }
 
@@ -91,8 +91,8 @@ const SCENES: [Scene; 5] = [
     Scene {
         title: "Son Işık",
         title_en: "The Last Light",
-        text_en: "A Hunter, a Mage, a Knight and a Priest gathered around the last light.\nThere is no running. They must survive until dawn.",
-        text: "Bir Avcı, bir Büyücü, bir Şövalye ve bir Rahip son ışığın etrafında toplandı.\nKaçmak yok. Şafağa kadar hayatta kalmak zorundalar.",
+        text_en: "A Hunter, a Mage, a Knight, a Priest and a Summoner gathered around the last light.\nThere is no running. They must survive until dawn.",
+        text: "Bir Avcı, bir Büyücü, bir Şövalye, bir Rahip ve bir Çağırıcı son ışığın etrafında toplandı.\nKaçmak yok. Şafağa kadar hayatta kalmak zorundalar.",
         cast: Cast::Heroes,
         bg: Color::srgb(0.07, 0.06, 0.03),
     },
@@ -373,11 +373,12 @@ fn cast_sets<'a>(cast: Cast, chars: &'a CharArt, enemies: &'a EnemyArt) -> Vec<(
 }
 
 /// Kahraman hikayelerinin arka plan rengi
-const HERO_BG: [Color; 4] = [
+const HERO_BG: [Color; HEROES.len()] = [
     Color::srgb(0.04, 0.09, 0.05),
     Color::srgb(0.05, 0.05, 0.13),
     Color::srgb(0.10, 0.05, 0.04),
     Color::srgb(0.11, 0.08, 0.03),
+    Color::srgb(0.06, 0.04, 0.11),
 ];
 
 fn spawn_scene(commands: &mut Commands, chars: &CharArt, enemies: &EnemyArt, play: &Play) {
@@ -512,7 +513,7 @@ fn show_stage_intro(mut commands: Commands, mut pending: ResMut<IntroPending>, s
             GlobalZIndex(4),
         ))
         .with_children(|c| {
-            c.spawn((Text(crate::lang::tx(STAGES[i].name).to_uppercase()), TextFont::from_font_size(36.0), TextColor(GOLD)));
+            c.spawn((Text(crate::lang::upper(crate::lang::tx(STAGES[i].name))), TextFont::from_font_size(36.0), TextColor(GOLD)));
             c.spawn((Text(text.into()), TextFont::from_font_size(17.0), TextColor(Color::WHITE)));
             for slot in &sel.party {
                 let t = tale(slot.hero);

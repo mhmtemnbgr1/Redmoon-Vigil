@@ -23,6 +23,17 @@ pub enum Art {
     Danger,
     IceZone,
     RainZone,
+    /// Çağırıcı'nın kuzgunu ve feneri
+    Raven,
+    Lantern,
+    /// Çağırma mührü: ölüler (Nekromant) ve ruhlar (Çağırıcı)
+    CallDead,
+    CallSpirit,
+    /// Dikişli Dev'in kancası, Mimik Kral'ın dili
+    Hook,
+    Chain,
+    Tongue,
+    TongueTip,
 }
 
 struct Def {
@@ -39,7 +50,7 @@ const fn d(art: Art, name: &'static str, frame: (u32, u32), pivot: (f32, f32), d
 }
 
 /// Sıra `Art` ile aynı olmalı
-const DEFS: [Def; 14] = [
+const DEFS: [Def; 22] = [
     d(Art::Whip, "kirbac", (96, 40), (8.0, 22.0), &[0.05, 0.035, 0.035, 0.07, 0.06, 0.07], false),
     d(Art::Sword, "kilic", (56, 56), (28.0, 28.0), &[0.04, 0.04, 0.05, 0.06, 0.07], false),
     d(Art::Frost, "don", (128, 128), (64.0, 64.0), &[0.05, 0.05, 0.06, 0.06, 0.07, 0.08, 0.09], false),
@@ -54,6 +65,14 @@ const DEFS: [Def; 14] = [
     d(Art::Danger, "tehlike", (16, 16), (8.0, 8.0), &[0.09; 4], true),
     d(Art::IceZone, "buz_alani", (64, 64), (32.0, 32.0), &[0.1; 8], true),
     d(Art::RainZone, "ok_alani", (128, 128), (64.0, 64.0), &[0.08; 8], true),
+    d(Art::Raven, "kuzgun", (24, 20), (12.0, 10.0), &[0.07; 4], true),
+    d(Art::Lantern, "fener", (20, 38), (10.0, 34.0), &[0.14; 4], true),
+    d(Art::CallDead, "cagri_olu", (48, 32), (24.0, 20.0), &[0.09; 8], false),
+    d(Art::CallSpirit, "cagri_ruh", (48, 32), (24.0, 20.0), &[0.07; 8], false),
+    d(Art::Hook, "kanca", (20, 16), (3.0, 8.0), &[0.1], true),
+    d(Art::Chain, "zincir", (10, 8), (5.0, 4.0), &[0.1], true),
+    d(Art::Tongue, "dil", (10, 8), (5.0, 4.0), &[0.1], true),
+    d(Art::TongueTip, "dil_ucu", (18, 16), (4.0, 8.0), &[0.1], true),
 ];
 
 #[derive(Resource)]

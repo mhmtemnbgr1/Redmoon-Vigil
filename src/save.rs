@@ -34,6 +34,10 @@ pub struct SaveData {
     pub story_seen: bool,
     /// Geçmişi anlatılmış kahramanlar (bit başına bir kahraman)
     pub tales_seen: u8,
+    /// Bütün koşularda yenilen boss sayısı (kahraman açar)
+    pub bosses: u32,
+    /// Açıldığı oyuncuya duyurulmuş kahramanlar (bit başına bir kahraman)
+    pub heroes_known: u8,
     /// Tamamlanan görevler (bit başına bir görev, bkz. goals.rs)
     pub goals: u32,
     /// Bölüm başına açılan en yüksek zorluk basamağı
@@ -45,6 +49,9 @@ pub struct SaveData {
     pub fx_alpha: u8,
     /// Lobide en son yazılan isimler (sıradaki oyuncuya hazır gelir)
     pub names: [String; 3],
+    /// Birim testleri gerçek kayıt dosyasına dokunmasın
+    #[cfg(test)]
+    pub no_store: bool,
 }
 
 impl Default for SaveData {
@@ -64,12 +71,16 @@ impl Default for SaveData {
             bind_pad: HashMap::default(),
             story_seen: false,
             tales_seen: 0,
+            bosses: 0,
+            heroes_known: 0b11,
             goals: 0,
             tiers: [0; STAGES.len()],
             rumble: 7,
             language: crate::lang::Lang::Tr,
             fx_alpha: 10,
             names: Default::default(),
+            #[cfg(test)]
+            no_store: false,
         }
     }
 }
@@ -77,6 +88,7 @@ impl Default for SaveData {
 impl SaveData {
     pub fn load() -> Self {
         let mut s = Self::default();
+        let mut known = None;
         let Ok(text) = std::fs::read_to_string(PATH).or_else(|_| std::fs::read_to_string(OLD_PATH)) else { return s };
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
@@ -92,6 +104,8 @@ impl SaveData {
                 "screen_shake" => s.screen_shake = v != "0",
                 "story_seen" => s.story_seen = v == "1",
                 "tales_seen" => s.tales_seen = v.parse().unwrap_or(0),
+                "bosses" => s.bosses = v.parse().unwrap_or(0),
+                "heroes_known" => known = v.parse().ok(),
                 "goals" => s.goals = v.parse().unwrap_or(0),
                 "rumble" => s.rumble = v.parse::<u8>().unwrap_or(7).min(10),
                 "language" => s.language = crate::lang::Lang::from_id(v),
@@ -133,12 +147,18 @@ impl SaveData {
         for t in s.tiers.iter_mut().take(s.cleared) {
             *t = (*t).max(1);
         }
+        // Eski kayıtta zaten açık olan kahramanlar yeniymiş gibi duyurulmasın
+        s.heroes_known = known.unwrap_or_else(|| s.open_heroes());
         // Kayıtlı dili hemen etkinleştir
         crate::lang::set(s.language);
         s
     }
 
     pub fn store(&self) {
+        #[cfg(test)]
+        if self.no_store {
+            return;
+        }
         let mut text = format!(
             "cleared={}\ngold={}\nspent={}\nmusic_volume={}\nsfx_volume={}\nfullscreen={}\ndamage_numbers={}\nscreen_shake={}\nstory_seen={}\nrumble={}\nlanguage={}\nfx_alpha={}\n",
             self.cleared,
@@ -155,6 +175,7 @@ impl SaveData {
             self.fx_alpha
         );
         text += &format!("tales_seen={}\n", self.tales_seen);
+        text += &format!("bosses={}\nheroes_known={}\n", self.bosses, self.heroes_known);
         text += &format!("goals={}\n", self.goals);
         for (i, n) in self.names.iter().enumerate() {
             text += &format!("name_{i}={n}\n");
@@ -184,6 +205,16 @@ impl SaveData {
 
     pub fn stage_unlocked(&self, stage: usize) -> bool {
         stage <= self.cleared
+    }
+
+    pub fn hero_unlocked(&self, hero: usize) -> bool {
+        let (value, target) = crate::heroes::HEROES[hero].unlock.progress(self);
+        value >= target
+    }
+
+    /// Açık kahramanlar (bit başına bir kahraman)
+    pub fn open_heroes(&self) -> u8 {
+        (0..crate::heroes::HEROES.len()).filter(|i| self.hero_unlocked(*i)).fold(0, |m, i| m | 1 << i)
     }
 
     pub fn rank(&self, id: &str) -> u8 {

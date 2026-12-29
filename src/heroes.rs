@@ -4,6 +4,41 @@ use crate::items::PassiveKind as P;
 use crate::player::Stats;
 use crate::weapons::WeaponKind as W;
 
+/// Kahramanı açan koşul
+#[derive(Clone, Copy)]
+pub enum Unlock {
+    /// Baştan açık
+    Start,
+    /// Bu kadar bölüm bitirilince
+    Stage(usize),
+    /// Bütün koşularda toplam bu kadar boss yenilince
+    Bosses(u32),
+}
+
+impl Unlock {
+    /// (ulaşılan, hedef)
+    pub fn progress(self, save: &crate::save::SaveData) -> (u32, u32) {
+        let (value, target) = match self {
+            Unlock::Start => (1, 1),
+            Unlock::Stage(n) => (save.cleared as u32, n as u32),
+            Unlock::Bosses(n) => (save.bosses, n),
+        };
+        (value.min(target), target)
+    }
+
+    pub fn text(self) -> String {
+        let en = crate::lang::en();
+        match self {
+            Unlock::Start => crate::lang::t("Baştan açık", "Open from the start").into(),
+            Unlock::Stage(n) => {
+                let stage = crate::lang::tx(crate::stages::STAGES[n - 1].name);
+                if en { format!("Clear stage {n}:\n{stage}") } else { format!("{n}. bölümü bitir:\n{stage}") }
+            }
+            Unlock::Bosses(n) => if en { format!("Defeat {n} bosses\n(all runs together)") } else { format!("Toplam {n} boss yen\n(bütün koşular sayılır)") },
+        }
+    }
+}
+
 pub struct HeroDef {
     pub name: &'static str,
     pub desc: &'static str,
@@ -18,8 +53,8 @@ pub struct HeroDef {
     pub cooldown: f32,
     pub recovery: f32,
     pub might: f32,
-    /// Bu kadar bölüm bitirilince açılır (0 = baştan açık)
-    pub unlock_after: usize,
+    /// Nasıl açılır (bkz. roster.rs)
+    pub unlock: Unlock,
 }
 
 impl HeroDef {
@@ -36,7 +71,7 @@ impl HeroDef {
     }
 }
 
-pub const HEROES: [HeroDef; 4] = [
+pub const HEROES: [HeroDef; 5] = [
     HeroDef {
         name: "Avcı",
         desc: "Çevik nişancı: bıçak, bumerang, kırbaç ve kapan. +%10 hız, +20 can. Her seviyede +%0.8 kritik şansı",
@@ -49,7 +84,7 @@ pub const HEROES: [HeroDef; 4] = [
         cooldown: 0.0,
         recovery: 0.2,
         might: 0.0,
-        unlock_after: 0,
+        unlock: Unlock::Start,
     },
     HeroDef {
         name: "Büyücü",
@@ -63,7 +98,7 @@ pub const HEROES: [HeroDef; 4] = [
         cooldown: 0.10,
         recovery: 0.0,
         might: 0.10,
-        unlock_after: 0,
+        unlock: Unlock::Start,
     },
     HeroDef {
         name: "Şövalye",
@@ -77,7 +112,7 @@ pub const HEROES: [HeroDef; 4] = [
         cooldown: 0.0,
         recovery: 0.0,
         might: 0.0,
-        unlock_after: 1,
+        unlock: Unlock::Stage(1),
     },
     HeroDef {
         name: "Rahip",
@@ -89,9 +124,23 @@ pub const HEROES: [HeroDef; 4] = [
         armor: 0.0,
         move_speed: 0.0,
         cooldown: 0.0,
-        recovery: 0.2,
+        recovery: 0.5,
         might: 0.0,
-        unlock_after: 2,
+        unlock: Unlock::Stage(2),
+    },
+    HeroDef {
+        name: "Çağırıcı",
+        desc: "Kendisi vurmaz, çağırdıkları vurur: ruh kurdu, kemik muhafız, ruh feneri, kuzgunlar. +10 can. Her seviyede +%1.2 yaratık hasarı, 7. seviyede +1 yaratık",
+        weapon: W::SpiritWolf,
+        pool: &[W::SpiritWolf, W::BoneGuard, W::SpiritLantern, W::RavenFlock],
+        passives: &[P::Summon, P::MaxHp, P::Cooldown, P::Amount, P::Recovery, P::Magnet],
+        max_hp: 110.0,
+        armor: 0.0,
+        move_speed: 0.0,
+        cooldown: 0.0,
+        recovery: 0.1,
+        might: 0.0,
+        unlock: Unlock::Bosses(5),
     },
 ];
 
@@ -112,7 +161,12 @@ pub fn innate(hero: usize, level: u32, s: &mut Stats) {
             s.armor += (level / 9) as f32;
         }
         // Rahip: her seviyede +%0.8 alan, en fazla %15
-        _ => s.area += (l * 0.008).min(0.15),
+        3 => s.area += (l * 0.008).min(0.15),
+        // Çağırıcı: her seviyede +%1.2 yaratık hasarı (en fazla %25), 7. seviyede +1 yaratık
+        _ => {
+            s.summon += (l * 0.012).min(0.25);
+            s.amount += u32::from(level >= 7);
+        }
     }
 }
 

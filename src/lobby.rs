@@ -54,21 +54,9 @@ impl Plugin for LobbyPlugin {
     }
 }
 
-fn unlocked(save: &SaveData, hero: usize) -> bool {
-    save.cleared >= HEROES[hero].unlock_after
-}
-
-/// Açık kahramanlar arasında bir sonraki (d = +1 / -1)
-fn cycle(save: &SaveData, from: usize, d: isize) -> usize {
-    let n = HEROES.len() as isize;
-    let mut i = from as isize;
-    for _ in 0..n {
-        i = (i + d).rem_euclid(n);
-        if unlocked(save, i as usize) {
-            return i as usize;
-        }
-    }
-    from
+/// Sıradaki kahraman (d = +1 / -1). Kilitliler de gezilir: nasıl açılacakları kartta yazar.
+fn cycle(from: usize, d: isize) -> usize {
+    (from as isize + d).rem_euclid(HEROES.len() as isize) as usize
 }
 
 /// İsim adımında bir karede olanlar
@@ -156,7 +144,7 @@ fn input(
             None => {
                 if f.just(Action::Confirm) && lobby.slots.len() < MAX_PLAYERS {
                     let name = save.names[lobby.slots.len()].clone();
-                    lobby.slots.push(Slot { device, hero: cycle(&save, HEROES.len() - 1, 1), ready: false, name, naming: true });
+                    lobby.slots.push(Slot { device, hero: 0, ready: false, name, naming: true });
                     changed = true;
                 } else if f.just(Action::Back) && lobby.slots.is_empty() {
                     next.set(GameState::MainMenu);
@@ -190,16 +178,17 @@ fn input(
                         changed = true;
                     }
                 } else if f.just(Action::Confirm) {
-                    slot.ready = true;
-                    changed = true;
+                    // Kilitli kahramanla hazır olunmaz
+                    slot.ready = save.hero_unlocked(slot.hero);
+                    changed = slot.ready;
                 } else if f.just(Action::Back) {
                     slot.naming = true;
                     changed = true;
                 } else if f.just(Action::Left) {
-                    slot.hero = cycle(&save, slot.hero, -1);
+                    slot.hero = cycle(slot.hero, -1);
                     changed = true;
                 } else if f.just(Action::Right) {
-                    slot.hero = cycle(&save, slot.hero, 1);
+                    slot.hero = cycle(slot.hero, 1);
                     changed = true;
                 }
             }
@@ -305,8 +294,9 @@ fn draw(
                                     let hero = &HEROES[s.hero];
                                     // Oyundaki 8 yönlü görselin önden bekleme karesi (oranı korunur)
                                     let (portrait, size) = chars.hero(s.hero).portrait();
+                                    let open = save.hero_unlocked(s.hero);
                                     c.spawn((
-                                        portrait,
+                                        ImageNode { color: if open { Color::WHITE } else { crate::roster::SHADOW }, ..portrait },
                                         Node { width: Val::Px(72.0 * size.x / size.y), height: Val::Px(72.0), ..default() },
                                     ));
                                     let arrows = if s.ready { crate::lang::tx(hero.name).to_string() } else { format!("<   {}   >", crate::lang::tx(hero.name)) };
@@ -318,7 +308,7 @@ fn draw(
                                         TextColor(Color::srgb(0.85, 0.78, 1.0)),
                                         TextLayout::justify(Justify::Center),
                                     ));
-                                    let (power, what) = crate::special::describe(s.hero.min(3));
+                                    let (power, what) = crate::special::describe(s.hero);
                                     c.spawn((
                                         Text(format!("{}: {power}\n{what}", crate::lang::t("Özel güç", "Special"))),
                                         TextFont::from_font_size(13.0),
@@ -338,6 +328,10 @@ fn draw(
                                         TextColor(GREY),
                                         TextLayout::justify(Justify::Center),
                                     ));
+                                    if !open {
+                                        crate::roster::lock_note(c, s.hero, &save);
+                                        return;
+                                    }
                                     let status = if s.ready { crate::lang::t("HAZIR!", "READY!") } else { crate::lang::t("Onay: hazır   Geri: isim", "Confirm: ready   Back: name") };
                                     c.spawn((
                                         Text(status.into()),
@@ -349,10 +343,8 @@ fn draw(
                         });
                     }
                 });
-            let locked = (0..HEROES.len()).filter(|i| !unlocked(&save, *i)).count();
-            let extra = if locked > 0 { if crate::lang::en() { format!("   •   {locked} heroes locked (clear stages to unlock)") } else { format!("   •   {locked} kahraman kilitli (bölüm bitirerek açılır)") } } else { String::new() };
             root.spawn((
-                Text(format!("{}{extra}", crate::lang::t("Sol/Sağ: kahraman   Onay: hazır   Geri: bir adım geri / ana menü", "Left/Right: hero   Confirm: ready   Back: one step back / main menu"))),
+                Text(crate::lang::t("Sol/Sağ: kahraman   Onay: hazır   Geri: bir adım geri / ana menü", "Left/Right: hero   Confirm: ready   Back: one step back / main menu").into()),
                 TextFont::from_font_size(14.0),
                 TextColor(GREY),
             ));

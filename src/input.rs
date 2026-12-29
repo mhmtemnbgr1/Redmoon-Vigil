@@ -284,6 +284,8 @@ pub struct Inputs {
     pub any: Frame,
     /// Aygıt başına (ortak oyunda kimin bastığı)
     pub per_device: Vec<(Device, Frame)>,
+    /// Basılı tutulan yön (yukarı, aşağı, sol, sağ) bu karede bir adım daha atsın mı
+    repeat: [bool; 4],
 }
 
 impl Inputs {
@@ -291,9 +293,39 @@ impl Inputs {
         self.any.just(a)
     }
 
+    /// Yeni basıldı ya da basılı tutuluyor (yalnız yönler tekrarlanır)
+    pub fn step(&self, a: Action) -> bool {
+        self.just(a) || self.repeat.get(a.index()).copied().unwrap_or(false)
+    }
+
+    /// Dikey listede gezinme: tek basış uçtan başa döner, basılı tutunca uçta durur
+    pub fn walk(&self, at: usize, n: usize) -> usize {
+        if self.just(Action::Up) {
+            (at + n - 1) % n
+        } else if self.just(Action::Down) {
+            (at + 1) % n
+        } else if self.step(Action::Up) {
+            at.saturating_sub(1)
+        } else if self.step(Action::Down) {
+            (at + 1).min(n - 1)
+        } else {
+            at
+        }
+    }
+
     pub fn device(&self, d: Device) -> Frame {
         self.per_device.iter().find(|(dev, _)| *dev == d).map(|(_, f)| *f).unwrap_or_default()
     }
+}
+
+/// Yön bu kadar basılı tutulunca menüde kendiliğinden ilerlemeye başlar, sonra bu aralıkla sürer (sn)
+const HOLD_DELAY: f32 = 0.32;
+const HOLD_EVERY: f32 = 0.065;
+
+/// Basılı tutma süresi `before`dan `after`a gelirken bir adım daha düşer mi
+fn hold_step(before: f32, after: f32) -> bool {
+    let count = |t: f32| if t < HOLD_DELAY { 0 } else { 1 + ((t - HOLD_DELAY) / HOLD_EVERY) as u32 };
+    count(after) > count(before)
 }
 
 const STICK_DEADZONE: f32 = 0.25;
@@ -381,10 +413,14 @@ fn gather(
     keys: Res<ButtonInput<KeyCode>>,
     pads: Query<(Entity, &Gamepad)>,
     bindings: Res<Bindings>,
+    time: Res<Time<Real>>,
+    mut held_for: Local<[f32; 4]>,
     mut memory: ResMut<StickMemory>,
     mut inputs: ResMut<Inputs>,
 ) {
     inputs.per_device.clear();
+    const WAYS: [Action; 4] = [Action::Up, Action::Down, Action::Left, Action::Right];
+    let mut held = WAYS.map(|a| keys.pressed(bindings.key(a)) || a.fixed_key().is_some_and(|k| keys.pressed(k)));
 
     // Klavye
     let mut kb = Frame::default();
@@ -417,6 +453,10 @@ fn gather(
             if s.x > STICK_MENU { 1 } else if s.x < -STICK_MENU { -1 } else { 0 },
             if s.y > STICK_MENU { 1 } else if s.y < -STICK_MENU { -1 } else { 0 },
         );
+        let stick = [dir.y == 1, dir.y == -1, dir.x == -1, dir.x == 1];
+        for (i, a) in WAYS.into_iter().enumerate() {
+            held[i] |= stick[i] || pad.pressed(bindings.pad(a));
+        }
         let prev = memory.0.insert(e, dir).unwrap_or(IVec2::ZERO);
         if dir.y == 1 && prev.y != 1 {
             f.set(Action::Up);
@@ -438,6 +478,12 @@ fn gather(
         any.merge(f);
     }
     inputs.any = any;
+
+    for i in 0..WAYS.len() {
+        let before = held_for[i];
+        held_for[i] = if held[i] { before + time.delta_secs() } else { 0.0 };
+        inputs.repeat[i] = held[i] && hold_step(before, held_for[i]);
+    }
 }
 
 /// Bağlı kolların listesi (bağlanma sırasıyla)
@@ -454,5 +500,50 @@ pub fn device_name(d: Device, pads: &Query<(Entity, &Gamepad)>) -> String {
             let n = gamepad_list(pads).iter().position(|x| *x == e).map(|i| i + 1).unwrap_or(0);
             format!("{} {n}", crate::lang::t("Kol", "Pad"))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn klavyede_basili_asagi_tusu_gercekten_akar() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time<Real>>()
+            .init_resource::<StickMemory>()
+            .init_resource::<Bindings>()
+            .init_resource::<Inputs>()
+            .add_systems(Update, gather);
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::ArrowDown);
+        let mut at = 0;
+        for _ in 0..60 {
+            app.world_mut().resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_millis(16));
+            app.update();
+            at = app.world().resource::<Inputs>().walk(at, 20);
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
+        }
+        assert!((9..=13).contains(&at), "{at}");
+        // Tuş bırakılınca durur
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(KeyCode::ArrowDown);
+        app.update();
+        assert_eq!(app.world().resource::<Inputs>().walk(at, 20), at);
+    }
+
+    #[test]
+    fn basili_tutunca_liste_akar_ve_ucta_durur() {
+        // 60 karede bir saniye: ilk bekleme, sonra düzenli adımlar
+        let dt = 1.0 / 60.0;
+        let steps = (0..60).filter(|i| hold_step(*i as f32 * dt, (*i + 1) as f32 * dt)).count();
+        assert!((9..=12).contains(&steps), "{steps}");
+        assert!(!hold_step(0.0, 0.2));
+
+        let held = Inputs { repeat: [false, true, false, false], ..default() };
+        assert_eq!(held.walk(3, 20), 4);
+        assert_eq!(held.walk(19, 20), 19);
+        let mut tap = Inputs::default();
+        tap.any.set(Action::Down);
+        assert_eq!(tap.walk(19, 20), 0);
     }
 }

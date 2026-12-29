@@ -271,7 +271,7 @@ fn draw(
                         .collect::<Vec<_>>()
                         .join("\n");
                     cols.spawn((
-                        Text(format!("{}\n{recipes}", crate::lang::tx(hero.name).to_uppercase())),
+                        Text(format!("{}\n{recipes}", crate::lang::upper(crate::lang::tx(hero.name)))),
                         TextFont::from_font_size(11.0),
                         TextColor(GREY),
                         TextLayout::justify(Justify::Center),
@@ -279,9 +279,11 @@ fn draw(
                 }
             });
             root.spawn((
-                Text(format!(
-                    "Yön: seç   Onay: satın al   Yenile (R / Y): hepsini iade et ({refund} altın)   Geri: çık"
-                )),
+                Text(if crate::lang::en() {
+                    format!("Arrows: select   Confirm: buy   Reroll (R / Y): refund all ({refund} gold)   Back: exit")
+                } else {
+                    format!("Yön: seç   Onay: satın al   Yenile (R / Y): hepsini iade et ({refund} altın)   Geri: çık")
+                }),
                 TextFont::from_font_size(14.0),
                 TextColor(GREY),
             ));
@@ -352,7 +354,7 @@ fn detail(row: &mut ChildSpawnerCommands, save: &SaveData, server: &AssetServer,
     ))
     .with_children(|d| {
         d.spawn((Art::load(p.icon, server).ui(), Node { width: Val::Px(96.0), height: Val::Px(96.0), ..default() }));
-        d.spawn((Text(crate::lang::tx(p.name).to_uppercase()), TextFont::from_font_size(26.0), TextColor(GOLD)));
+        d.spawn((Text(crate::lang::upper(crate::lang::tx(p.name))), TextFont::from_font_size(26.0), TextColor(GOLD)));
         d.spawn((Text(format!("{} {r} / {}", crate::lang::t("Kademe", "Rank"), p.max_rank)), TextFont::from_font_size(16.0), TextColor(Color::WHITE)));
         d.spawn((
             Text(format!("{}: {}", crate::lang::t("Her kademe", "Each rank"), crate::lang::tx(p.desc))),
@@ -391,16 +393,16 @@ fn input(
             cursor.0 = t.0;
         }
     }
-    if inputs.just(Action::Left) && cursor.0 > 0 {
+    if inputs.step(Action::Left) && cursor.0 > 0 {
         cursor.0 -= 1;
     }
-    if inputs.just(Action::Right) && cursor.0 + 1 < n {
+    if inputs.step(Action::Right) && cursor.0 + 1 < n {
         cursor.0 += 1;
     }
-    if inputs.just(Action::Up) && cursor.0 >= COLS {
+    if inputs.step(Action::Up) && cursor.0 >= COLS {
         cursor.0 -= COLS;
     }
-    if inputs.just(Action::Down) && cursor.0 + COLS < n {
+    if inputs.step(Action::Down) && cursor.0 + COLS < n {
         cursor.0 += COLS;
     }
     let mut changed = cursor.0 != before;

@@ -66,7 +66,7 @@ fn apply_damage(
     mut rng: ResMut<Rng>,
     save: Res<crate::save::SaveData>,
     mut next: ResMut<NextState<GameState>>,
-    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<MoonFox>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>)>,
+    mut enemies: Query<(&mut Enemy, &Transform, &mut Knockback, Has<MoonFox>, Has<Elite>, Has<Boss>, Option<&crate::abilities::Reanimate>, Option<&crate::chars::CharAnim>, Has<crate::brazier::Brazier>, Has<crate::enemy::MidBoss>, Option<&crate::enemy::Splits>, Option<&crate::bosses::Guard>, Has<crate::bosses::Untouchable>)>,
     numbers: Query<(), With<DamageNumber>>,
     (mut endless, mut music, sel, mut banner, corpses, mut killers, blessings, mut juice, view): (
         ResMut<crate::enemy::Endless>,
@@ -88,14 +88,14 @@ fn apply_damage(
         if dead.contains(&msg.target) {
             continue;
         }
-        let Ok((mut e, t, mut kb, is_fox, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits)) = enemies.get_mut(msg.target) else { continue };
+        let Ok((mut e, t, mut kb, is_fox, is_elite, is_boss, reanimate, anim, is_brazier, is_mid, splits, guard, untouchable)) = enemies.get_mut(msg.target) else { continue };
         // Ekranda görünmeyen düşman vurulmaz (hangi silah olursa olsun)
-        if !view.shows(t.translation.truncate()) {
+        if untouchable || !view.shows(t.translation.truncate()) {
             continue;
         }
         // Taşan hasar sayılmaz
         // Güç Sunağı etkinse oyuncu hasarı artar
-        let mut amount = msg.amount * blessings.damage_mult();
+        let mut amount = msg.amount * blessings.damage_mult() * guard.map_or(1.0, |g| g.0);
         // Kritik vuruş yalnız silah hasarında
         let mut crit = false;
         if msg.weapon.is_some() {
@@ -209,6 +209,9 @@ fn apply_damage(
                 juice.write(if is_boss { crate::juice::Juice::BossDown } else { crate::juice::Juice::BigBlast });
             }
             juice.write(crate::juice::Juice::Kill(pos));
+            if is_boss {
+                commands.write_message(crate::roster::BossDown);
+            }
             if is_boss && !is_mid && !endless.cleared {
                 // İlk boss: bölüm kazanıldı. Altın zafer ödülü olarak verilir (bkz. hud::record_victory);
                 // zafer ekranından sonra oyun sürer
@@ -222,6 +225,10 @@ fn apply_damage(
                     drops.write(LootMsg { pos: pos + Vec2::new(-40.0, 0.0), kind: Loot::Chest });
                 }
                 drops.write(LootMsg { pos: pos + Vec2::new(40.0, 0.0), kind: Loot::Coin(40) });
+                // Zor dövüşten sonra toparlanma payı: herkese bir, bir de fazladan iksir
+                for i in 0..=sel.party.len() {
+                    drops.write(LootMsg { pos: pos + Vec2::new(-30.0 + 30.0 * i as f32, -44.0), kind: Loot::Potion });
+                }
                 music.write(crate::sfx::PlayMusic(Some(sel.stage().music)));
                 banner.write(crate::hud::ShowBanner(crate::lang::t("BOSS YENİLDİ!", "BOSS DEFEATED!").into(), Color::srgb(1.0, 0.85, 0.3)));
             } else if is_elite {

@@ -74,6 +74,9 @@ fn tick(
             for i in 0..n {
                 drops.write(LootMsg { pos: c + Vec2::new(-40.0 + 80.0 * i as f32, 60.0), kind: Loot::Chest });
             }
+            for i in 0..sel.party.len() {
+                drops.write(LootMsg { pos: c + Vec2::new(-30.0 + 30.0 * i as f32, -60.0), kind: Loot::Potion });
+            }
         }
         info!("KIZIL AY bitti {:.0}", clock.elapsed);
         banner.write(ShowBanner(

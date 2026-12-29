@@ -8,7 +8,8 @@ use bevy::prelude::*;
 
 pub const CELL: f32 = 64.0;
 /// Sorgularda düşman yarıçapı için eklenen pay.
-pub const MAX_ENEMY_RADIUS: f32 = 40.0;
+/// En iri düşman Kızıl Ejderha (52)
+pub const MAX_ENEMY_RADIUS: f32 = 52.0;
 
 #[derive(Clone, Copy)]
 pub struct Entry {
@@ -57,7 +58,7 @@ impl Plugin for SpatialPlugin {
     }
 }
 
-pub fn rebuild_grid(mut grid: ResMut<EnemyGrid>, enemies: Query<(Entity, &Transform, &Enemy)>) {
+pub fn rebuild_grid(mut grid: ResMut<EnemyGrid>, enemies: Query<(Entity, &Transform, &Enemy), Without<crate::bosses::Untouchable>>) {
     grid.cells.clear();
     for (entity, t, e) in &enemies {
         grid.insert(Entry {

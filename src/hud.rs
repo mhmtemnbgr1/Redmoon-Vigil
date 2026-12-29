@@ -69,8 +69,8 @@ impl Plugin for HudPlugin {
             .add_systems(Update, pause_key.run_if(in_state(GameState::Playing)))
             .add_systems(OnEnter(GameState::Paused), show_pause)
             .add_systems(Update, pause_menu_input.run_if(in_state(GameState::Paused)))
-            .add_systems(OnEnter(GameState::GameOver), (crate::goals::judge, record_run, show_game_over).chain())
-            .add_systems(OnEnter(GameState::Victory), (crate::goals::judge, record_victory, show_victory).chain())
+            .add_systems(OnEnter(GameState::GameOver), (crate::goals::judge, record_run, crate::roster::announce, show_game_over).chain())
+            .add_systems(OnEnter(GameState::Victory), (crate::goals::judge, record_victory, crate::roster::announce, show_victory).chain())
             .add_systems(
                 Update,
                 (end_screen_input).run_if(in_state(GameState::GameOver).or_else(in_state(GameState::Victory))),
@@ -475,7 +475,7 @@ fn update_boss_bar(
                 n.width = Val::Percent((e.hp / b.max_hp).clamp(0.0, 1.0) * 100.0);
             }
             if let Ok(mut t) = name.single_mut() {
-                t.0 = b.name.to_uppercase();
+                t.0 = crate::lang::upper(b.name);
             }
         }
         None => *vis = Visibility::Hidden,
@@ -825,7 +825,7 @@ fn show_victory(
     } else {
         lines.push((crate::lang::t("Tüm bölümleri bitirdin. Tebrikler!", "You cleared every stage. Congratulations!").into(), 20.0, Color::srgb(0.6, 1.0, 0.6)));
     }
-    lines.extend(report.0.iter().take(2).cloned());
+    lines.extend(report.0.iter().take(3).cloned());
     lines.push((
         crate::lang::t("Gece bitmedi: devam edersen her 5 dakikada daha güçlü bir boss gelir", "The night is not over: keep going and a stronger boss comes every 5 minutes").into(),
         18.0,

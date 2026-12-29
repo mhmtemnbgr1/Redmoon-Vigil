@@ -11,6 +11,7 @@ mod beam;
 mod bounds;
 mod bond;
 mod branches;
+mod bosses;
 mod brazier;
 mod chars;
 mod chest;
@@ -42,6 +43,7 @@ mod player;
 mod props;
 mod rings;
 mod rng;
+mod roster;
 mod respawn;
 mod rumble;
 mod save;
@@ -56,6 +58,7 @@ mod spatial;
 mod sprites;
 mod stages;
 mod strips;
+mod summons;
 mod tales;
 mod ui;
 mod story;
@@ -75,6 +78,8 @@ pub enum GameState {
     Story,
     /// Görevler ve hatıralar (ana menüden)
     Goals,
+    /// Kahramanlar ve nasıl açıldıkları (ana menüden)
+    Heroes,
     /// Güçlendirme dükkânı (altınla kalıcı güçlendirme)
     SkillTree,
     /// Ayarlar (ana menüden ya da duraklatmadan açılır)
@@ -184,9 +189,9 @@ fn main() {
             sprites::SpritesPlugin,
         ))
         .add_plugins((input::InputPlugin, lobby::LobbyPlugin, controls::ControlsPlugin, scoreboard::ScoreboardPlugin, story::StoryPlugin, rumble::RumblePlugin, abilities::AbilitiesPlugin, fx::FxPlugin, holy::HolyPlugin, chars::CharsPlugin, glow::GlowPlugin, brazier::BrazierPlugin, dash::DashPlugin, events::EventsPlugin, respawn::RespawnPlugin))
-        .add_plugins(rings::RingsPlugin)
+        .add_plugins((rings::RingsPlugin, bosses::BossesPlugin, summons::SummonsPlugin))
         .add_plugins((strips::StripsPlugin, ui::UiThemePlugin, arsenal::ArsenalPlugin))
-        .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin, pacts::PactsPlugin, goals::GoalsPlugin))
+        .add_plugins((moon::MoonPlugin, bond::BondPlugin, special::SpecialPlugin, pacts::PactsPlugin, goals::GoalsPlugin, roster::RosterPlugin))
         .add_plugins((menu::MenuPlugin, skills::SkillsPlugin, settings::SettingsPlugin, sfx::SfxPlugin, juice::JuicePlugin, vfx::VfxPlugin))
         .add_systems(Startup, (setup_camera, install_font, load_bindings))
         .add_systems(Update, set_window_icon)

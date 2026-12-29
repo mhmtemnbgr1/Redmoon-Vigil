@@ -11,6 +11,7 @@ use crate::save::SaveData;
 use crate::stages::{STAGES, Selection};
 use crate::ui::{EDGE, GOLD, PANEL, PANEL_FOCUS};
 use crate::{GameState, RunClock};
+use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 
 #[derive(Clone, Copy)]
@@ -210,6 +211,47 @@ pub const GOALS: &[Goal] = &[
     Goal { name: ["Ateşle Oyun", "Playing with Fire"], hero: None, need: Need::PactVictory, gold: 300, memory: None },
     Goal { name: ["Kızıl Avcı", "Red Reaper"], hero: None, need: Need::Kills(5000), gold: 400, memory: None },
     Goal { name: ["En Derine", "To the Bottom"], hero: None, need: Need::LastStage, gold: 500, memory: None },
+    // ---------- Umay ----------
+    // Kayıttaki görev bitleri sıraya bağlı: yeni görevler hep sona eklenir
+    Goal {
+        name: ["Sürünün Başı", "Head of the Pack"],
+        hero: Some(4),
+        need: Need::Time(300),
+        gold: 100,
+        memory: Some((
+            ["Isırık İzi", "The Bite Mark"],
+            [
+                "Yavru onu ilk gün ısırdı. Umay elini çekmedi.\nİz hâlâ bileğinde duruyor. Karanlıkta yolunu kaybedince parmağıyla onu bulur.",
+                "The cub bit her on the first day. Umay did not pull her hand away.\nThe mark is still on her wrist. When she loses her way in the dark, she finds it with a finger.",
+            ],
+        )),
+    },
+    Goal {
+        name: ["Kalabalık Yalnızlık", "A Crowded Solitude"],
+        hero: Some(4),
+        need: Need::Kills(1500),
+        gold: 150,
+        memory: Some((
+            ["Dağın Öbür Yanı", "The Far Side"],
+            [
+                "O gece uluma üç kez kesildi, üç kez yeniden başladı.\nDördüncüsünde Umay bekledi. Güneş doğana kadar bekledi.",
+                "That night the howling stopped three times, and three times it began again.\nAfter the fourth, Umay waited. She waited until the sun came up.",
+            ],
+        )),
+    },
+    Goal {
+        name: ["Bırakabilmek", "Letting Go"],
+        hero: Some(4),
+        need: Need::Victory,
+        gold: 250,
+        memory: Some((
+            ["Ninenin Sözü", "Grandmother's Word"],
+            [
+                "\"Ruhlar bizi sevdikleri için gelir,\" demişti ninesi, \"gidemedikleri için değil.\"\nUmay o gece ipi çözdü. Boz yine de yanından yürüdü.",
+                "\"Spirits come because they love us,\" her grandmother had said, \"not because they cannot leave.\"\nThat night Umay untied the cord. Boz walked beside her all the same.",
+            ],
+        )),
+    },
 ];
 
 /// Bir koşunun görevler için özeti
@@ -446,7 +488,7 @@ fn open(mut commands: Commands, mut cursor: ResMut<Cursor>, save: Res<SaveData>,
                             list.spawn((
                                 GoalRow(i),
                                 Interaction::default(),
-                                Node { padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)), border: UiRect::all(Val::Px(1.0)), ..default() },
+                                Node { padding: UiRect::axes(Val::Px(8.0), Val::Px(1.0)), border: UiRect::all(Val::Px(1.0)), ..default() },
                                 BackgroundColor(PANEL),
                                 BorderColor::all(EDGE),
                             ))
@@ -484,7 +526,7 @@ fn open(mut commands: Commands, mut cursor: ResMut<Cursor>, save: Res<SaveData>,
                 });
             });
             root.spawn((
-                Text(crate::lang::t("Yukarı/aşağı ya da fare: görev seç    Geri (Esc / B): ana menü", "Up/down or mouse: pick a goal    Back (Esc / B): main menu").into()),
+                Text(crate::lang::t("Yukarı/aşağı (basılı tut: kaydır) ya da fare: görev seç    Geri (Esc / B): ana menü", "Up/down (hold to scroll) or mouse: pick a goal    Back (Esc / B): main menu").into()),
                 TextFont::from_font_size(14.0),
                 TextColor(Color::srgb(0.76, 0.73, 0.8)),
             ));
@@ -495,7 +537,10 @@ fn browse(
     inputs: Res<Inputs>,
     save: Res<SaveData>,
     mut cursor: ResMut<Cursor>,
-    mut rows: Query<(&Interaction, &GoalRow, &mut BackgroundColor, &mut BorderColor)>,
+    mut wheel: MessageReader<MouseWheel>,
+    mut sfx: MessageWriter<crate::sfx::PlaySfx>,
+    hovered: Query<(&Interaction, &GoalRow), Changed<Interaction>>,
+    mut rows: Query<(&GoalRow, &mut BackgroundColor, &mut BorderColor)>,
     mut texts: Query<(&DetailText, &mut Text)>,
     mut next: ResMut<NextState<GameState>>,
 ) {
@@ -504,18 +549,24 @@ fn browse(
         return;
     }
     let n = GOALS.len();
-    if inputs.just(Action::Up) {
-        cursor.0 = (cursor.0 + n - 1) % n;
+    let before = cursor.0;
+    cursor.0 = inputs.walk(cursor.0, n);
+    for w in wheel.read() {
+        if w.y != 0.0 {
+            cursor.0 = if w.y > 0.0 { cursor.0.saturating_sub(1) } else { (cursor.0 + 1).min(n - 1) };
+        }
     }
-    if inputs.just(Action::Down) {
-        cursor.0 = (cursor.0 + 1) % n;
+    // Tek basışın sesi menu_sounds'tan gelir; burada yalnız akış ve tekerlek
+    if cursor.0 != before && !inputs.just(Action::Up) && !inputs.just(Action::Down) {
+        sfx.write(crate::sfx::PlaySfx(crate::sfx::Sfx::UiMove));
     }
-    for (i, row, ..) in &rows {
+    // Yalnız fare yeni bir satıra gelince: duran fare tuşlarla gezinmeyi geri çekmesin
+    for (i, row) in &hovered {
         if *i != Interaction::None {
             cursor.0 = row.0;
         }
     }
-    for (_, row, mut bg, mut border) in &mut rows {
+    for (row, mut bg, mut border) in &mut rows {
         let focused = row.0 == cursor.0;
         bg.0 = if focused { PANEL_FOCUS } else { PANEL };
         *border = BorderColor::all(if focused { GOLD } else { EDGE });
@@ -530,6 +581,13 @@ fn browse(
         crate::lang::t("altın", "gold"),
         if goal.memory.is_some() { crate::lang::t(" + bir hatıra", " + a memory") } else { "" }
     );
+    let reward = match goal.hero {
+        Some(h) if !save.hero_unlocked(h) => {
+            let how = crate::heroes::HEROES[h].unlock.text().replace('\n', " ");
+            format!("{reward}\n{} {how}", crate::lang::t("Kahraman kilitli:", "Hero locked:"))
+        }
+        _ => reward,
+    };
     let (title, body) = match goal.memory {
         Some((title, body)) if done => (crate::tales::pick(title).to_string(), crate::tales::pick(body).to_string()),
         Some(_) => ("???".to_string(), crate::lang::t("Bu hatıra henüz karanlıkta. Görevi tamamla.", "This memory is still in the dark. Complete the goal.").to_string()),
@@ -555,7 +613,7 @@ mod tests {
     #[test]
     fn goals_fit_the_save_mask_and_complete_once() {
         assert!(GOALS.len() <= 32);
-        for hero in 0..4 {
+        for hero in 0..crate::heroes::HEROES.len() {
             assert_eq!(GOALS.iter().filter(|g| g.hero == Some(hero) && g.memory.is_some()).count(), 3);
         }
         let mut save = SaveData::default();

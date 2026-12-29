@@ -22,17 +22,61 @@ const COOP_DAMAGE: f32 = 0.05;
 /// Düşman gücünün dakikayla artışı. Seviyeler 3 kat pahalı olduğundan oyuncu yavaş güçlenir
 const HP_PER_MINUTE: f32 = 0.08;
 const HP_LATE: f32 = 0.006;
-const DAMAGE_BASE: f32 = 1.2;
+const DAMAGE_BASE: f32 = 1.1;
 const DAMAGE_PER_MINUTE: f32 = 0.06;
-/// Dalga tablolarındaki en az düşman sayısına çarpan (dakikaya göre). İlk iki dakika sık: yerinde
-/// duran oyuncu ayakta kalamasın. Sonrası seyrek: oyuncu yavaş güçleniyor
-fn crowd_by_minute(minute: u32) -> f32 {
-    match minute {
-        0 | 1 => 1.4,
-        2 => 1.1,
-        _ => 0.75,
-    }
+/// Hız artışı sınırlı: kurt ve imp Kızıl Ay'da bile oyuncudan (170) belirgin yavaş kalmalı, yoksa kaçış yok
+const SPEED_PER_MINUTE: f32 = 0.014;
+const SPEED_MAX: f32 = 0.2;
+/// Her dakika bir dalgadır: önce baskı, son saniyelerde nefes (taş toplama ve yer değiştirme zamanı)
+const WAVE_PUSH: f32 = 1.1;
+const WAVE_REST: f32 = 0.65;
+const REST_FROM: f32 = 42.0;
+
+fn wave_pulse(elapsed: f32) -> f32 {
+    if elapsed % 60.0 < REST_FROM { WAVE_PUSH } else { WAVE_REST }
 }
+
+/// Koşunun belirli anlarındaki olaylar
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Beat {
+    /// Bir kenardan düz geçen sürü
+    Swarm,
+    /// Oyuncunun çevresinde kapanan, bir çeyreği açık halka
+    Ring,
+    /// Sandık taşıyan elit
+    Elite,
+}
+
+/// İlk on dakikanın takvimi. Kızıl Ay (180, 420), konuk bosslar (240, 500) ve ara boss (330) ile üst üste
+/// binmez: 3. dakikada sürü, elit ve ay birlikte gelince koşuların çoğu orada bitiyordu
+const BEATS: [(f32, Beat); 8] = [
+    (60.0, Beat::Swarm),
+    (110.0, Beat::Swarm),
+    (150.0, Beat::Elite),
+    (232.0, Beat::Swarm),
+    (300.0, Beat::Ring),
+    (390.0, Beat::Elite),
+    (475.0, Beat::Elite),
+    (560.0, Beat::Ring),
+];
+/// Sonsuz modda bu dizi `ENDLESS_LOOP` saniyede bir yinelenir
+const ENDLESS_BEATS: [(f32, Beat); 4] = [(30.0, Beat::Swarm), (70.0, Beat::Elite), (110.0, Beat::Ring), (150.0, Beat::Swarm)];
+const ENDLESS_LOOP: f32 = 160.0;
+/// Boss ya da Kızıl Ay sürerken sürü ve halka en çok bu kadar bekler, sonra atlanır
+const BEAT_WINDOW: f32 = 40.0;
+/// İlk elit, oyuncu daha zayıfken gelir
+const FIRST_ELITE_HP: f32 = 0.6;
+
+/// `i`. olay ve anı
+fn beat(i: usize) -> (f32, Beat) {
+    if let Some(b) = BEATS.get(i) {
+        return *b;
+    }
+    let k = i - BEATS.len();
+    let (t, b) = ENDLESS_BEATS[k % ENDLESS_BEATS.len()];
+    (600.0 + (k / ENDLESS_BEATS.len()) as f32 * ENDLESS_LOOP + t, b)
+}
+
 /// Bölüm kazanıldıktan sonra (sonsuz mod) dakikada katlanan can ve hasar: koşu bir yerde bitmeli
 const OVERTIME_HP: f32 = 1.15;
 const OVERTIME_DAMAGE: f32 = 1.12;
@@ -86,9 +130,30 @@ pub enum EnemyKind {
     // Ara bosslar
     SpiderQueen,
     StoneGolem,
+    // Konuk bosslar (bkz. bosses.rs)
+    AncientRoot,
+    RavenQueen,
+    MoonStag,
+    HeadlessRider,
+    PatchworkGiant,
+    WailQueen,
+    Minotaur,
+    GazeTyrant,
+    LavaWorm,
+    MimicKing,
 }
 
-pub const ALL_KINDS: [EnemyKind; 29] = [
+pub const ALL_KINDS: [EnemyKind; 39] = [
+    EnemyKind::AncientRoot,
+    EnemyKind::RavenQueen,
+    EnemyKind::MoonStag,
+    EnemyKind::HeadlessRider,
+    EnemyKind::PatchworkGiant,
+    EnemyKind::WailQueen,
+    EnemyKind::Minotaur,
+    EnemyKind::GazeTyrant,
+    EnemyKind::LavaWorm,
+    EnemyKind::MimicKing,
     EnemyKind::Boar,
     EnemyKind::Bloat,
     EnemyKind::Slime,
@@ -174,6 +239,17 @@ fn def(kind: EnemyKind) -> EnemyDef {
         // Movix 2 boyutlu çizimler: boy / çizim boyu = piksel ölçeği (~2.6-3, diğer bosslar gibi iri)
         SpiderQueen => d(2600.0, 26.0, 72.0, 44.0, 150, 1.0, 84.0),
         StoneGolem => d(2800.0, 32.0, 48.0, 42.0, 170, 1.0, 125.0),
+        // Konuk bosslar: can, geldiği dakikaya göre ölçeklenir (bkz. GUEST_SLOTS)
+        AncientRoot => d(3000.0, 26.0, 44.0, 38.0, 150, 1.0, 110.0),
+        RavenQueen => d(2300.0, 24.0, 92.0, 32.0, 150, 1.0, 115.0),
+        MoonStag => d(2500.0, 25.0, 84.0, 34.0, 150, 1.0, 100.0),
+        HeadlessRider => d(2600.0, 27.0, 88.0, 36.0, 160, 1.0, 120.0),
+        PatchworkGiant => d(3300.0, 29.0, 50.0, 38.0, 170, 1.0, 130.0),
+        WailQueen => d(2300.0, 24.0, 66.0, 30.0, 160, 1.0, 120.0),
+        Minotaur => d(3000.0, 29.0, 72.0, 38.0, 170, 1.0, 112.0),
+        GazeTyrant => d(2700.0, 25.0, 56.0, 38.0, 170, 1.0, 122.0),
+        LavaWorm => d(2800.0, 27.0, 48.0, 36.0, 170, 1.0, 115.0),
+        MimicKing => d(2900.0, 27.0, 64.0, 34.0, 180, 1.0, 125.0),
     }
 }
 
@@ -210,6 +286,16 @@ impl EnemyKind {
             DemonLord => crate::lang::tx("İblis Lordu"),
             SpiderQueen => crate::lang::tx("Örümcek Ana"),
             StoneGolem => crate::lang::tx("Taş Golem"),
+            AncientRoot => crate::lang::tx("Kadim Kök"),
+            RavenQueen => crate::lang::tx("Kuzgun Kraliçe"),
+            MoonStag => crate::lang::tx("Ay Geyiği"),
+            HeadlessRider => crate::lang::tx("Başsız Süvari"),
+            PatchworkGiant => crate::lang::tx("Dikişli Dev"),
+            WailQueen => crate::lang::tx("Ağıt Kraliçesi"),
+            Minotaur => crate::lang::tx("Minotor"),
+            GazeTyrant => crate::lang::tx("Göz Tiranı"),
+            LavaWorm => crate::lang::tx("Lav Solucanı"),
+            MimicKing => crate::lang::tx("Mimik Kral"),
         }
     }
 }
@@ -275,6 +361,18 @@ pub struct Boss {
     pub max_hp: f32,
 }
 
+/// Konuk bosslar: (geldiği an, can çarpanı, hasar çarpanı). İlki oyuncu daha zayıfken gelir.
+/// Anlar Kızıl Ay'ın hemen sonrasıdır (bkz. moon.rs): ikisi üst üste binince koşu orada bitiyor
+const GUEST_SLOTS: [(f32, f32, f32); 2] = [(240.0, 0.32, 0.6), (500.0, 0.75, 0.75)];
+/// Ara bossu olmayan bölümde (Zindan) onun yerine gelen konuğun can ve hasar çarpanı
+const GUEST_MID: (f32, f32) = (0.6, 0.75);
+/// Konuk boss bu kadar gecikirse gelmez
+const GUEST_WINDOW: f32 = 50.0;
+
+/// Hasarı bu çarpanla azaltılmış boss
+#[derive(Component)]
+struct Softened(f32);
+
 /// Bölüm ortasında gelen boss: ölünce bölüm bitmez, sandık düşürür
 #[derive(Component)]
 pub struct MidBoss;
@@ -338,10 +436,14 @@ pub struct Spawner {
     timer: f32,
     /// Uzaktan saldıran düşmanların ayrı (seyrek) zamanlayıcısı
     ranged_timer: f32,
-    last_minute: i32,
+    /// Sıradaki olay (bkz. `beat`)
+    beat: usize,
     /// Bu koşuda gelen boss sayısı
     pub bosses: u32,
     mid_done: bool,
+    /// Bu koşuda gelen konuk bosslar ve sıradaki konuk
+    guests: Vec<EnemyKind>,
+    guest_slot: usize,
 }
 
 impl Spawner {
@@ -367,7 +469,7 @@ pub struct EnemyPlugin;
 
 impl Plugin for EnemyPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Spawner { timer: 0.0, ranged_timer: 30.0, last_minute: -1, bosses: 0, mid_done: false })
+        app.insert_resource(Spawner { timer: 0.0, ranged_timer: 30.0, beat: 0, bosses: 0, mid_done: false, guests: Vec::new(), guest_slot: 0 })
             .init_resource::<Endless>()
             .add_systems(Startup, load_art)
             .add_systems(OnEnter(GameState::Starting), reset_spawner)
@@ -387,9 +489,11 @@ fn reset_spawner(mut s: ResMut<Spawner>, mut endless: ResMut<Endless>) {
     s.timer = 0.0;
     // İlk uzaktan saldıran 30. saniyede gelir
     s.ranged_timer = 30.0;
-    s.last_minute = -1;
+    s.beat = 0;
     s.bosses = 0;
     s.mid_done = false;
+    s.guests.clear();
+    s.guest_slot = 0;
 }
 
 /// Bir düşman oluşturur ve entity'sini döndürür (elit/boss işareti eklemek için).
@@ -414,7 +518,6 @@ pub fn spawn_enemy(
     let first = 1.0 + rng.f32() * 2.5;
     let id = commands
         .spawn((
-            crate::abilities::Ability::new(kind, hp_scale, first),
             Enemy {
                 hp: d.hp * hp_scale,
                 damage: d.damage,
@@ -433,6 +536,11 @@ pub fn spawn_enemy(
             Transform::from_translation(pos.extend(5.0)),
         ))
         .id();
+    if crate::bosses::is_guest(kind) {
+        commands.entity(id).insert(crate::bosses::Fight::new(kind, hp_scale));
+    } else {
+        commands.entity(id).insert(crate::abilities::Ability::new(kind, hp_scale, first));
+    }
     if matches!(kind, EnemyKind::Bat | EnemyKind::Ghost | EnemyKind::Wraith | EnemyKind::Shade) {
         commands.entity(id).insert(Flying);
     }
@@ -462,6 +570,7 @@ fn spawner(
     shooters: Query<(), With<Shooter>>,
     live_bosses: Query<(), With<Boss>>,
     blessings: Res<crate::events::Blessings>,
+    mut banner: MessageWriter<crate::hud::ShowBanner>,
 ) {
     // Düşmanlar yaşayan oyuncuların ortasına göre doğar; güçlendirme statları herkeste aynıdır
     let Some(ppos) = centroid(party.iter().map(|(t, _)| t.translation.truncate())) else { return };
@@ -497,6 +606,34 @@ fn spawner(
         }
     }
 
+    // Konuk bosslar: haritanın havuzundan rastgele, her biri bir kez. Ara bossu olmayan bölümde o anda da biri gelir
+    let mut guest = None;
+    if live_bosses.is_empty() && blessings.moon <= 0.0 {
+        // Önceki boss uzun sürdüyse bu sıra atlanır: bosslar üst üste binmesin
+        if stage.mid_boss.is_none() && !s.mid_done && clock.elapsed >= crate::stages::MID_BOSS_AT {
+            s.mid_done = true;
+            guest = (clock.elapsed < crate::stages::MID_BOSS_AT + GUEST_WINDOW).then_some(GUEST_MID);
+        } else if let Some(&(at, hp, damage)) = GUEST_SLOTS.get(s.guest_slot)
+            && clock.elapsed >= at
+        {
+            s.guest_slot += 1;
+            guest = (clock.elapsed < at + GUEST_WINDOW).then_some((hp, damage));
+        }
+    }
+    if let Some((hp, damage)) = guest {
+        let fresh: Vec<EnemyKind> = stage.guests.iter().copied().filter(|k| !s.guests.contains(k)).collect();
+        if !fresh.is_empty() {
+            let kind = fresh[rng.index(fresh.len())];
+            s.guests.push(kind);
+            let scale = hp * stage.hp_mult * crate::stages::tier_hp(sel.tier) * (1.0 + (party_size - 1.0) * COOP_BOSS) * (1.0 + progress.top_level() as f32 * 0.01);
+            let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * 450.0);
+            let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, scale, curse);
+            commands.entity(e).insert((Boss { name: kind.name(), max_hp: def(kind).hp * scale }, MidBoss, Flying, Softened(damage)));
+            banner.write(crate::hud::ShowBanner(crate::lang::upper(kind.name()), Color::srgb(1.0, 0.45, 0.35)));
+            music.write(PlayMusic(Some(BOSS_MUSIC)));
+        }
+    }
+
     // Boss zamanı: ilki `boss_minute`'ta; sonra her 5 dakikada bir yenisi (önceki ölmüşse)
     if clock.elapsed >= s.next_boss_at(stage) && live_bosses.is_empty() {
         let n = s.bosses;
@@ -504,7 +641,14 @@ fn spawner(
         let kind = match n {
             0 => stage.boss,
             1 => stage.extra_boss,
-            _ => crate::stages::ALL_BOSSES[(n as usize - 2 + sel.stage * 2) % crate::stages::ALL_BOSSES.len()],
+            // Önce bu haritanın henüz görülmemiş konukları, sonra bütün bosslar sırayla
+            _ => match stage.guests.iter().copied().find(|k| !s.guests.contains(k)) {
+                Some(k) => {
+                    s.guests.push(k);
+                    k
+                }
+                None => crate::stages::ALL_BOSSES[(n as usize - 2 + sel.stage * 2) % crate::stages::ALL_BOSSES.len()],
+            },
         };
         let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * 450.0);
         // Boss canı oyuncu sayısı ve takımın seviyesiyle ölçeklenir (3 kişide ~2.8 kat);
@@ -513,7 +657,8 @@ fn spawner(
             * crate::stages::tier_hp(sel.tier)
             * (1.0 + (party_size - 1.0) * COOP_BOSS)
             * (1.0 + progress.top_level() as f32 * 0.01)
-            * (1.0 + n as f32 * 0.9);
+            * (1.0 + n as f32 * 0.9)
+            * crate::bosses::endless_hp(kind);
         let e = spawn_enemy(&mut commands, &art, &mut rng, kind, pos, EnemyAi::Chase, boss_scale, curse);
         let max_hp = def(kind).hp * boss_scale;
         // Bosslar engellere takılıp kalmasın
@@ -521,48 +666,57 @@ fn spawner(
         music.write(PlayMusic(Some(BOSS_MUSIC)));
     }
 
-    // Dakika başı olayları
-    if minute as i32 > s.last_minute {
-        s.last_minute = minute as i32;
-        if minute >= 1 && minute % 2 == 1 {
-            // Sürü: bir kenardan düz geçen kalabalık
-            let mut dir = rng.unit_vec();
-            // Kenarın dışından gelecekse öbür yandan gelsin
-            let from = ppos - dir * SPAWN_RING;
-            if from.x.abs() > crate::bounds::MAP_HALF.x {
-                dir.x = -dir.x;
-            }
-            if from.y.abs() > crate::bounds::MAP_HALF.y {
-                dir.y = -dir.y;
-            }
-            let origin = crate::bounds::clamp(ppos - dir * SPAWN_RING, 0.0);
-            let side = Vec2::new(-dir.y, dir.x);
-            for i in 0..30 {
-                let off = side * (i as f32 - 15.0) * 22.0 + dir * rng.range(-40.0, 40.0);
-                spawn_enemy(&mut commands, &art, &mut rng, stage.swarm, origin + off, EnemyAi::Swarm(dir), hp_scale, curse);
-            }
+    // Takvimdeki olaylar
+    let (at, what) = beat(s.beat);
+    if clock.elapsed >= at {
+        // Elit hemen gelir (sandığı oyuncunun gücüdür); sürü ve halka boss ya da ay bitene kadar bekler
+        let busy = what != Beat::Elite && (!live_bosses.is_empty() || blessings.moon > 0.0);
+        if !busy || clock.elapsed > at + BEAT_WINDOW {
+            s.beat += 1;
         }
-        if minute >= 4 && minute % 4 == 0 {
-            // Çember: oyuncunun etrafında kapanan halka. Rastgele bir çeyreği açık kalır: tam kapalı
-            // halka, canı dolu oyuncuyu bile birkaç saniyede öldürüyordu
-            let n = 48;
-            let gap = rng.range(0.0, TAU);
-            for i in 0..n {
-                let a = i as f32 / n as f32 * TAU;
-                if (a - gap).rem_euclid(TAU) < TAU / 4.0 {
-                    continue;
+        match what {
+            _ if busy => {}
+            Beat::Swarm => {
+                // Sürü: bir kenardan düz geçen kalabalık
+                let mut dir = rng.unit_vec();
+                // Kenarın dışından gelecekse öbür yandan gelsin
+                let from = ppos - dir * SPAWN_RING;
+                if from.x.abs() > crate::bounds::MAP_HALF.x {
+                    dir.x = -dir.x;
                 }
-                let pos = ppos + Vec2::from_angle(a) * 480.0;
-                spawn_enemy(&mut commands, &art, &mut rng, stage.ring, pos, EnemyAi::Chase, hp_scale, curse);
+                if from.y.abs() > crate::bounds::MAP_HALF.y {
+                    dir.y = -dir.y;
+                }
+                let origin = crate::bounds::clamp(ppos - dir * SPAWN_RING, 0.0);
+                let side = Vec2::new(-dir.y, dir.x);
+                for i in 0..30 {
+                    let off = side * (i as f32 - 15.0) * 22.0 + dir * rng.range(-40.0, 40.0);
+                    spawn_enemy(&mut commands, &art, &mut rng, stage.swarm, origin + off, EnemyAi::Swarm(dir), hp_scale, curse);
+                }
             }
-        }
-        if minute >= 3 && minute % 3 == 0 {
-            let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * SPAWN_RING);
-            // Ortak oyunda 3 kişiyken iki elit
-            for i in 0..if party_size >= 3.0 { 2 } else { 1 } {
-                let pos = pos + Vec2::from_angle(i as f32 * 2.1) * 120.0;
-                let e = spawn_enemy(&mut commands, &art, &mut rng, stage.elite, pos, EnemyAi::Chase, hp_scale, curse);
-                commands.entity(e).insert(Elite);
+            Beat::Ring => {
+                // Çember: oyuncunun etrafında kapanan halka. Rastgele bir çeyreği açık kalır: tam kapalı
+                // halka, canı dolu oyuncuyu bile birkaç saniyede öldürüyordu
+                let n = 48;
+                let gap = rng.range(0.0, TAU);
+                for i in 0..n {
+                    let a = i as f32 / n as f32 * TAU;
+                    if (a - gap).rem_euclid(TAU) < TAU / 4.0 {
+                        continue;
+                    }
+                    let pos = ppos + Vec2::from_angle(a) * 480.0;
+                    spawn_enemy(&mut commands, &art, &mut rng, stage.ring, pos, EnemyAi::Chase, hp_scale, curse);
+                }
+            }
+            Beat::Elite => {
+                let weak = if at < 180.0 { FIRST_ELITE_HP } else { 1.0 };
+                let pos = crate::bounds::spawn_near(ppos, rng.unit_vec() * SPAWN_RING);
+                // Ortak oyunda 3 kişiyken iki elit
+                for i in 0..if party_size >= 3.0 { 2 } else { 1 } {
+                    let pos = pos + Vec2::from_angle(i as f32 * 2.1) * 120.0;
+                    let e = spawn_enemy(&mut commands, &art, &mut rng, stage.elite, pos, EnemyAi::Chase, hp_scale * weak, curse);
+                    commands.entity(e).insert(Elite);
+                }
             }
         }
     }
@@ -590,13 +744,13 @@ fn spawner(
     s.timer = w.interval / (1.0 + curse) / blessings.crowd_mult();
     // Ortak oyunda her ek oyuncu için kalabalık artar; sonsuz modda her dakika biraz daha
     let overtime = 1.0 + past_boss as f32 * OVERTIME_CROWD;
-    let min_alive = (w.min_alive as f32 * crowd_by_minute(minute) * (1.0 + curse) * (1.0 + (party_size - 1.0) * COOP_CROWD) * overtime * blessings.crowd_mult()) as usize
+    let min_alive = (stage.crowd(clock.elapsed) * wave_pulse(clock.elapsed) * (1.0 + curse) * (1.0 + (party_size - 1.0) * COOP_CROWD) * overtime * blessings.crowd_mult()) as usize
         + stats.charm as usize;
     // Hedefin altındaysa açığı azar azar doldur (öldürülenlerin hepsi aynı anda dönmesin); üstündeyse
     // yavaşça artır ama iki katında dur. Sınır olmayınca yavaş öldüren kahraman boğuluyordu
     let want = if alive < min_alive {
         (min_alive - alive).min(8)
-    } else if alive < min_alive * 2 {
+    } else if alive < min_alive * 2 && clock.elapsed % 60.0 < REST_FROM {
         2
     } else {
         0
@@ -778,17 +932,18 @@ fn split(mut commands: Commands, art: Res<EnemyArt>, mut rng: ResMut<Rng>, q: Qu
 
 /// Geç dakikalarda doğan düşman yalnız canlı değil, daha sert, hızlı ve zor itilir olur.
 /// Yoksa güçlenen oyuncu yerinde durarak bile kalabalığı geri püskürtebiliyordu.
-fn toughen(clock: Res<RunClock>, sel: Res<Selection>, mut q: Query<(&mut Enemy, Has<Boss>), Added<Enemy>>) {
+fn toughen(clock: Res<RunClock>, sel: Res<Selection>, mut q: Query<(&mut Enemy, Has<Boss>, Option<&Softened>), Added<Enemy>>) {
     let m = clock.minute() as f32;
     let stage = sel.stage();
     let coop = 1.0 + sel.party.len().saturating_sub(1) as f32 * COOP_DAMAGE;
     let overtime = OVERTIME_DAMAGE.powi(clock.minute().saturating_sub(stage.boss_minute) as i32);
-    for (mut e, boss) in &mut q {
+    for (mut e, boss, soft) in &mut q {
+        e.damage *= soft.map_or(1.0, |s| s.0);
         // Taban hasar tanımdakinden yüksek (can gözle görülür azalsın), 3. dakikadan sonra da artar
-        let (base, per_minute) = if boss { (1.15, 0.055) } else { (DAMAGE_BASE, DAMAGE_PER_MINUTE) };
+        let (base, per_minute) = if boss { (1.15, 0.035) } else { (DAMAGE_BASE, DAMAGE_PER_MINUTE) };
         e.damage *= base * (1.0 + (m - 3.0).max(0.0) * per_minute) * crate::stages::tier_damage(sel.tier) * stage.damage_mult * coop * overtime;
         if !boss {
-            e.speed *= 1.0 + m * 0.022;
+            e.speed *= 1.0 + (m * SPEED_PER_MINUTE).min(SPEED_MAX);
             if e.kb_resist < 0.9 {
                 e.kb_resist = (e.kb_resist + m * 0.05).min(0.9);
             }
@@ -930,6 +1085,16 @@ fn move_bolts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Olaylar sıralı gelir ve Kızıl Ay'ın, bossların başladığı anlara denk gelmez
+    #[test]
+    fn olaylar_ust_uste_binmez() {
+        assert!((0..40).all(|i| beat(i).0 < beat(i + 1).0));
+        let big = [180.0, 420.0, crate::stages::MID_BOSS_AT, GUEST_SLOTS[0].0, GUEST_SLOTS[1].0, 600.0];
+        for (t, b) in BEATS {
+            assert!(b == Beat::Elite || big.iter().all(|x| !(-6.0..20.0).contains(&(t - x))), "{b:?} {t}");
+        }
+    }
     use bevy::ecs::system::RunSystemOnce;
     use std::time::Duration;
 

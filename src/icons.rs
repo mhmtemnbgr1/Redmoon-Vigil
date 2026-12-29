@@ -58,6 +58,11 @@ pub const BOMB: Icon = Icon(48);
 pub const GEM_BLUE: Icon = Icon(49);
 pub const GEM_GREEN: Icon = Icon(50);
 pub const GEM_RED: Icon = Icon(51);
+pub const SPIRIT_WOLF: Icon = Icon(52);
+pub const BONE_GUARD: Icon = Icon(53);
+pub const SPIRIT_LANTERN: Icon = Icon(54);
+pub const RAVEN: Icon = Icon(55);
+pub const SUMMON_CHARM: Icon = Icon(56);
 
 pub fn weapon(k: WeaponKind) -> Icon {
     match k {
@@ -77,6 +82,10 @@ pub fn weapon(k: WeaponKind) -> Icon {
         WeaponKind::Shield => SHIELD,
         WeaponKind::Lance => LANCE,
         WeaponKind::Smite => SUN_PILLAR,
+        WeaponKind::SpiritWolf => SPIRIT_WOLF,
+        WeaponKind::BoneGuard => BONE_GUARD,
+        WeaponKind::SpiritLantern => SPIRIT_LANTERN,
+        WeaponKind::RavenFlock => RAVEN,
     }
 }
 
@@ -97,6 +106,7 @@ pub fn passive(k: PassiveKind) -> Icon {
         PassiveKind::Ward => BUBBLE,
         PassiveKind::Thorns => THORNS,
         PassiveKind::Faith => CANDLE,
+        PassiveKind::Summon => SUMMON_CHARM,
     }
 }
 
@@ -108,9 +118,9 @@ mod tests {
     fn sayfa_butun_simgeleri_iceriyor() {
         let path = format!("{}/assets/{}", env!("CARGO_MANIFEST_DIR"), crate::sprites::ICON_SHEET);
         let bytes = std::fs::read(&path).expect(&path);
-        // PNG başlığındaki genişlik ve yükseklik: tek sütun, son satır GEM_RED
+        // PNG başlığındaki genişlik ve yükseklik: tek sütun, son satır SUMMON_CHARM
         let at = |o: usize| u32::from_be_bytes(bytes[o..o + 4].try_into().unwrap());
         let cell = crate::sprites::ICON_SIZE as u32;
-        assert_eq!((at(16), at(20)), (cell, (GEM_RED.0 + 1) * cell));
+        assert_eq!((at(16), at(20)), (cell, (SUMMON_CHARM.0 + 1) * cell));
     }
 }
